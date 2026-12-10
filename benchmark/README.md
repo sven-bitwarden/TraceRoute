@@ -199,8 +199,16 @@ Times are warm: a cold base commit takes 50-150 s to index, then about 1 s.
 | 2026-12-10 | Cargo: only modified dependencies, item-defining macro calls (b1b50a7), tuning | 977/21/3412 | 22% | 98% | 10 | 2 s |
 | 2026-12-10 | Dispatch through dyn, generic code with one impl, and blanket adapters, without the self type; methods of `#[wasm_export]` impls; added `dyn` impls ([per PR](results/2026-12-10-sdk-tuning-00a8a63.tsv)) | 989/9/2337 | 30% | 99% | 7 | 2 s |
 | 2026-12-10 | Same, **holdout**, totals only ([per PR](results/2026-12-10-sdk-holdout-00a8a63.tsv)) | 746/13/540 | 58% | 98% | 1 | 2 s |
+| 2026-12-10 | Exports on both bindings, UniFFI's non-`pub` methods, lock file: only replaced packages; label fix #1194 ([per PR](results/2026-12-10-sdk-tuning-6e1a4af.tsv)) | 996/1/2204 | 31% | 100% | 1 | 2 s |
+| 2026-12-10 | Same, **holdout**, totals only ([per PR](results/2026-12-10-sdk-holdout-6e1a4af.tsv)) | 755/4/568 | 57% | 99% | 1 | 2 s |
 
 The silent-miss count went up from 4 to 10 at b1b50a7 because 3 PRs (#1194, #1204, #1614) stopped widening. Each had
 an item-level macro call that was `untraced`, and those are now traced from the items they define or ignored. Their
 misses were already there. The holdout's first run (b1b50a7, mixed with a rebuild during
 the run) scored 746/13/866; only its totals were read.
+
+The one tuning miss left is #1614's `*  [wasm]`. The labeller judged that a changed global tracing layer
+(`FlightRecorderLayer::on_event`, installed by `init_sdk`) runs for every wasm export that logs. The tool reaches
+`init_sdk` (where the layer is named) and the exports that call the changed functions. A layer is a global hook that no
+call graph shows, so this needs a rule for `tracing_subscriber::Layer` impls if it matters.
+
