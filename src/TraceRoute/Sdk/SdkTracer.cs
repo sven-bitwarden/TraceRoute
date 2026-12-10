@@ -41,13 +41,10 @@ public sealed class SdkTracer(RustWorkspace workspace)
     public void TraceChanges(IReadOnlyList<RustChange> changes, RustFile? head)
     {
         var @base = changes.Count > 0 && workspace.Files.TryGetValue(changes[0].Path, out var file) ? file : null;
-        var headExports = head?.Exports().ToDictionary(e => e.Item, e => e.Export) ?? [];
+        var headExports = (head?.Exports() ?? []).ToLookup(e => e.Item, e => e.Export);
         foreach (var change in changes)
         {
-            if (change.New is { } now && headExports.TryGetValue(now, out var export))
-            {
-                hits.Add(new SdkHit(export, change.Display, [export.Name]));
-            }
+            foreach (var export in change.New is { } now ? headExports[now] : []) hits.Add(new SdkHit(export, change.Display, [export.Name]));
             if (change.Item.Kind == "use") continue; // see TraceImports
             if (change.Item.Kind == "macro call")
             {
@@ -123,13 +120,11 @@ public sealed class SdkTracer(RustWorkspace workspace)
         var reached = false;
         while (queue.TryDequeue(out var symbol))
         {
-            if (workspace.Exports.TryGetValue(symbol, out var export))
-            {
-                hits.Add(new SdkHit(export, change, Chain(symbol, parent)));
-                reached = true;
-            }
+            var exports = workspace.Exports.GetValueOrDefault(symbol);
+            foreach (var export in exports ?? []) hits.Add(new SdkHit(export, change, Chain(symbol, parent)));
+            reached |= exports is not null;
             var callers = workspace.Callers(symbol);
-            if (callers.Count == 0 && export is null)
+            if (callers.Count == 0 && exports is null)
             {
                 if (Binary(symbol) is { } kind)
                 {

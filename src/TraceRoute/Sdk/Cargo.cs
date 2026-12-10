@@ -4,7 +4,7 @@ namespace TraceRoute.Sdk;
 
 /// <summary>
 /// Changes to Cargo manifests and the lock file, traced to the crates whose code they can change: a dependency's new
-/// version or features reach every item of the crates that depend on it (directly, or through the lock file's graph),
+/// version or features reach every item of the crates that depend on it (directly, or through the lock file's closure),
 /// since which of its functions they call isn't tracked. An added or removed dependency reaches nothing by itself: only
 /// changed code can start or stop using it. Package metadata, lints and dev-dependencies reach nothing; a build profile
 /// reaches every export.
@@ -16,16 +16,12 @@ public static partial class Cargo
         var crates = new HashSet<string>(StringComparer.Ordinal); // crate folders
         if (path == "Cargo.lock")
         {
-            var (before, after) = (Lock(old), Lock(@new));
-            var changed = before.Keys.Intersect(after.Keys).Where(p => before[p].Version != after[p].Version).ToHashSet();
-            var users = after.Values.Concat(before.Values).SelectMany(p => p.Dependencies.Select(d => (Dependency: d, User: p.Name))).ToLookup(x => x.Dependency, x => x.User);
-            var reached = new HashSet<string>(changed);
-            for (var queue = new Queue<string>(changed); queue.TryDequeue(out var package);)
-            {
-                foreach (var user in users[package]) if (reached.Add(user)) queue.Enqueue(user);
-            }
+            // A workspace crate builds against its lock-file closure: when a package there is replaced by another version
+            // or source, its code can change. A new package or an extra version only matters to the changed code that
+            // uses it; one that's gone was dropped (feature unification, which the lock file doesn't record).
+            var (before, after) = (Closures(old), Closures(@new));
             var members = Members(manifests);
-            crates.UnionWith(reached.Where(p => (after.GetValueOrDefault(p) ?? before.GetValueOrDefault(p))?.IsLocal == true && members.ContainsKey(p)).Select(p => members[p]));
+            crates.UnionWith(before.Keys.Intersect(after.Keys).Where(p => members.ContainsKey(p) && Upgraded(before[p], after[p])).Select(p => members[p]));
         }
         else
         {
@@ -135,24 +131,41 @@ public static partial class Cargo
         return sections;
     }
 
-    sealed record Package(string Name, string Version, bool IsLocal, List<string> Dependencies);
-
-    /// <summary>Cargo.lock's packages by name (a name locked at two versions keeps them joined in one entry).</summary>
-    static Dictionary<string, Package> Lock(string text)
+    /// <summary>Whether a package in the closure was replaced: a version or source gone, and a new one of the same name.</summary>
+    static bool Upgraded(HashSet<string> before, HashSet<string> after)
     {
-        var packages = new Dictionary<string, Package>(StringComparer.Ordinal);
+        var gone = before.Except(after).Select(id => id.Split(' ')[0]).ToHashSet();
+        return after.Except(before).Any(id => gone.Contains(id.Split(' ')[0]));
+    }
+
+    /// <summary>
+    /// Each workspace package of a Cargo.lock with the packages it builds against, as "name version source". A
+    /// dependency names a version only when the name is locked at several.
+    /// </summary>
+    static Dictionary<string, HashSet<string>> Closures(string text)
+    {
+        var packages = new List<(string Name, string Version, string Id, bool IsLocal, List<string[]> Dependencies)>();
         foreach (var block in text.Split("[[package]]").Skip(1))
         {
-            var name = LockField().Match(block) is { Success: true } m ? m.Groups[2].Value : null;
-            if (name is null) continue;
-            var fields = LockField().Matches(block).ToDictionary(x => x.Groups[1].Value, x => x.Groups[2].Value);
-            var dependencies = LockDependencies().Match(block) is { Success: true } d ? Quoted().Matches(d.Groups[1].Value).Select(q => q.Groups[1].Value.Split(' ')[0]).ToList() : [];
+            var fields = LockField().Matches(block).GroupBy(x => x.Groups[1].Value).ToDictionary(g => g.Key, g => g.First().Groups[2].Value);
+            if (!fields.TryGetValue("name", out var name)) continue;
             var version = fields.GetValueOrDefault("version", "");
-            packages[name] = packages.TryGetValue(name, out var other)
-                ? other with { Version = $"{other.Version},{version}", Dependencies = [.. other.Dependencies, .. dependencies] }
-                : new Package(name, version, !fields.ContainsKey("source"), dependencies);
+            var dependencies = LockDependencies().Match(block) is { Success: true } d ? Quoted().Matches(d.Groups[1].Value).Select(q => q.Groups[1].Value.Split(' ')).ToList() : [];
+            packages.Add((name, version, $"{name} {version} {fields.GetValueOrDefault("source")}", !fields.ContainsKey("source"), dependencies));
         }
-        return packages;
+        var byName = packages.ToLookup(p => p.Name);
+        var closures = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        HashSet<string> Closure((string Name, string Version, string Id, bool IsLocal, List<string[]> Dependencies) package)
+        {
+            if (closures.TryGetValue(package.Id, out var known)) return known;
+            var closure = closures[package.Id] = [package.Id];
+            foreach (var dependency in package.Dependencies)
+            {
+                foreach (var match in byName[dependency[0]].Where(p => dependency.Length == 1 || p.Version == dependency[1])) closure.UnionWith(Closure(match));
+            }
+            return closure;
+        }
+        return packages.Where(p => p.IsLocal).ToDictionary(p => p.Name, Closure, StringComparer.Ordinal);
     }
 
     [GeneratedRegex(@"^(lints|workspace\.lints.*|lints\..*|package\.metadata.*|workspace|dev-dependencies|target\..*\.dev-dependencies|badges|\[bench\]|bench|example|test)$")]

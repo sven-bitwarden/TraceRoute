@@ -261,8 +261,8 @@ PureCrypto.decrypt_user_key_with_master_password  [wasm]
 PureCrypto.encapsulate_key_unsigned  [wasm]
 # SymmetricCryptoKey::try_from
 PureCrypto.encrypt_user_key_with_master_password  [wasm]
-# EncString::decrypt
-PureCrypto.rsa_decrypt_data  [wasm]
+# changed 2026-12-10: removed PureCrypto.rsa_decrypt_data; it calls the rsa crate's RsaPrivateKey::decrypt, not
+#   EncString::decrypt (a name collision in the labeller's call graph); prompted by TraceRoute's output: yes
 # PrivateKey::from_der
 PureCrypto.rsa_extract_public_key  [wasm]
 # PrivateKey::to_der

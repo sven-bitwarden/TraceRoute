@@ -73,13 +73,13 @@ public class RustSourceTests
         Assert.Equal(isTest, RustSource.Parse($"{attribute}\npub struct Fake;").Single().IsTest);
 
     [Fact]
-    public void Exports_AreThePublicFunctionsOfMarkedImplsAndFunctions_NotImportsOrForeignTraits()
+    public void Exports_AreTheFunctionsOfMarkedImplsAndFunctions_PublicForWasm_NotImportsOrForeignTraits()
     {
         var file = new RustFile("crates/x/src/lib.rs", """
             #[bitwarden_ffi::wasm_export]
             impl FoldersClient { pub fn create(&self) {} fn private(&self) {} }
             #[uniffi::export(async_runtime = "tokio")]
-            impl CiphersClient { pub async fn list(&self) {} }
+            impl CiphersClient { pub async fn list(&self) {} async fn get(&self) {} }
             #[cfg_attr(feature = "wasm", wasm_bindgen(js_name = generateKey))]
             pub fn generate_key() {}
             #[wasm_bindgen]
@@ -89,9 +89,13 @@ public class RustSourceTests
             #[uniffi::export(with_foreign)]
             pub trait Repository { fn get(&self); }
             impl Display for FoldersClient { fn fmt(&self) {} }
+            #[cfg_attr(feature = "wasm", wasm_bindgen)]
+            #[cfg_attr(feature = "uniffi", uniffi::export)]
+            impl SyncClient { pub fn on_sync(&self) {} }
             """, null);
 
-        Assert.Equal(["FoldersClient.create  [wasm]", "CiphersClient.list  [uniffi]", "generate_key  [wasm]"], file.Exports().Select(e => e.Export.ToString()));
+        Assert.Equal(["FoldersClient.create  [wasm]", "CiphersClient.list  [uniffi]", "CiphersClient.get  [uniffi]", "generate_key  [wasm]", "SyncClient.on_sync  [uniffi]", "SyncClient.on_sync  [wasm]"],
+            file.Exports().Select(e => e.Export.ToString()));
     }
 
     [Fact]

@@ -69,6 +69,50 @@ public class CargoTests
     }
 
     [Fact]
+    public void LockFile_AVersionDroppedElsewhere_OrAnEdgeFromFeatureUnification_ReachesNothing()
+    {
+        const string Lock = """
+            [[package]]
+            name = "bitwarden-vault"
+            version = "1.0.0"
+            dependencies = [
+             "serdect 0.4.3",
+             "zxcvbn",
+            ]
+
+            [[package]]
+            name = "zxcvbn"
+            version = "3.0.1"
+            source = "registry"
+
+            [[package]]
+            name = "elliptic-curve"
+            version = "0.13.0"
+            source = "registry"
+            dependencies = [
+             "serdect 0.2.0",
+            ]
+
+            [[package]]
+            name = "serdect"
+            version = "0.2.0"
+            source = "registry"
+
+            [[package]]
+            name = "serdect"
+            version = "0.4.3"
+            source = "registry"
+            """;
+        var after = Lock.Replace("\"serdect 0.4.3\"", "\"serdect\"").Replace(" \"serdect 0.2.0\",\n", "")
+            .Replace("[[package]]\nname = \"serdect\"\nversion = \"0.2.0\"\nsource = \"registry\"\n", "")
+            .Replace("name = \"zxcvbn\"\nversion = \"3.0.1\"\nsource = \"registry\"", "name = \"zxcvbn\"\nversion = \"3.0.1\"\nsource = \"registry\"\ndependencies = [\n \"serdect\",\n]");
+
+        Assert.NotEqual(Lock, after);
+        Assert.Empty(Trace("Cargo.lock", Lock, after).Hits);
+        Assert.Single(Trace("Cargo.lock", Lock, after.Replace("version = \"0.4.3\"", "version = \"0.4.4\"")).Hits);
+    }
+
+    [Fact]
     public void Shipped_IsTheBindingCratesAndWhatTheyDependOn()
     {
         Assert.Equal(["crates/bitwarden-vault", "crates/bitwarden-wasm-internal"], Cargo.Shipped(Manifests).Order());

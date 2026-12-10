@@ -245,9 +245,11 @@ binaries' `main`, `untraced`, `ignored`).
   (`module/impl#[Type]method().`, from the self type's symbol), so they're exports and callers again (#1229).
 - **Test code**: `#[cfg(test)]`, `#[test]`, `tests/`, and `#[cfg(any(test, feature = "...test..."))]` test-support
   helpers, which the bindings don't enable (a fake `CryptoProvider` there made the real one look like one of two).
-- **Exports** (`RustFile.Exports`): `pub fn`s of an inherent impl, and free `pub fn`s, marked `#[wasm_bindgen]` (also
+- **Exports** (`RustFile.Exports`): the functions of an inherent impl, and free functions (`pub` ones only for wasm:
+  UniFFI's macro exports every `fn` it's given, #1802), marked `#[wasm_bindgen]` (also
   in `cfg_attr`), `#[bitwarden_ffi::wasm_export]` (wasm), or `#[uniffi::export]` (not `with_foreign` traits, which
-  Swift/Kotlin implement). Not `extern` blocks or `wasm_import`s (JavaScript that Rust calls). The walk continues past
+  Swift/Kotlin implement). An item can carry both (`CryptoSyncHandlerClient`): one export per binding. Not `extern`
+  blocks or `wasm_import`s (JavaScript that Rust calls). The walk continues past
   an export: UniFFI's wrappers in `bitwarden-uniffi` call the crates' wasm-exported clients.
 - **Imports**: a name imported from a different path on each side rebinds the file's items that use it; other import
   edits only matter to code that changed with them (tracing every user of every name in a changed `use` group made
@@ -257,7 +259,11 @@ binaries' `main`, `untraced`, `ignored`).
   names, constraints and case dropped, the same key a server route gets. `#[automock]` claims the trait method's
   span, so its symbol is derived from the trait's (`FoldersApi#post().`), which only has references.
 - **Non-Rust files**: `Cargo.toml`/`Cargo.lock` (`Cargo`): a dependency's version or features reach every item of the
-  crates using it (directly or through the lock file's graph); package metadata, lints and dev-dependencies reach
+  crates using it. In the lock file, a workspace crate is reached when a package in its closure is *replaced* (a
+  version or source gone and a new one of that name). New packages, extra versions pulled in beside the old one, and
+  versions dropped by feature unification don't reach it. Comparing whole closures reached everything above any new
+  dependency (4158 false). Comparing a name's version list reached every user of `serdect` when one of its two versions
+  went (#1802); package metadata, lints and dev-dependencies reach
   nothing; a build profile, `rust-toolchain.toml` or `.cargo/config.toml` reaches every export (`hosts`). Packaging of
   the binding crates (`bitwarden-wasm-internal`, `bitwarden-uniffi`) reaches its binding. Tests, docs, CI, scripts and
   the e2e harnesses are `ignored`; anything else is `untraced`.

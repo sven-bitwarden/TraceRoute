@@ -66,19 +66,19 @@ public sealed class RustFile(string path, string text, ScipIndex? index)
     {
         foreach (var item in items.Where(i => !i.IsTest))
         {
-            var binding = Binding(item.Attributes);
-            if (item.Kind == "impl" && item.Trait is null && binding is not null)
+            foreach (var binding in Bindings(item.Attributes))
             {
-                foreach (var method in item.Children.Where(c => c is { Kind: "fn", IsPublic: true, IsTest: false }))
+                // UniFFI exports every function it's given; wasm-bindgen only the pub ones.
+                if (item.Kind == "impl" && item.Trait is null)
                 {
-                    yield return (method, new Export(binding, $"{item.Name}.{method.Name}"));
+                    foreach (var method in item.Children.Where(c => c is { Kind: "fn", IsTest: false } && (c.IsPublic || binding == "uniffi")))
+                    {
+                        yield return (method, new Export(binding, $"{item.Name}.{method.Name}"));
+                    }
                 }
+                else if (item.Kind == "fn" && (item.IsPublic || binding == "uniffi")) yield return (item, new Export(binding, item.Name));
             }
-            else if (item is { Kind: "fn", IsPublic: true } && binding is not null)
-            {
-                yield return (item, new Export(binding, item.Name));
-            }
-            else if (item.Kind == "mod")
+            if (item.Kind == "mod")
             {
                 foreach (var export in ExportsIn(item.Children)) yield return export;
             }
@@ -87,17 +87,18 @@ public sealed class RustFile(string path, string text, ScipIndex? index)
 
     /// <summary>
     /// "wasm" for <c>#[wasm_bindgen]</c> (also inside <c>cfg_attr</c>) or <c>#[bitwarden_ffi::wasm_export]</c>, "uniffi" for
-    /// <c>#[uniffi::export]</c>. Not JavaScript imports, tests, or foreign-implemented traits.
+    /// <c>#[uniffi::export]</c>, or both. Not JavaScript imports, tests, or foreign-implemented traits.
     /// </summary>
-    public static string? Binding(IEnumerable<string> attributes)
+    public static IEnumerable<string> Bindings(IEnumerable<string> attributes)
     {
+        var bindings = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var attribute in attributes)
         {
             if (attribute.Contains("wasm_bindgen_test") || attribute.Contains("typescript_custom_section") || attribute.Contains("wasm_import")) continue;
-            if (attribute.Contains("wasm_bindgen") || attribute.Contains("wasm_export")) return "wasm";
-            if (attribute.Contains("uniffi : : export") && !attribute.Contains("with_foreign")) return "uniffi";
+            if (attribute.Contains("wasm_bindgen") || attribute.Contains("wasm_export")) bindings.Add("wasm");
+            if (attribute.Contains("uniffi : : export") && !attribute.Contains("with_foreign")) bindings.Add("uniffi");
         }
-        return null;
+        return bindings;
     }
 }
 
@@ -123,7 +124,9 @@ public sealed class RustWorkspace
         {
             foreach (var (item, export) in file.Exports())
             {
-                if (file.Symbol(item) is { } symbol) Exports[symbol] = export;
+                if (file.Symbol(item) is not { } symbol) continue;
+                if (!Exports.TryGetValue(symbol, out var exports)) Exports[symbol] = exports = [];
+                exports.Add(export);
             }
         }
     }
@@ -136,7 +139,7 @@ public sealed class RustWorkspace
     /// <summary>The Rust files and Cargo manifests at the commit, by repo-relative path.</summary>
     public IReadOnlyDictionary<string, string> Sources { get; }
     public IReadOnlyDictionary<string, RustFile> Files { get; }
-    public Dictionary<string, Export> Exports { get; } = [];
+    public Dictionary<string, List<Export>> Exports { get; } = [];
 
     /// <summary>
     /// The symbols whose code uses <paramref name="symbol"/>, outside tests:
