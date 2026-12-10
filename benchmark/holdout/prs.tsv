@@ -1,2 +1,34 @@
 # pr	merge commit (squash)	title
 # The holdout: scored for totals only, never read for fixes (see ../README.md).
+# holdout a: 15 PRs merged 2026-08-03 to 2026-12-09, draw.py seed 20261212 (PRs 1-15 of the draw), blind
+8461	e762ac817e	[PAM-187] Access Leasing: API (#8461)
+8891	c7434ed1ed	Auth/PM-39393 - Remove obsolete TwoFactorController POST endpoints (#8891)
+8969	0db6e88067	[PAM-673] PAM: record the source IP and device on audit events (#8969)
+9023	8af27f4fc0	[PM-45170] feat: Decide reverse Premium trial eligibility and group at account c
+8422	bf94743cfb	[PM-43029] fix: apply Restrict item deletion policy to attachment paths (#8422)
+9067	72b095edc6	test: Build each Seeder SSH key on first use (#9067)
+8181	8ea08d74f6	[PM-34564] Remove Core & SharedWeb from icons (#8181)
+8443	f844ed0184	[PM-43785] Login only organization cipher fetch for Access Intelligence (#8443)
+8776	a4975c5366	[PM-44243] feat: Add the Privileged Controls removal endpoint (#8776)
+9110	c297c41ca1	[PM-48106] feat: Generate bank account, driver's license and passport ciphers (#
+8430	693d56cc60	[PFI-1300] Add SCIM 2.0 discovery endpoints (#8430)
+8254	4dec0563f3	[PM-34546] refactor: Pin the push notification wire format and carry routing on 
+8671	818bacb48d	[PM-45484] fix: Tag IdentityServer protocol requests with http.route (#8671)
+8514	5e68c1e65d	[PM-41442] refactor: Migrate Billing to the SDK IFeatureService (#8514)
+8631	27b7212bfb	[PM-40121] feat: Let staff turn on a Privileged Controls sales-initiated trial i
+# holdout b: 15 PRs merged 2026-04-01 to 2026-08-02, draw.py seed 20261213 (PRs 1-15 of the draw), blind
+7603	3d76e94012	[PM-34150] - RequireSSO Applies to Accepted (#7603)
+7414	18525843bb	[PM-26043] Fix bug: can't add secrets manager to legacy plans (#7414)
+7728	7d0e729e03	refactor(server): consolidate cloud region config (#7728)
+7635	bef6306ae1	Add passkey and password history to a subset of seeded credentials (#7635)
+7389	963c160999	[PM-34595] Add provider authorization attributes (#7389)
+7212	44b818acc6	[PM-3836] Tools - Make Controllers, Services and API Models nullable (#7212)
+7112	bc1818041b	[PM-34060] Add bank account item type (#7112)
+7537	3724ecf132	Implement master password policy requirement (#7537)
+7898	1e76c78458	Switch to Bitwarden.Server.Sdk.Features (#7898)
+7755	0a2d22e641	[PM-37070] feat: Add business plan migration renewal email (#7755)
+7732	0569807f83	[PM-36951] Add Billing Plan Migration Cohorts Admin UI (#7732)
+7681	761d8d055a	[PM-36964] Add per-org migration cohort assignment to the Admin portal (#7681)
+8045	38fd574d29	[PM-40751] fix: Sales-assisted trials email copy (#8045)
+7842	51192df4e3	Drop v2 naming from account recovery command (#7842)
+7825	cbc431dbcf	[PM-39164] Gate Access Intelligence report reads on new-architecture flag (#7825

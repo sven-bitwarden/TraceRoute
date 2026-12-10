@@ -101,3 +101,75 @@
 8265	19ebcf321a	[PM-38743] Honor a partially supplied event date range (#8265)
 8676	eafcb4c619	[PM-43326] feat: Add the Privileged Controls seat change endpoint (#8676)
 8447	1870f7c175	[PM-42434] Account for staged users in confirm endpoint (#8447)
+# draw 11: 35 PRs merged 2026-08-03 to 2026-12-09 not drawn before, draw.py seed 20261212 (PRs 16-50 of the draw), blind
+8485	218e7e474b	[PM-44202] feat: Store item id in Item Send metadata (#8485)
+8704	e8dddcd5da	[PAM-194] Target Systems: API (#8704)
+8640	eb21f484b0	[PAM-328] PAM access events on the organization event log (#8640)
+8051	575c021634	[PM-37320] refactor: consolidate AuthRequest update validation and remove dead c
+8159	1581b9b490	Auth/PM-41503 and PM-41533 - Registration - Add open org invite flow support  (#
+8639	e655a751ba	[PM-44166] Add crypto metrics to Admin user page (#8639)
+8401	1f4e805c5b	feat: Make the dead letter sweep interval configurable (#8401)
+8146	3eba269bef	[PM-41481] Fix policy enforcement when accepting invite link (#8146)
+8232	cfd3ee56b1	PM-40997 - Opt-in Stripe billing for seeded organizations (#8232)
+8511	ea4b0474f0	[PM-41442] refactor: Migrate DIRT to the SDK IFeatureService (#8511)
+8908	033d0fee34	[PM-43102] [PM-40926] feat: Return coded validation errors from invite link acce
+8300	dd827fd9d5	Seeder/secrets manager access token minting (#8300)
+8999	1d9c707237	[PM-45777] feat: Add Azurite data path and name the AppHost user secrets id (#89
+8516	52856568a3	[PM-41442] refactor: Migrate unowned code to the SDK IFeatureService (#8516)
+8879	23bd20547b	PAM-581: page the approver history and add the approved read (#8879)
+8294	ed4856e389	QA-2420: add OrganizationCardCipherScene to the seeder (#8294)
+8047	88b37eb2c3	[PM-16936] Fix double encoding (#8047)
+8976	f6988dd6ba	[PM-47515] Add Key Connector Seeder preset (#8976)
+8383	ebf2a4e303	Revert "[PM-43773] Add verification call when saving or updating an event int…" 
+8295	0125fa89fa	Update server-side validation messages for seat count and such (#8295)
+8948	956cafcf0e	Qa 2829/seeder sso configuration scene (#8948)
+8161	beaa92e0f0	[PM-40210] Add single + bulk PAM enable flows for AccessPam (#8161)
+8541	25c2a946d6	[PAM-191] PAM access notifications (#8541)
+8656	b9247e99bd	[PM-40998] feat: Bill seeded organizations and users through Stripe from the See
+8580	fa9392e8b2	[PM-44265] feat: Return Privileged Controls seats and trial status with the orga
+8873	93596ba709	[PM-41285] feat: Release system-created subscription schedules one hour after re
+8806	f6fbcb34e7	PAM: prefer an automatic access rule over a human-approval one when several gove
+8993	dc9b3e6204	QA-2916_Seeder changes_Organization_invite_link_scene (#8993)
+8763	162d07628c	Move crypto derivations to User, rename label (#8763)
+8353	a4cf9c40b7	Auth/PM-41569 - New Device Verification Cache Improvement (#8353)
+8157	e93b962371	[PM-41472] feat: add bulk folder delete endpoint (#8157)
+8411	d93e94b248	[PAM-185] Access Leasing: derive status from stored facts (#8411)
+8429	6e95dcc89c	[PM-40673] (Auth) Two Factor Remember Token Updates (Part 3) (#8429)
+8577	9bcf5e4262	[PM-44183] Add GetOrganizationInviteValidator (#8577)
+8151	ac309aa19e	[PM-22405] - Remove invalid users from invites (#8151)
+# draw 12: 35 PRs merged 2026-04-01 to 2026-08-02, draw.py seed 20261213 (PRs 16-50 of the draw), blind
+7444	bbc1a315e2	billing/pm-24665/license-file-generation-should-fail-for-unpaid-subscription (#7
+7602	d5bd9f3e63	Send creation logging (#7602)
+7494	e1c67a42b8	[PM-33436] Refactor setup shell commands (#7494)
+7694	7f0aaa8a7c	add folder id to cipher scenes, add full identity cipher scene (#7694)
+7515	2820ecc567	[PM-34813] fix system coupons regression (#7515)
+7527	3c839d557c	[PM-33951] automatically confirm pending users on admin login (#7527)
+7561	869cd3a34e	[PM-35909] Preserve existing discounts during price migration (#7561)
+7534	5ae857002c	[PM-34774] Add GET endpoint for organization invite links (#7534)
+7878	b9876f799a	[PM-39745] Scaffold PAM access-rule endpoints (#7878)
+7881	ac18ce9996	[PM-38388] Support sales-assisted trials (#7881)
+8060	f15fee9e1d	fix(seeder): drop the hardcoded local-sso org GUID so the preset can be reseeded
+7714	fa1397d6ff	[PM-34502] Remove the IPolicyValidator pattern (#7714)
+7400	985c3a2cd9	[PM-32598] - Remove Unused sso/details Endpoint + Sprocs (#7400)
+7709	c57d220e04	[PM-31191] Move KDF from Auth to KM constants (#7709)
+8034	1e72480bf2	Seeder/provider scenes (#8034)
+7500	90f451bc60	[PM-33417] WebAuthn cache (#7500)
+7596	9b1d82c1e9	[PM-19790] [PM-19791] Remove policy requirements feature flag references and def
+7385	6eb0c3c3ef	Include schedule Phase 2 discount in premium tax estimate preview (#7385)
+7443	d9aef5c58f	[PM-32068] - Org Ability Extended Cache (#7443)
+8069	d533fbf4e7	seeder: add billing gateway to SingleUserScene.cs (#8069)
+7812	2f56f5d092	[PM-34779] Add accept invite link endpoint (#7812)
+7642	497e78542a	[PM-35656] Add Events for New Item Types (#7642)
+7617	750b2219b5	[PM-36843] Skip relay push registration for non mobile clients (#7617)
+7629	8b2cb89390	[PM-35394] MasterPasswordService Admin Console Integration (#7629)
+7923	718758cb17	PM-39866 - Enhance seeder to seed archive and deleted ciphers (#7923)
+7767	5df132bac9	[PM-38163] Add endpoint to retrieve organization policies by invite link code (#
+7656	7180015ed6	[PM-37251] Add public invite link GET status endpoint (#7656)
+7416	e0225f9e03	Auth/PM-34130 - Fix DeviceAuthDetails constructor and stored procedure for EDD c
+7839	a72e09a8d8	fix broken auto confirm policyRequirement check for org scoped request (#7839)
+8107	01a1baba57	[PM-39454] feat(km): add KeyId value type and user key id validation attribute (
+8055	2f375aa085	Refactor InviteUsersPasswordManagerValidator and related classes to simplify pro
+7781	582ce40e68	Add SingleOrganizationScene to seeder (#7781)
+7741	13c5fcebc0	Update EmergencyAccessInviteQuery to return encoded URLs and a JSON object (#774
+7904	dd5c725ab8	[PM-39816] fix: Raise migrated Password Manager seats to cover Secrets Manager s
+8000	a43d029172	[PM-16456] Enhance PreviewOrganizationTaxCommand to support Teams Starter 2023 (
