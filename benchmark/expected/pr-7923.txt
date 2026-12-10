@@ -1,0 +1,13 @@
+# confidence: high — dev-only Seeder code; the changed steps run only in the recipe pipeline (SeederUtility CLI), and LoginCipherScene only through SeederApi's scene executor
+# Changed members: new ArchiveDeleteDistribution (ComputeTargets, Select, AssignRoundRobinUserPositions, ArchiveDeleteSets); CipherComposer.AssignArchiveOrDeleteState / BuildArchivesJson / DaysAgo (new);
+#   GenerateCiphersStep.Execute (+EnsureCollectionAssignment); GeneratePersonalCiphersStep.Execute (EstimateTotal removed); DensityProfile (5 new properties); SeedPresetCipherAssignment (5 new properties,
+#   deserialized from preset JSON); PresetLoader.ParseDensity (copies them); LoginCipherScene.LoginCipherRequest.Archived + SeedAsync. Preset JSON fixtures, schema and docs are data/docs.
+
+# --- SeederApi (dev-only): SeedController.SeedAsync -> SceneExecutor.ExecuteAsync -> keyed IScene -> UserLoginCipherScene / OrganizationLoginCipherScene (LoginCipherScene<T>.SeedAsync) -> BuildArchivesJson
+POST /seed  [SeederApi]  # dev-only
+
+# --- SeederUtility CLI: new IndividualUserRecipe(d).Seed / new OrganizationRecipe(d).Seed -> RecipeOrchestrator -> RecipeBuilderExtensions (AddPersonalCiphers / AddCiphers steps)
+#   -> GeneratePersonalCiphersStep / GenerateCiphersStep.Execute (via OrderedStep.Execute); preset path also -> PresetLoader (DensityProfile from SeedPresetCipherAssignment)
+entry IndividualCommand.Execute  [CLI]
+entry OrganizationCommand.Execute  [CLI]
+entry PresetCommand.Execute  [CLI]

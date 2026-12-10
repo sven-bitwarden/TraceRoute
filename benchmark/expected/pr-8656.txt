@@ -1,0 +1,22 @@
+# confidence: high — dev-only Seeder/SeederApi/SeederUtility code; every changed member has a short, fully enumerated path to SeederApi POST /seed, SeederApi startup, or the three SeederUtility CLI commands
+# Changed members: StripeBillingServiceCollectionExtensions.AddStripeBilling (new, moved from SeederUtility ServiceCollectionExtension and narrowed);
+#   SeederApi Startup.ConfigureServices (calls AddStripeBilling); SeederUtility ServiceCollectionExtension.ConfigureServices (+ removed private AddStripeBilling);
+#   StripeBillingOptions (new consts + ValidateTrial); StripeBillingProfile.ValidateForPersonalAccount (new); RecipeOrchestrator.ExecuteAsync(IndividualUserOptions);
+#   StripeSettingValidator.Validate (message text); StripeBillingArgs.Validate / ToOptions; new scenes OrganizationStripeBillingScene, UserStripeBillingScene.
+#   appsettings.Development.json (SeederApi) is config for the SeederApi host. CLAUDE.md / README / regression.md are docs.
+
+# --- SeederApi (dev-only) ---
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene (AddScenes assembly scan) -> OrganizationStripeBillingScene / UserStripeBillingScene.SeedAsync
+#   -> StripeBillingOptions.ValidateTrial / StripeBillingProfile.ValidateForPersonalAccount / IOrganizationStripeBillingService, IUserStripeBillingService -> StripeSettingValidator.Validate
+POST /seed  [SeederApi]  # dev-only
+# AddStripeBilling registration (and AddScenes picking up the two new scenes)
+entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+
+# --- SeederUtility CLI ---
+# All three commands: SeederServiceFactory.Create -> ServiceCollectionExtension.ConfigureServices -> AddStripeBilling (DI registrations changed)
+# OrganizationCommand: OrganizationArgs.Validate/ToOptions -> StripeBillingArgs.Validate/ToOptions -> StripeBillingOptions.ValidateTrial / DefaultTrialDays
+entry OrganizationCommand.ExecuteAsync  [CLI]
+# PresetCommand: PresetArgs -> StripeBillingArgs.Validate/ToOptions; RunIndividualPresetAsync -> IndividualUserRecipe -> RecipeOrchestrator
+entry PresetCommand.ExecuteAsync  [CLI]
+# IndividualCommand: IndividualUserRecipe.SeedAsync(options) -> RecipeOrchestrator.ExecuteAsync(IndividualUserOptions) -> ValidateForPersonalAccount, UserStripeBillingService.ValidateConfiguration -> StripeSettingValidator.Validate
+entry IndividualCommand.ExecuteAsync  [CLI]

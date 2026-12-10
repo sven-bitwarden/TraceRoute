@@ -1,0 +1,10 @@
+# confidence: high — all changes are private to UpcomingInvoiceHandler (plus a new mail view used only there); IUpcomingInvoiceHandler is called only by StripeEventProcessor
+# Changed members: UpcomingInvoiceHandler.ScheduleBusinessPlanPriceMigrationAsync, SendBusinessRenewalEmailAsync (placeholder -> real email),
+#   FormatCurrency / ResolveSeatCount / Discount / ResolveDiscountsAsync (new, private); AlignOrganizationSubscriptionConcernsAsync doc comment only;
+#   BusinessPlanRenewal2020MigrationMailView / BusinessPlanRenewal2020MigrationMail + .html.hbs/.text.hbs/.mjml (new, built only in SendBusinessRenewalEmailAsync).
+# UpcomingInvoiceHandler primary ctor unchanged.
+# Path: UpcomingInvoiceHandler.HandleAsync -> HandleOrganizationUpcomingInvoiceAsync -> AlignOrganizationSubscriptionConcernsAsync -> ScheduleBusinessPlanPriceMigrationAsync -> SendBusinessRenewalEmailAsync
+# IUpcomingInvoiceHandler.HandleAsync <- StripeEventProcessor.ProcessEventAsync (invoice.upcoming) <- StripeController.PostWebhook, RecoveryController.ProcessEventsAsync
+
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]

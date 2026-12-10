@@ -1,0 +1,30 @@
+# confidence: high — four small changes; every caller of the changed PriceIncreaseScheduler / SubscriptionScheduleCreator / RedeemAnnualUpgradeOfferCommand / SubscriptionUpdatedHandler members enumerated by git grep at SHA
+# Changed members: SubscriptionUpdatedHandler.HandleScheduleTriggeredFamiliesMigrationAsync / HandleScheduleTriggeredBusinessMigrationAsync / HandleScheduleTriggeredAnnualUpgradeOfferAsync
+#   + HadScheduleWhenEventFired (new); RedeemAnnualUpgradeOfferCommand.Run (phase 2 EndDate dropped);
+#   PriceIncreaseScheduler.ResolvePhase2ForPremiumAsync / ResolvePhase2ForFamiliesAsync / ResolvePhase2ForBusinessAsync (private);
+#   SubscriptionScheduleCreator.BuildConfiguringUpdate (private; sets phase 2 EndDate) + Phase2Duration (new) <- CreateWithPhasesAsync. ISubscriptionScheduleCreator change is doc comment only.
+# PriceIncreaseScheduler: SchedulePersonalPriceIncrease -> ResolvePersonalPhase2Async -> Premium/Families; ScheduleBusinessPriceIncrease -> Business;
+#   ScheduleForSubscription -> both (DispatchOrganizationScheduleAsync). Release/ReleaseSchedule are unchanged, so callers that only release
+#   (ProviderBillingService, UpgradeOrganizationPlanVNextCommand, UpgradePremiumToOrganizationCommand, SetUpSponsorshipCommand, SubscriberService cancel paths) are out.
+# CreateWithPhasesAsync callers: PriceIncreaseScheduler.SchedulePersonalPriceIncrease / ScheduleBusinessPriceIncrease, RedeemAnnualUpgradeOfferCommand.Run.
+
+# --- Billing webhook: StripeController.PostWebhook -> StripeEventProcessor.ProcessEventAsync ->
+#     SubscriptionUpdatedHandler.HandleAsync (the three schedule-triggered handlers; RemovePendingCancellationAsync -> ScheduleForSubscription)
+#     UpcomingInvoiceHandler.HandleAsync (SchedulePersonalPriceIncrease; IBusinessPlanMigrationCoordinator.ExecuteAsync -> ScheduleForSubscription)
+POST /stripe/webhook  [Billing]
+
+# --- Billing Quartz job: SendInvoicePriceMigrationJob -> ProcessAssignmentAsync -> BusinessPlanMigrationCoordinator.ExecuteAsync -> ScheduleForSubscription
+entry SendInvoicePriceMigrationJob.ExecuteJobAsync  [Quartz job]
+# JobsController.RunJobAsync triggers the same job on demand through Quartz (lower environments only); the job runs asynchronously, not as a direct call
+POST /jobs/run/{jobName}  [Billing]
+
+# --- Api: RedeemAnnualUpgradeOfferCommand.Run -> CreateWithPhasesAsync (and its own phase 2 options)
+POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]
+# --- Api: ReinstateSubscriptionCommand.Run -> PriceIncreaseScheduler.ScheduleForSubscription
+POST /organizations/{id:guid}/reinstate  [Api]
+POST /account/billing/vnext/subscription/reinstate  [Api]
+
+# --- Admin (conventional routing): SubscriberService.ResumeFromUnpaidCancellationAsync -> ScheduleForSubscription
+POST /Organizations/Edit  [Admin]
+POST /Users/Edit  [Admin]
+POST /Providers/Edit  [Admin]

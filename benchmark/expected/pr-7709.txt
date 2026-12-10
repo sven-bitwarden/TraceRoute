@@ -1,0 +1,23 @@
+# confidence: medium — move-only refactor (AuthConstants KDF ranges + RangeConstant moved to Bit.Core.KeyManagement.Kdf.KdfConstants, same values); routes listed are those whose executed code has a changed line, all enumerated by grep at SHA
+# Changed members: AuthConstants.PBKDF2_ITERATIONS / ARGON2_ITERATIONS / ARGON2_MEMORY / ARGON2_PARALLELISM and RangeConstant (removed from Constants.cs) -> KdfConstants + RangeConstant (new file);
+#   User.KdfIterations initializer; KdfSettingsValidator.Validate(KdfType, ...); Identity AccountsController._defaultKdfResults (static initializer);
+#   Dapper/EF UserRepository.SetKeyConnectorUserKey.
+# Not enumerated: User.KdfIterations's initializer runs whenever a User is constructed or materialized (practically every route); the value is identical, so only the
+#   routes below, which run a changed line directly, are listed.
+
+# --- KdfSettingsValidator.Validate(KdfType, ...) (direct, or via Validate(KdfSettings) / ValidateAuthenticationAndUnlockData); ValidateKdfAndSaltAgreement does not call it
+# model binding: ChangeKdfRequestModel.Validate -> ValidateAuthenticationAndUnlockData; also AccountsController.PostKdf -> ChangeKdfCommand.ChangeKdfAsync -> Validate(KdfSettings)
+POST /accounts/kdf  [Api]
+# model binding: SetInitialPasswordRequestModel.Validate -> ValidateAuthenticationAndUnlockData / Validate
+POST /accounts/set-password  [Api]
+# model binding: UpdateTdeOffboardingPasswordRequestModel.Validate -> ValidateAuthenticationAndUnlockData
+PUT /accounts/update-tde-offboarding-password  [Api]
+# model binding: RegisterFinishRequestModel.Validate -> ValidateAuthenticationAndUnlockData / Validate
+POST /accounts/register/finish  [Identity]
+
+# --- Identity AccountsController._defaultKdfResults -> GetDefaultKdf <- MakePasswordPreloginCall
+POST /accounts/prelogin  [Identity]
+POST /accounts/prelogin/password  [Identity]
+
+# --- UserRepository.SetKeyConnectorUserKey (Dapper + EF) <- SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync <- AccountsKeyManagementController.PostSetKeyConnectorKeyAsync
+POST /accounts/set-key-connector-key  [Api]

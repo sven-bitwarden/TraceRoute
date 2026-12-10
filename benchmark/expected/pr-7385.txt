@@ -1,0 +1,6 @@
+# confidence: high — only private members of GetBitwardenSubscriptionQuery changed; its only consumer at SHA is AccountBillingVNextController.GetSubscriptionAsync
+# Changed members: GetBitwardenSubscriptionQuery.GetPremiumCartAsync, EstimatePremiumTaxAsync (new couponId param), GetSchedulePhase2DiscountAsync (returns coupon id too); all private.
+# Path: GetPremiumCartAsync <- Run <- IGetBitwardenSubscriptionQuery.Run; the ctor did not change, so other AccountBillingVNextController actions are not affected.
+
+# AccountBillingVNextController.GetSubscriptionAsync -> IGetBitwardenSubscriptionQuery.Run -> GetPremiumCartAsync -> GetSchedulePhase2DiscountAsync / EstimatePremiumTaxAsync
+GET /account/billing/vnext/subscription  [Api]

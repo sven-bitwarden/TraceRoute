@@ -1,0 +1,13 @@
+# confidence: high — pure refactor plus a label change; User's three new methods have one caller (UserCryptoViewModel.Map), which has one caller chain into two Admin actions
+# Changed members: User.LastRotationFromV1 / KeyRotatedWithPassword / NeedsKdfUpdate (new methods; only caller UserCryptoViewModel.Map);
+#   UserCryptoViewModel.Map (now calls them; private RotatedWithPasswordChange removed); Views/Users/_ViewInformation.cshtml (label text).
+# UserCryptoViewModel.Map <- UserViewModel.MapViewModel(user, isTwoFactorEnabled, ciphers, claimedAccount, needsRecoveryKeyV2Update)
+#   <- UsersController.View, and <- UserEditModel ctor <- UsersController.Edit(Guid). (MapViewModel(user, bool) overload has no callers; MapViewModels/Index use the lookup overload, which sets no Crypto.)
+# Views/Users/_ViewInformation.cshtml is rendered by Views/Users/View.cshtml and Views/Users/Edit.cshtml (the Organizations/Providers views use their own _ViewInformation partials).
+# Admin uses conventional routing; neither action has a verb attribute.
+
+# UsersController.View -> UserViewModel.MapViewModel -> UserCryptoViewModel.Map; renders Users/View.cshtml -> _ViewInformation
+ANY /Users/View  [Admin]
+# UsersController.Edit(Guid) -> new UserEditModel -> MapViewModel -> Map; renders Users/Edit.cshtml -> _ViewInformation
+ANY /Users/Edit  [Admin]
+# POST /Users/Edit redirects (RedirectToAction) and does not build the crypto model or render the view: not listed

@@ -1,0 +1,25 @@
+# confidence: high — changes are confined to Admin OrganizationsController (ctor + Edit GET/POST), OrganizationEditModel, the _OrganizationForm partial and a new repository method used only there
+# Changed members: OrganizationsController ctor (+ cohort/assignment repositories, IFeatureService), CanManagePlanMigrationCohortAssignment / NormalizeCohortId / MigrationCohortAssignmentChange /
+#   ResolveMigrationCohortAssignmentChangeAsync (new, private), Edit (GET: cohort dropdown data), Edit (POST: cohort assignment write);
+#   OrganizationEditModel.MigrationCohortId / AvailableMigrationCohorts / MigrationCohortLocked / MigrationCohortLockReason (new);
+#   AdminConsole/Views/Shared/_OrganizationForm.cshtml (cohort dropdown); Permission.Tools_ManagePlanMigrationCohorts (new) + RolePermissionMapping (added to one role);
+#   OrganizationPlanMigrationCohortAssignment.IsLocked (new); IOrganizationPlanMigrationCohortRepository.GetManyAsync (new; Dapper + EF) + proc OrganizationPlanMigrationCohort_ReadMany (new, via SQL).
+# The new permission is checked only in OrganizationsController.CanManagePlanMigrationCohortAssignment and _OrganizationForm.cshtml; the RolePermissionMapping
+#   addition doesn't change any other permission check, so other Admin routes are not listed.
+
+# --- OrganizationsController: constructor changed -> every action ---
+ANY /Organizations/Index  [Admin]
+ANY /Organizations/View  [Admin]
+# Edit GET: GetManyAsync (via SQL OrganizationPlanMigrationCohort_ReadMany), GetByOrganizationIdAsync, IsLocked, new model props; renders Edit.cshtml -> _OrganizationForm
+ANY /Organizations/Edit  [Admin]
+# Edit POST: OrganizationEditModel binding (MigrationCohortId) -> ResolveMigrationCohortAssignmentChangeAsync -> assignment Delete/Create
+POST /Organizations/Edit  [Admin]
+POST /Organizations/Delete  [Admin]
+POST /Organizations/DeleteInitiation  [Admin]
+ANY /Organizations/TriggerBillingSync  [Admin]
+POST /Organizations/ResendOwnerInvite  [Admin]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+
+# --- ProvidersController.CreateOrganization: OrganizationEditModel (model binding on POST) and the _OrganizationForm partial (Razor, GET renders CreateOrganization.cshtml) ---
+GET /Providers/CreateOrganization  [Admin]
+POST /Providers/CreateOrganization  [Admin]

@@ -1,0 +1,11 @@
+# confidence: high — Seeder-only change; scenes run only from SeederApi's SceneExecutor (keyed IScene resolved by template name from POST /seed)
+# Changed members: OrganizationSsoScene (now derives from new abstract SsoConfigScene<TRequest>; Request slimmed, BuildSsoConfigAsync override; old SeedAsync body moved),
+#   SsoConfigScene<TRequest> (new: SeedAsync, PolicyTypesFor, UpsertEnabledPolicyAsync, SetTrustedDeviceEncryptionData, SsoConfigRequest),
+#   OrganizationSamlSsoScene (new scene), PolicySeeder.Create (new; only caller SsoConfigScene), SsoConfigSeeder.CreateLocalSaml (new; only caller OrganizationSamlSsoScene).
+# Callers at SHA: none of these types is named outside util/Seeder/Scenes; SeederApi AddScenes assembly-scans non-abstract IScene<,> implementations
+#   (OrganizationSsoScene, OrganizationSamlSsoScene) and registers them keyed by type name. SeederUtility CLI uses recipes, not scenes.
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> GetKeyedService<IScene>(template).SeedAsync -> SsoConfigScene.SeedAsync -> BuildSsoConfigAsync
+POST /seed  [SeederApi]  # dev-only
+# AddScenes (assembly scan registers the new OrganizationSamlSsoScene and the reshaped OrganizationSsoScene) runs from SeederApi Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only

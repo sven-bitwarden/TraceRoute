@@ -1,0 +1,15 @@
+# confidence: high — small change to invite-validation error messages; every construction site of the changed error records and of InviteOrganizationProvider grepped at 0125fa89fa
+# Changed members: CannotAutoScaleOnSelfHostError (message now formatted with seats; Code text), PasswordManagerSeatLimitHasBeenReachedError (same),
+#   ProviderBillableSeatLimitError / ProviderResellerSeatLimitError (same), InviteOrganizationProvider (new Seats property, ctor gains seats),
+#   InviteUsersPasswordManagerValidator.ValidateAsync (passes request.Seats). No code compares the changed Code constants (only tests).
+# Construction sites: InviteUsersEnvironmentValidator.ValidateAsync (CannotAutoScaleOnSelfHostError), InviteUsersPasswordManagerValidator.ValidatePasswordManager
+#   (PasswordManagerSeatLimitHasBeenReachedError), InvitingUserOrganizationProviderValidator.Validate (provider errors) <- InviteUsersPasswordManagerValidator.ValidateAsync
+#   <- InviteOrganizationUsersValidator.ValidateAsync (IInviteUsersValidator) <- InviteOrganizationUsersCommand.InviteOrganizationUsersAsync.
+
+# InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync <- Public MembersController.Post
+POST /public/members  [Api]
+# InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync <- PostUserCommand.InviteScimOrganizationUserAsync_vNext <- Scim UsersController.Post
+POST /v2/{organizationId}/users  [Scim]
+# ConfirmOrganizationInviteLinkCommand -> ConfirmOrganizationInviteLinkValidator.ValidatePasswordManagerSeatsAsync -> static ValidatePasswordManager
+#   constructs PasswordManagerSeatLimitHasBeenReachedError (changed message formatting); the validator maps any Invalid to its own error, so the text isn't returned here
+POST /organizations/users/invite-link/confirm  [Api]

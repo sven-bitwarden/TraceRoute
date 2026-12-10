@@ -1,0 +1,52 @@
+# confidence: high — refactor of one query behind one action; the controller constructor change spreads it to every OrganizationUsersController action, enumerated from the controller at SHA
+# Changed members: OrganizationUsersController ctor (IGetOrganizationInviteCommand -> IGetOrganizationInviteQuery) + GetInvite; GetOrganizationInviteCommand (deleted) -> GetOrganizationInviteQuery (new);
+#   GetOrganizationInviteValidator / IGetOrganizationInviteValidator, InviteLinkRules, OrganizationInviteLinkValidationRequest (new; only used by the query/validator);
+#   OrganizationServiceCollectionExtensions.AddOrganizationInviteLinkCommandsQueries (registrations).
+# IGetOrganizationInviteQuery's only caller is OrganizationUsersController.GetInvite (git grep at SHA).
+
+# --- Directly: GetInvite -> IGetOrganizationInviteQuery.GetInviteAsync -> IGetOrganizationInviteValidator.Validate -> InviteLinkRules
+POST /organizations/users/invite-link/invite  [Api]
+
+# --- OrganizationUsersController constructor changed, so every action (constructor)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+GET /organizations/{orgId}/users/{id}  [Api]
+GET /organizations/{orgId}/users/mini-details  [Api]
+GET /organizations/{orgId}/users  [Api]
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
+POST /organizations/{orgId}/users/account-recovery-details  [Api]
+POST /organizations/{orgId}/users/invite  [Api]
+POST /organizations/{orgId}/users/reinvite  [Api]
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /organizations/{orgId}/users/send-invite  [Api]
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+POST /organizations/{orgId}/users/public-keys  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+DELETE /organizations/{orgId}/users/{id}  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+GET /organizations/{orgId}/users/pending-auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+
+# --- DI registration: AddOrganizationInviteLinkCommandsQueries <- AddOrganizationServices <- SharedWeb AddBaseServices, called by each host's ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Identity]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Admin]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Billing]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Sso]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Scim]  # AddBaseServices

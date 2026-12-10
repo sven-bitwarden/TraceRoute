@@ -1,0 +1,59 @@
+# confidence: low — infrastructure swap: the legacy Bit.Core IFeatureService is now DelegatingFeatureService (new) over the SDK's feature service, LaunchDarklyFeatureService is deleted,
+#   and every host gains the SDK feature pipeline (ApplyServerCompatibilityLayer / UseFeatureFlagChecks). Statically every route that evaluates a feature flag now runs new code
+#   (69 production files inject IFeatureService); like middleware, that set is represented by the hosts' startup entries rather than enumerated route by route.
+# Changed members: Core IFeatureService (IsOnline/GetAll removed, [Obsolete]); DelegatingFeatureService (new); LaunchDarklyFeatureService (deleted); ServerContextBuilder (new, SDK IContextBuilder: framework callback);
+#   RequireFeatureAttribute ([Obsolete] only); SharedWeb ServiceCollectionExtensions.AddDefaultServices (AddOptionality -> ApplyServerCompatibilityLayer), AddOptionality (deleted),
+#   AddGlobalSettingsServices (moved to GlobalSettingsServiceCollectionExtensions, now reuses an existing instance) + AddGlobalSettings (new); ServerSdkCompatibilityExtensions.ApplyServerCompatibilityLayer (new);
+#   Api ConfigController ctor (SDK IFeatureService) + ConfigResponseModel ctor/FeatureStates (SDK GetAll, JsonValue); Startup.Configure UseFeatureFlagChecks() in Api, Admin, Identity, Events, Scim, Sso;
+#   Events/Identity Startup.ConfigureServices (AddOptionality removed / replaced); Scim + Sso Program.Main (.UseBitwardenSdk()); Directory.Build.props / Billing.csproj (BitIncludeFeatures=false removed),
+#   Core.csproj / SharedWeb.csproj (Bitwarden.Server.Sdk), LaunchDarkly package dropped; packages.lock.json churn.
+
+# --- Api: ConfigController (ctor now takes the SDK IFeatureService) -> ConfigResponseModel ctor (FeatureStates from SDK GetAll, WebPush check) ---
+GET /config  [Api]
+
+# --- Startup: ConfigureServices calls AddGlobalSettingsServices (moved/changed) and/or AddDefaultServices -> ApplyServerCompatibilityLayer (registers DelegatingFeatureService, ServerContextBuilder, FeatureFlagOptions mapping) ---
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+# AddGlobalSettingsServices only (no AddDefaultServices)
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+entry Startup.ConfigureServices  [startup, Icons]
+entry Startup.ConfigureServices  [startup, Notifications]
+entry Startup.ConfigureServices  [startup, SeederApi]
+
+# --- Startup.Configure: app.UseFeatureFlagChecks() (SDK middleware gating endpoints with IFeatureMetadata) ---
+entry Startup.Configure  [startup, Api]
+entry Startup.Configure  [startup, Identity]
+entry Startup.Configure  [startup, Admin]
+entry Startup.Configure  [startup, Events]
+entry Startup.Configure  [startup, Scim]
+entry Startup.Configure  [startup, Sso]
+
+# --- Program.Main: .UseBitwardenSdk() added (Scim, Sso); with BitIncludeFeatures no longer false, it now also wires the SDK feature services ---
+entry Program.Main  [startup, Scim]
+entry Program.Main  [startup, Sso]
+
+# --- Attribute: RequireFeatureAttribute (only [Obsolete] added; its OnActionExecuting now resolves DelegatingFeatureService). Decorated actions: ---
+# OrganizationInviteLinksController (class-level)
+POST /organizations/invite-link/status  [Api]
+POST /organizations/invite-link/policies  [Api]
+POST /organizations/invite-link/validate-email-domain  [Api]
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+# OrganizationUsersController.AcceptInviteLink / ConfirmInviteLink
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+# AccountBillingVNextController.GetApplicableDiscountsAsync
+GET /account/billing/vnext/discounts  [Api]
+# OrganizationReportsController
+PATCH /reports/organizations/{organizationId}/{reportId}  [Api]
+GET /reports/organizations/{organizationId}/{reportId}/file/renew  [Api]
+POST /reports/organizations/file/validate/azure  [Api]
+POST /reports/organizations/{organizationId}/{reportId}/file  [Api]

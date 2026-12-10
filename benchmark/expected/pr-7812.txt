@@ -1,0 +1,49 @@
+# confidence: high — new action on OrganizationUsersController plus a new ctor parameter; the controller's ctor change reaches all of its actions
+# Changed members: OrganizationUsersController ctor (+IAcceptOrganizationInviteLinkCommand), OrganizationUsersController.AcceptInviteLink (new, [RequireFeature(GenerateInviteLink)]),
+#   AcceptOrganizationInviteLinkRequestModel (new request model, bound only by AcceptInviteLink). IAcceptOrganizationInviteLinkCommand itself is unchanged.
+
+# New action: AcceptInviteLink -> IAcceptOrganizationInviteLinkCommand.AcceptAsync; binds AcceptOrganizationInviteLinkRequestModel
+POST /organizations/users/invite-link/accept  [Api]
+
+# via ctor: OrganizationUsersController ctor changed, so every action
+DELETE /organizations/{orgId}/users  [Api]  # via ctor
+DELETE /organizations/{orgId}/users/{id}  [Api]  # via ctor
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]  # via ctor
+DELETE /organizations/{orgId}/users/delete-account  [Api]  # via ctor
+GET /organizations/{orgId}/users  [Api]  # via ctor
+GET /organizations/{orgId}/users/{id}  [Api]  # via ctor
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]  # via ctor
+GET /organizations/{orgId}/users/mini-details  [Api]  # via ctor
+GET /organizations/{orgId}/users/pending-auto-confirm  [Api]  # via ctor
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]  # via ctor
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]  # via ctor
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]  # via ctor
+PATCH /organizations/{orgId}/users/restore  [Api]  # via ctor
+PATCH /organizations/{orgId}/users/revoke  [Api]  # via ctor
+POST /organizations/{orgId}/users/{id}  [Api]  # via ctor
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]  # via ctor
+POST /organizations/{orgId}/users/{id}/confirm  [Api]  # via ctor
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]  # via ctor
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]  # via ctor
+POST /organizations/{orgId}/users/{id}/remove  [Api]  # via ctor
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]  # via ctor
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]  # via ctor
+POST /organizations/{orgId}/users/account-recovery-details  [Api]  # via ctor
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]  # via ctor
+POST /organizations/{orgId}/users/confirm  [Api]  # via ctor
+POST /organizations/{orgId}/users/delete-account  [Api]  # via ctor
+POST /organizations/{orgId}/users/invite  [Api]  # via ctor
+POST /organizations/{orgId}/users/public-keys  [Api]  # via ctor
+POST /organizations/{orgId}/users/reinvite  [Api]  # via ctor
+POST /organizations/{orgId}/users/remove  [Api]  # via ctor
+PUT /organizations/{orgId}/users/{id}  [Api]  # via ctor
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]  # via ctor
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]  # via ctor
+PUT /organizations/{orgId}/users/{id}/restore  [Api]  # via ctor
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]  # via ctor
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]  # via ctor
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]  # via ctor
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]  # via ctor
+PUT /organizations/{orgId}/users/restore  [Api]  # via ctor
+PUT /organizations/{orgId}/users/revoke  [Api]  # via ctor
+PUT /organizations/{orgId}/users/revoke-self  [Api]  # via ctor

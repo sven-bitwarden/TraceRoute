@@ -1,0 +1,46 @@
+# confidence: high — Admin-only change; both controllers' constructors changed, so every action of each is listed; direct paths are marked
+# Changed members: Admin OrganizationsController ctor (+IStripeAdapter), Edit(Guid) (GET, PAM seats), Edit(Guid, OrganizationEditModel) (POST, ValidatePrivilegedControlsAsync),
+#   GetPrivilegedControlsStripeSeatsAsync + ValidatePrivilegedControlsAsync (new private), UpdateOrganization (private; PamSeats/MaxAutoscalePamSeats);
+#   Admin ProvidersController ctor (+IFeatureService), CreateOrganization(Guid, OrganizationEditModel) (POST, PAM guard);
+#   OrganizationEditModel ctor (PamSeats/MaxAutoscalePamSeats) + new properties PamSeats, MaxAutoscalePamSeats, PrivilegedControlsStripeSeats, OccupiedPamSeatsCount;
+#   Views Shared/_OrganizationForm.cshtml + _OrganizationFormScripts.cshtml (partials of Organizations/Edit.cshtml and Providers/CreateOrganization.cshtml).
+# Admin uses conventional routing (/{controller}/{action}); unattributed actions accept any verb.
+
+# --- Admin OrganizationsController: direct
+# Edit (GET): new PAM seat loading -> GetPrivilegedControlsStripeSeatsAsync; builds OrganizationEditModel (ctor changed); renders Edit.cshtml -> changed partials
+ANY /Organizations/Edit  [Admin]
+# Edit (POST): binds OrganizationEditModel (new properties), ValidatePrivilegedControlsAsync, UpdateOrganization
+POST /Organizations/Edit  [Admin]
+# --- Admin OrganizationsController: via constructor only
+ANY /Organizations/Index  [Admin]
+ANY /Organizations/View  [Admin]
+POST /Organizations/Delete  [Admin]
+POST /Organizations/DeleteInitiation  [Admin]
+POST /Organizations/TriggerBillingSync  [Admin]
+POST /Organizations/ResendOwnerInvite  [Admin]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+
+# --- Admin ProvidersController: direct
+# CreateOrganization (GET): new OrganizationEditModel(provider, plans); renders CreateOrganization.cshtml -> changed partials
+GET /Providers/CreateOrganization  [Admin]
+# CreateOrganization (POST): binds OrganizationEditModel; new PAM guard
+POST /Providers/CreateOrganization  [Admin]
+# --- Admin ProvidersController: via constructor only
+ANY /Providers/Index  [Admin]
+ANY /Providers/Create  [Admin]
+POST /Providers/Create  [Admin]
+GET /providers/create/msp  [Admin]
+GET /providers/create/reseller  [Admin]
+GET /providers/create/business-unit  [Admin]
+POST /providers/create/msp  [Admin]
+POST /providers/create/reseller  [Admin]
+POST /providers/create/business-unit  [Admin]
+ANY /Providers/View  [Admin]
+ANY /Providers/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+ANY /Providers/Cancel  [Admin]
+POST /Providers/ResendInvite  [Admin]
+GET /Providers/AddExistingOrganization  [Admin]
+POST /Providers/AddExistingOrganization  [Admin]
+POST /Providers/Delete  [Admin]
+POST /Providers/DeleteInitiation  [Admin]

@@ -1,0 +1,9 @@
+# confidence: high — purely additive: one new action, one new query method, one new repository method (Dapper + EF) and one new stored procedure; the only caller chain is the new action (git grep at f844ed0184)
+# Changed members: CiphersController.GetOrganizationLoginCiphers (new action); IOrganizationCiphersQuery/OrganizationCiphersQuery.GetOrganizationLoginCiphers (new);
+#   ICipherRepository.GetManyLoginCipherOrganizationDetailsAsync (new) + Dapper and EF CipherRepository implementations (new);
+#   SQL proc CipherOrganizationDetails_ReadLoginsByOrganizationId (new; named only by the new Dapper method). Migrator script mirrors the proc.
+# No other ICipherRepository / IOrganizationCiphersQuery implementations in non-test code; existing members untouched.
+
+# CiphersController [Route("ciphers")] -> GetOrganizationLoginCiphers -> OrganizationCiphersQuery.GetOrganizationLoginCiphers -> CipherRepository.GetManyLoginCipherOrganizationDetailsAsync
+#   (Dapper: [dbo].[CipherOrganizationDetails_ReadLoginsByOrganizationId], also # via SQL)
+GET /ciphers/organization-details/logins  [Api]

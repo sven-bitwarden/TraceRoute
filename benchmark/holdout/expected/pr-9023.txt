@@ -1,0 +1,39 @@
+# confidence: high — RegisterUserCommand has two production consumers (Identity AccountsController, Sso AccountController); the new enrollment service is used only by it; callers and DI paths enumerated by git grep at 8af27f4fc0
+# Changed members: RegisterUserCommand ctor (+ IReversePremiumTrialEnrollment) and every Register* method (Assign before CreateUserAsync, RecordEnrollment on success):
+#   RegisterUser, RegisterSSOAutoProvisionedUserAsync, RegisterUserViaOrganizationInviteToken, RegisterUserViaEmailVerificationToken,
+#   RegisterUserViaEmailVerificationTokenAndOpenOrgInvite, RegisterUserViaOrganizationSponsoredFreeFamilyPlanInviteToken,
+#   RegisterUserViaAcceptEmergencyAccessInviteToken, RegisterUserViaProviderInviteToken, RegisterUserViaSalesAssistedToken;
+#   IReversePremiumTrialEnrollment / ReversePremiumTrialEnrollment / ReversePremiumTrialEnrollmentMetrics / RegistrationPath (new);
+#   UserServiceCollectionExtensions.AddUserRegistrationCommands and Billing ServiceCollectionExtensions.AddPremiumQueries (+2 registrations each);
+#   FeatureFlagKeys.PM35254_ReversePremiumTrialPercentage (new const, read only by ReversePremiumTrialEnrollment).
+# RegisterUser(User) (RegistrationPath.Other) has no production caller. IRegisterUserCommand is injected only into Identity AccountsController and
+#   Sso AccountController, so the RegisterUserCommand ctor change (and its new IReversePremiumTrialEnrollment dependency) is resolved by every action of both.
+
+# Identity AccountsController [Route("accounts")] PostRegisterFinish -> RegisterUserViaEmailVerificationToken(+OpenOrgInvite) / ViaOrganizationInviteToken /
+#   ViaOrganizationSponsoredFreeFamilyPlanInviteToken / ViaAcceptEmergencyAccessInviteToken / ViaProviderInviteToken / ViaSalesAssistedToken
+POST /accounts/register/finish  [Identity]
+# via constructor (controller resolves IRegisterUserCommand -> RegisterUserCommand ctor changed -> ReversePremiumTrialEnrollment)
+POST /accounts/register/send-verification-email  [Identity]
+POST /accounts/register/verification-email-clicked  [Identity]
+POST /accounts/prelogin  [Identity]
+POST /accounts/prelogin/password  [Identity]
+GET /accounts/webauthn/assertion-options  [Identity]
+
+# Sso AccountController (conventional routing) ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> RegisterSSOAutoProvisionedUserAsync
+GET /Account/ExternalCallback  [Sso]
+# via constructor (same reason; conventional routing, Async suffix dropped)
+GET /Account/PreValidate  [Sso]
+GET /Account/Login  [Sso]
+GET /Account/ExternalChallenge  [Sso]
+GET /Account/Logout  [Sso]
+# public non-action helper exposed by conventional routing (no [NonAction]); any verb
+ANY /Account/IsNativeClient  [Sso]
+
+# DI registration: AddUserRegistrationCommands (via AddUserServices <- SharedWeb AddBaseServices) and AddPremiumQueries (via AddBillingOperations),
+#   both called from these hosts' Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

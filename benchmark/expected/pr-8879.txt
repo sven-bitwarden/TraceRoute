@@ -1,0 +1,36 @@
+# confidence: high — self-contained PAM minimal-API change; every changed/removed member grepped at 23bd20547b (and ^ for removals), each has a single caller chain
+# Changed members: AccessRequestEndpoints.MapAccessRequestEndpoints (new GET approved; GET history now binds [AsParameters] AccessRequestHistoryRequestModel);
+#   AccessRequestEndpointsHandler.GetApproved (new; the old GetHistory body), GetHistory (paged; returns AccessRequestHistoryPageResponseModel);
+#   LeaseEndpointsHandler primary ctor (IListLeaseHistoryQuery dropped) + GetHistory (removed); LeaseEndpoints.MapLeaseEndpoints (GET history removed);
+#   AccessRequestHistoryRequestModel (new, model binding + ToQueryOptions), AccessRequestHistoryPageResponseModel / AccessRequestHistoryRequesterResponseModel (new);
+#   IListInboxHistoryQuery/ListInboxHistoryQuery.GetHistoryAsync (paged, options; no longer short-circuits on no manageable collections), AccessRequestHistoryQueryOptions (new);
+#   IListInboxRequestsQuery/ListInboxRequestsQuery.GetApprovedAsync (new); IListLeaseHistoryQuery/ListLeaseHistoryQuery (removed);
+#   Pam ServiceCollectionExtensions.AddPamServices (ListLeaseHistoryQuery registration removed);
+#   IAccessRequestRepository + Dapper/EF AccessRequestRepository: GetManyInboxHistoryByCollectionIdsAsync replaced by GetHistoryPageAsync and GetManyInboxApprovedByCollectionIdsAsync
+#   (EF: new private ProjectInboxDetailsAsync, used only by those two; Dapper: new JsonList helper);
+#   IAccessLeaseRepository + Dapper/EF AccessLeaseRepository.GetManyEndedByCollectionIdsAsync (removed; only caller was ListLeaseHistoryQuery);
+#   Pam.Domain AccessRequestHistoryStatus / AccessRequestHistoryFilter / AccessRequestHistoryPage / AccessRequestHistoryRequester (new).
+#   SQL: AccessRequest_ReadHistoryPage, AccessRequest_ReadInboxApprovedByCollectionIds (new), AccessLease_ReadManyEndedByCollectionIds (dropped). Migrator scripts only mirror src/Sql.
+# excluded (judgement): src/Sql AccessRequest.sql only widens an index's INCLUDE list (perf, no behaviour change), so the other AccessRequest sprocs' readers are not listed.
+#   AccessRequest_ReadInboxHistoryByCollectionIds is unchanged but no longer called.
+# Endpoint groups: PamEndpointsExtensions.MapPamEndpoints maps "/access-requests" and "/leases"; called from Api Startup.Configure.
+
+# --- access-requests: AccessRequestEndpointsHandler.GetHistory -> ListInboxHistoryQuery.GetHistoryAsync -> IAccessRequestRepository.GetHistoryPageAsync
+#     (Dapper: AccessRequest_ReadHistoryPage, via SQL; EF: GetHistoryPageAsync); binds AccessRequestHistoryRequestModel, returns AccessRequestHistoryPageResponseModel
+minimal-api GET /access-requests/history  [Api]
+# --- new: AccessRequestEndpointsHandler.GetApproved -> ListInboxRequestsQuery.GetApprovedAsync -> GetManyInboxApprovedByCollectionIdsAsync
+#     (Dapper: AccessRequest_ReadInboxApprovedByCollectionIds, via SQL; EF)
+minimal-api GET /access-requests/approved  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+
+# --- leases: GET history removed (as of ^: LeaseEndpointsHandler.GetHistory -> ListLeaseHistoryQuery -> GetManyEndedByCollectionIdsAsync -> AccessLease_ReadManyEndedByCollectionIds)
+minimal-api GET /leases/history  [Api]
+# LeaseEndpointsHandler primary ctor changed -> every lease endpoint that resolves the handler (via ctor only)
+minimal-api GET /leases/active  [Api]  # via ctor only
+minimal-api GET /leases/mine  [Api]  # via ctor only
+minimal-api POST /leases/{id:guid}/revoke  [Api]  # via ctor only
+minimal-api POST /leases/{id:guid}/extend  [Api]  # via ctor only
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+
+# --- DI registration removed (IListLeaseHistoryQuery): AddPamServices is called only from Api Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]

@@ -1,0 +1,51 @@
+# confidence: medium — direct paths fully enumerated by grep at SHA; the judgement call is UserService's constructor (new IRevokeTwoFactorRememberTokensCommand dependency): strictly every route that resolves
+#   IUserService / UserManager<User> constructs it (practically every authenticated route in every host), and that host-wide fan-out is not enumerated here (same call as pr-8510's token providers)
+# Changed members (behaviour): UserService ctor + DisableTwoFactorProviderAsync (revokes remember tokens when 2FA ends) + RecoverTwoFactorAsync (revokes before save);
+#   ResetUserTwoFactorCommand primary ctor + ResetAsync; EmergencyAccessService ctor + FinishRecoveryTakeoverAsync + PasswordAsync;
+#   BaseRequestValidator<T>.ValidateTwoFactorAsync (RecoveryCode logins no longer set RememberMeRequested).
+# Comment/doc only: DeleteExpiredTwoFactorRememberTokensJob, TwoFactorRememberToken, TwoFactorRememberTokenable, ITwoFactorRememberTokenRepository, Dapper/EF TwoFactorRememberTokenRepository,
+#   I{Issue,Revoke}TwoFactorRememberToken*/IValidateTwoFactorRememberTokenQuery, CustomValidatorRequestContext, ITwoFactorAuthenticationValidator, TwoFactorAuthenticationValidator, readme.md.
+
+# --- Identity: BaseRequestValidator<T>.ValidateAsync -> ValidateTwoFactorAsync (changed); also -> TwoFactorAuthenticationValidator.VerifyTwoFactorAsync -> UserService.RecoverTwoFactorAsync (changed)
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+
+# --- Api TwoFactorController -> IUserService.DisableTwoFactorProviderAsync (changed)
+DELETE /two-factor/authenticator  [Api]
+DELETE /two-factor/yubikey  [Api]
+DELETE /two-factor/duo  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+DELETE /two-factor/email  [Api]
+# (DELETE /organizations/{id}/two-factor/duo calls IOrganizationService.DisableTwoFactorProviderAsync, unchanged; DELETE /two-factor/webauthn uses DeleteTwoFactorWebAuthnCredentialCommand, which doesn't call it)
+
+# --- Api EmergencyAccessController: FinishRecoveryTakeoverAsync / PasswordAsync changed; EmergencyAccessService ctor changed, and the controller injects it, so every action (constructor)
+POST /emergency-access/{id}/password  [Api]
+GET /emergency-access/trusted  [Api]
+GET /emergency-access/granted  [Api]
+GET /emergency-access/{id}  [Api]
+GET /emergency-access/{id}/policies  [Api]
+PUT /emergency-access/{id}  [Api]
+DELETE /emergency-access/{id}  [Api]
+POST /emergency-access/invite  [Api]
+POST /emergency-access/{id}/reinvite  [Api]
+POST /emergency-access/{id}/accept  [Api]
+POST /emergency-access/{id}/confirm  [Api]
+POST /emergency-access/{id}/initiate  [Api]
+POST /emergency-access/{id}/approve  [Api]
+POST /emergency-access/{id}/reject  [Api]
+POST /emergency-access/{id}/takeover  [Api]
+POST /emergency-access/{id}/view  [Api]
+GET /emergency-access/{id}/{cipherId}/attachment/{attachmentId}  [Api]
+# EmergencyAccessController.Password calls both FinishRecoveryTakeoverAsync (one branch) and PasswordAsync (the other), so it is reached directly, not only via ctor
+# Api jobs resolve IEmergencyAccessService (constructor): SendNotificationsAsync / HandleTimedOutRequestsAsync
+entry EmergencyAccessNotificationJob.ExecuteJobAsync  [Quartz job]
+entry EmergencyAccessTimeoutJob.ExecuteJobAsync  [Quartz job]
+
+# --- Api OrganizationUsersController: RecoverAccount -> IAdminRecoverAccountCommand.RecoverAccountAsync -> IResetUserTwoFactorCommand.ResetAsync (changed)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# Not listed: the other OrganizationUsersController actions. ResetUserTwoFactorCommand's primary ctor changed, but only AdminRecoverAccountCommand injects it and the controller
+#   injects that (two levels deep), so a route that doesn't call RecoverAccountAsync reaches it only through the transitive DI graph; like UserService's ctor, that fan-out is left out.
+
+# Not enumerated (judgement, see confidence line): UserService constructor -> every route/job/validator resolving IUserService or UserManager<User> (Api, Identity, Admin, Billing, Sso, Scim).
+#   IRevokeTwoFactorRememberTokensCommand was already registered in AddUserServices before this PR; no DI registration changed, so no startup entries.

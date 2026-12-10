@@ -1,0 +1,12 @@
+# confidence: high — new, self-contained Seeder scene plus its factory and one new RustSdkService wrapper; only the new scene calls them (grepped at dd827fd9d5)
+# Changed members: new class OrganizationAccessTokenScene (primary ctor, Request/Result, SeedAsync); new internal static AccessTokenSeeder.Create/HashClientSecret (+ AccessTokenPayload);
+#   RustSdkService.DeriveAccessTokenKey (new; only caller AccessTokenSeeder.Create); Rust FFI derive_access_token_key (new module sm_access_token.rs, lib.rs/build.rs wiring).
+# Cargo.toml/Cargo.lock: zeroize pinned 1.9.0 -> 1.8.2 for the native libsdk. That is a dependency pin, not a changed member; it would only matter to every RustSdkService
+#   user (Seeder scenes/recipes, SeederUtility CLI), and I don't count it. regression.md is docs only.
+# SeederApi ServiceCollectionExtensions.AddScenes registers every IScene<,> implementation in the Seeder assembly as a keyed IScene (by template name);
+#   SceneExecutor.ExecuteAsync resolves the keyed scene and calls IScene.SeedAsync -> OrganizationAccessTokenScene.SeedAsync -> AccessTokenSeeder.Create -> RustSdkService.DeriveAccessTokenKey.
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync(request.Template) -> keyed IScene.SeedAsync
+POST /seed  [SeederApi]  # dev-only
+# reflection-based DI registration (AddScenes, from SeederApi Startup.ConfigureServices) picks up the new scene type
+entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only

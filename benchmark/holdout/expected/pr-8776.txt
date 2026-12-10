@@ -1,0 +1,13 @@
+# confidence: high — one new minimal-API route; the changed command had no production caller before this PR and its only caller now is the new handler (git grep at a4975c5366)
+# Changed members: RemovePrivilegedControlsCommand primary ctor (+ ILogger) and Run (plan check -> 409, save-failure logging);
+#   RemovePrivilegedControlsHandler (new); OrganizationPrivilegedControlsEndpointsExtensions.MapOrganizationPrivilegedControlsEndpoints (new MapDelete);
+#   SubscriptionsOrganizationServiceCollectionExtensions.AddOrganizationSubscriptions (+1 registration). README is docs only.
+# IRemovePrivilegedControlsCommand is used only by RemovePrivilegedControlsHandler; the handler only by the new DELETE lambda.
+
+# --- Minimal API (Api Startup.Configure -> MapSubscriptionEndpoints -> group "/organizations/{organizationId:guid}/billing/subscription")
+# new: DELETE lambda -> RemovePrivilegedControlsHandler.HandleAsync -> IRemovePrivilegedControlsCommand.Run
+minimal-api DELETE /organizations/{organizationId:guid}/billing/subscription/privileged-controls  [Api]
+entry OrganizationPrivilegedControlsEndpointsExtensions.MapOrganizationPrivilegedControlsEndpoints  [minimal API]
+
+# --- DI: AddOrganizationSubscriptions (new handler registration) is called only from Api Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]

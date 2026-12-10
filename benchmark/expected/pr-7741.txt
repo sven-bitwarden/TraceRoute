@@ -1,0 +1,8 @@
+# confidence: high — one Seeder query changed; queries are only run by SeederApi's QueryExecutor (keyed IQuery resolved by name from POST /query)
+# Changed members: EmergencyAccessInviteQuery (IQuery result type IEnumerable<string> -> new nested Response), Execute (URL-encodes parts, returns Response),
+#   EmergencyAccessInviteQuery.Response (new). git grep at SHA: nothing names the class except the scanning registration (IQueryExecutor doc comment only).
+
+# QueryController.Query -> IQueryExecutor.Execute(request.Template) -> keyed IQuery -> EmergencyAccessInviteQuery.Execute; response serialized to JSON
+POST /query  [SeederApi]  # dev-only
+# AddQueries (assembly scan of IQuery<,> implementations) registers the type; its generic interface changed
+entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only

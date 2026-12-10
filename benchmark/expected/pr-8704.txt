@@ -1,0 +1,22 @@
+# confidence: high — the new commands are used only by TargetSystemEndpointsHandler, whose only caller is TargetSystemEndpoints (one group of six minimal-API routes); grepped at SHA
+# Changed members: TargetSystemEndpointsHandler (primary ctor gains IUserService/IPamTargetSystemRepository/4 commands; GetAll, Post, Enable, Disable, Put, Delete implemented),
+#   TargetSystemEndpoints.MapTargetSystemEndpoints (lambdas now bind ClaimsPrincipal), new Register/SetTargetSystemStatus/Update/DeleteTargetSystemCommand (+ interfaces),
+#   ServiceCollectionExtensions.AddPamServices (registers the four commands; called from Api Startup.ConfigureServices).
+# Group: PamEndpointsExtensions.MapPamEndpoints -> /organizations/{orgId:guid}/access-connectors + /rotation/target-systems (Api Startup.Configure).
+# All six routes resolve TargetSystemEndpointsHandler, whose constructor changed (ctor path) and whose bodies changed.
+
+entry TargetSystemEndpoints.MapTargetSystemEndpoints  [minimal API]
+# GetAll -> IPamTargetSystemRepository.GetManyByOrganizationIdAsync
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+# Post -> IRegisterTargetSystemCommand.RegisterAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+# Enable / Disable -> ISetTargetSystemStatusCommand.SetStatusAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/disable  [Api]
+# Put -> IUpdateTargetSystemCommand.UpdateAsync
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+# Delete -> IDeleteTargetSystemCommand.DeleteAsync
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+
+# AddPamServices DI registration of the new commands (only caller: Api Startup.ConfigureServices)
+entry Startup.ConfigureServices  [startup, Api]

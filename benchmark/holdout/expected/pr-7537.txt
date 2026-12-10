@@ -1,0 +1,21 @@
+# confidence: high — IPolicyService has few consumers, all enumerated by git grep at SHA; the new requirement factory is selected by type only (factories.OfType<IPolicyRequirementFactory<T>>), so registering it changes nothing for other requirements
+# Changed members: PolicyService ctor (IPolicyRepository -> IPolicyRequirementQuery) + GetMasterPasswordPolicyForUserAsync (now via MasterPasswordPolicyRequirement);
+#   MasterPasswordPolicyRequirement / MasterPasswordPolicyRequirementFactory (new; only used by PolicyService.GetMasterPasswordPolicyForUserAsync); PolicyServiceCollectionExtensions.AddPolicyServices (one registration added).
+#   util/Setup CertBuilder.cs / Program.cs: argument lists re-wrapped one per line, same values (formatting only, no behaviour change).
+
+# --- GetMasterPasswordPolicyForUserAsync (changed body) ---
+# AccountsController.PostVerifyPassword -> IPolicyService.GetMasterPasswordPolicyForUserAsync
+POST /accounts/verify-password  [Api]
+# BaseRequestValidator<T>.GetMasterPasswordPolicyAsync -> PolicyService.GetMasterPasswordPolicyForUserAsync (login success / custom response); reached by the three derived validators (POST /connect/token)
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+
+# --- PolicyService ctor changed: other routes that use IPolicyService (AnyPoliciesApplicableToUserAsync) ---
+# constructor: WebAuthnController.AttestationOptions / Post -> ValidateIfUserCanUsePasskeyLogin -> ValidateRequireSsoPolicyDisabledOrNotApplicable -> AnyPoliciesApplicableToUserAsync (flag off)
+POST /webauthn/attestation-options  [Api]
+POST /webauthn  [Api]
+# constructor: OrganizationUsersController.AcceptInit -> IInitPendingOrganizationCommand.InitPendingOrganizationAsync -> InitPendingOrganizationValidator.ValidateAsync -> ValidatePoliciesAsync -> AnyPoliciesApplicableToUserAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# constructor: SsoRequestValidator.RequireSsoAuthenticationAsync -> AnyPoliciesApplicableToUserAsync; reached from BaseRequestValidator via the same three IdentityServer entries listed above
+# Not listed: other actions of AccountsController / WebAuthnController (they inject IPolicyService but never call it); per the brief, constructor paths count routes that call a member of the type.

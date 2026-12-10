@@ -1,0 +1,18 @@
+# confidence: high — Seeder-only change; every login-cipher creation path in the Seeder library was enumerated by grep at SHA and ends at SeederApi POST /seed or a SeederUtility CLI command
+# Changed members: CipherComposer.ComposeLogin (private; adds passkeys/password history), CipherComposer.BuildPasswordHistory (new);
+#   LoginCipherSeeder.CreateFido2Credential (new rpId parameter); UserLoginCipherScene.SeedAsync + PasskeyRequest.RpId (new required property);
+#   LoginViewDto.PasswordHistory + PasswordHistoryViewDto (new, [EncryptProperty]); EncryptedLoginDto.PasswordHistory + EncryptedPasswordHistoryDto (new);
+#   EncryptedCipherDtoExtensions.ToLoginData (maps PasswordHistory). Only test projects otherwise.
+# Call paths at SHA:
+#   ToLoginData <- LoginCipherSeeder.Create <- CreateCiphersStep (UseCiphers / UsePersonalVaultCiphers), CipherComposer.ComposeLogin, UserLoginCipherScene.SeedAsync
+#   ComposeLogin <- CipherComposer.Compose <- GenerateCiphersStep (AddCiphers), GeneratePersonalCiphersStep (AddPersonalCiphers)
+#   Recipe steps <- PresetLoader.BuildRecipe / BuildIndividualRecipe and RecipeOrchestrator.Execute(options) <- OrganizationRecipe / IndividualUserRecipe .Seed
+#     <- SeederUtility OrganizationCommand / IndividualCommand / PresetCommand .Execute
+
+# --- SeederApi (dev-only): SeedController -> SceneExecutor -> keyed IScene UserLoginCipherScene.SeedAsync (request JSON binds PasskeyRequest)
+POST /seed  [SeederApi]  # dev-only
+
+# --- SeederUtility CLI
+entry OrganizationCommand.Execute  [CLI]
+entry IndividualCommand.Execute  [CLI]
+entry PresetCommand.Execute  [CLI]

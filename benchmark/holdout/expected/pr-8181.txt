@@ -1,0 +1,10 @@
+# confidence: high — the only C# change is Icons Startup (ctor, ConfigureServices, Configure); csproj swaps Core/SharedWeb for the focused libraries that already held the types Icons uses (same namespaces, no other Icons source changed)
+# Changed members: Icons Startup ctor (IWebHostEnvironment dropped), Startup.Environment (removed), Startup.ConfigureServices (AddGlobalSettingsBridge instead of
+#   AddGlobalSettingsServices), Startup.Configure (UseSecurityHeaders instead of SecurityHeadersMiddleware; SelfHosted from IBitwardenEnvironment; parameterless
+#   UseForwardedHeaders; UseCors() with no inline policy instead of the CoreHelpers.IsCorsOriginAllowed policy). Icons.csproj project references; packages.lock.json.
+# Startup.Configure builds the pipeline every Icons request runs through (security headers, forwarded headers, CORS). Per the benchmark convention for pipeline-wide
+#   changes this is the startup entry, not every route. The Icons routes it wraps (unchanged actions): GET /config, GET /{hostname}/icon.png, GET /change-password-uri,
+#   GET /change-password-uri/config, GET /alive, GET /now, minimal-api GET /version.
+
+entry Startup.ConfigureServices  [startup, Icons]
+entry Startup.Configure  [startup, Icons]

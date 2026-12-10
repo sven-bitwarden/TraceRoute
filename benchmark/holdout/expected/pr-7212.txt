@@ -1,0 +1,55 @@
+# confidence: medium — mostly nullable-annotation churn; the real changes are request/response-model behaviour (model binding / serialization), small body changes,
+#   and the primary-ctor rewrite of both ISendFileStorageService implementations. All users of the changed types were grepped at SHA.
+# Changed members (behaviour-relevant):
+#   ImportCiphersController.PostImport / PostImportOrganization (GetProperUserId ?? throw); ImportCiphersRequestModel / ImportOrganizationCiphersRequestModel (#nullable enabled, arrays default to []);
+#   SendsController.PostFile (File null check); SendRequestModel (#nullable enabled -> implicit [Required] on non-nullable props, Key now required, ToSend file overload, UpdateSend, ValidateDates..., ToSendTextData);
+#   SendAccessRequestModel / SendFileModel / SendTextModel (nullable props; nested in the send request/response models);
+#   SendResponseModel ctor, SendAccessResponseModel ctor (deserialize ?? throw), SendFileUploadDataResponseModel, SendFileDownloadDataResponseModel (annotations);
+#   AzureSendFileStorageService (primary ctor; UploadNewFileAsync/ValidateFileAsync now `else if (send.OrganizationId.HasValue)`), LocalSendStorageService (primary ctor).
+# Annotation-only, no behaviour change: IAnonymousSendCommand/AnonymousSendCommand.GetSendFileDownloadUrlAsync, ISendAuthorizationService/SendAuthorizationService (string? password).
+# MultipartFormDataHelper.GetSendFileAsync (binds SendRequestModel) has no callers at SHA: dead.
+
+# --- SendsController ---
+# SendAccessRequestModel (binding) + SendAccessResponseModel (serialization)
+POST /sends/access/{id}  [Api]
+# SendAccessRequestModel (binding) -> IAnonymousSendCommand.GetSendFileDownloadUrlAsync -> ISendFileStorageService.GetSendFileDownloadUrlAsync (ctor); SendFileDownloadDataResponseModel
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]
+# AzureSendFileStorageService.DeleteBlobAsync; NonAnonymousSendCommand.ConfirmFileSize -> ValidateFileAsync (changed branch)
+POST /sends/file/validate/azure  [Api]
+# SendResponseModel (serialization)
+GET /sends/{id}  [Api]
+GET /sends  [Api]
+# SendAccessResponseModel (serialization)
+POST /sends/access/  [Api]
+# NonAnonymousSendCommand.GetSendFileDownloadUrlAsync -> ISendFileStorageService (ctor); SendFileDownloadDataResponseModel
+POST /sends/access/file/{fileId}  [Api]
+# SendRequestModel (binding) -> ToSend -> SendResponseModel
+POST /sends  [Api]
+# PostFile (changed body) -> SendRequestModel.ToSend(fileName) -> NonAnonymousSendCommand.SaveFileSendAsync -> GetSendFileUploadUrlAsync / DeleteFileAsync; SendFileUploadDataResponseModel nests SendResponseModel
+POST /sends/file/v2  [Api]
+# RenewFileUpload -> ISendFileStorageService.GetSendFileUploadUrlAsync; SendFileUploadDataResponseModel / SendResponseModel
+GET /sends/{id}/file/{fileId}  [Api]
+# PostFileForExistingSend -> UploadFileToExistingSendAsync -> UploadNewFileAsync (changed branch) / ConfirmFileSize -> ValidateFileAsync
+POST /sends/{id}/file/{fileId}  [Api]
+# SendRequestModel (binding) -> UpdateSend (changed) -> SendResponseModel
+PUT /sends/{id}  [Api]
+# SendResponseModel (PutRemovePassword -> PutRemoveAuth)
+PUT /sends/{id}/remove-password  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+# Delete -> NonAnonymousSendCommand.DeleteSendAsync -> ISendFileStorageService.DeleteFileAsync (ctor)
+DELETE /sends/{id}  [Api]
+
+# --- Other Api routes ---
+# SyncResponseModel nests SendResponseModel (serialization)
+GET /sync  [Api]
+# ImportCiphersController (changed bodies) + import request models (binding)
+POST /ciphers/import  [Api]
+POST /ciphers/import-organization  [Api]
+# AccountDataRequestModel.Sends (SendWithIdRequestModel : SendRequestModel, binding) -> SendRotationValidator.ValidateAsync -> UpdateSend
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+# CiphersController.AzureValidateFile: `_attachmentStorageService is AzureSendFileStorageService` -> DeleteBlobAsync; statically reachable only (an attachment storage service is never the send one)
+POST /ciphers/attachment/validate/azure  [Api]
+
+# --- Admin job: DeleteSendsJob -> INonAnonymousSendCommand.DeleteSendAsync -> ISendFileStorageService.DeleteFileAsync (ctor) ---
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job, Admin]

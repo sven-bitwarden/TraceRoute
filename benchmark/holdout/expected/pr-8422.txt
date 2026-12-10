@@ -1,0 +1,72 @@
+# confidence: medium — four independent changes, each enumerated by git grep at bf94743cfb; the EF query change (Archives now selected) fans out through three EF repository methods and several private CiphersController guards, mapped line by line
+# Changed members: CiphersController.DeleteAttachmentAdmin (GetByIdAsyncAdmin + CanDeleteOrRestoreCipherAsAdminAsync + CipherDetails wrap);
+#   CipherRequestModel.Validate (IValidatableObject: new legacy Attachments file-name check) and CipherRequestModel.ToCipher (legacy Attachments map skips keyed attachments, no longer nulls Key);
+#   ICipherService/CipherService.DeleteAttachmentAsync(CipherDetails, ...) (param type, UserCanDeleteAsync instead of UserCanEditAsync);
+#   CipherService private DeleteAttachmentAsync(Cipher, MetaData, orgAdmin) (orgAdmin branch replaces with cipher.Clone());
+#   EF CipherOrganizationDetailsReadByIdQuery / CipherOrganizationDetailsReadByOrganizationIdQuery (select Archives) -> EF CipherRepository.GetOrganizationDetailsByIdAsync,
+#   GetManyOrganizationDetailsByOrganizationIdAsync, GetManyUnassignedOrganizationDetailsByOrganizationIdAsync.
+
+# --- Attachment delete (CipherService.DeleteAttachmentAsync public, changed) ---
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+
+# --- Private CipherService.DeleteAttachmentAsync, also called (orgAdmin: false) from ValidateCipherAttachmentFile; the changed line is in the orgAdmin branch,
+#   which these never take, but the changed method runs. ValidateCipherAttachmentFile <- UploadFileForExistingAttachmentAsync / CreateAttachmentAsync / Azure validate.
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+POST /ciphers/attachment/validate/azure  [Api]
+
+# --- CipherRequestModel: model binding (Validate runs for direct and nested binds) + ToCipher/ToCipherDetails/ToOrganizationCipher(Details) calls ---
+# direct: Post, Put, PostPut, PutAdmin, PostPutAdmin; nested CipherCreateRequestModel.Cipher: PostCreate, PostAdmin; CipherShareRequestModel.Cipher: PutShare, PostShare;
+#   CipherBulkShareRequestModel.Ciphers (CipherWithIdRequestModel): PutShareMany, PostShareMany
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+# ImportCiphersController [Route("ciphers")]: ImportCiphersRequestModel / ImportOrganizationCiphersRequestModel .Ciphers (CipherRequestModel[]) -> ToCipherDetails / ToOrganizationCipherDetails
+POST /ciphers/import  [Api]
+POST /ciphers/import-organization  [Api]
+# AccountsKeyManagementController: RotateUserAccountKeysAndDataRequestModel / RotateUserKeysRequestModel .AccountData.Ciphers (CipherWithIdRequestModel) -> CipherRotationValidator.ValidateAsync -> ToCipher
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# --- EF queries (Archives) via EF CipherRepository methods (EF provider only) ---
+# GetOrganizationDetailsByIdAsync: GetAdmin, PutAdmin, PutCollectionsAdmin, PostAttachment (v2), PostAttachmentAdmin, GetAttachmentDataAdmin, private GetByIdAsyncAdmin
+#   (DeleteAdmin, PutDeleteAdmin, PutRestoreAdmin, DeleteAttachmentAdmin)
+# GetManyUnassignedOrganizationDetailsByOrganizationIdAsync: private CanDeleteOrRestoreCipherAsAdminAsync / CanModifyCipherCollectionsAsync / CanEditCiphersAsync
+#   (via CanEditCipherAsAdminAsync); OrganizationCiphersQuery.GetUnassignedOrganizationCiphers (GetAssignedOrganizationCiphers);
+#   GetCipherPermissionsForUserQuery.GetByOrganization <- SecurityTaskAuthorizationHandler (Create/Update requirements) <- CreateManyTasksCommand / MarkTaskAsCompletedCommand
+# GetManyOrganizationDetailsByOrganizationIdAsync: OrganizationCiphersQuery.GetAllOrganizationCiphers (+ GetOrganizationCiphersByCollectionIds); CipherService.RestoreManyAsync (orgAdmin branch)
+GET /ciphers/{id}/admin  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/attachment/v2  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+DELETE /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/delete-admin  [Api]
+DELETE /ciphers/admin  [Api]
+POST /ciphers/delete-admin  [Api]
+PUT /ciphers/{id}/delete-admin  [Api]
+PUT /ciphers/delete-admin  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+PUT /ciphers/restore-admin  [Api]
+POST /ciphers/bulk-collections  [Api]
+GET /ciphers/organization-details  [Api]
+GET /ciphers/organization-details/assigned  [Api]
+# OrganizationExportController [Route("organizations/{organizationId}")] Export -> GetOrganizationCiphersByCollectionIds -> GetAllOrganizationCiphers
+GET /organizations/{organizationId}/export  [Api]
+# SecurityTaskController [Route("tasks")]: Complete -> MarkTaskAsCompleteCommand (Update); BulkCreateTasks -> CreateManyTasksCommand (Create)
+PATCH /tasks/{taskId:guid}/complete  [Api]
+POST /tasks/{orgId:guid}/bulk-create  [Api]
+# excluded: PUT /ciphers/restore (RestoreManyAsync without orgAdmin never reads org details); CipherService's injected IGetCipherPermissionsForUserQuery is never called.

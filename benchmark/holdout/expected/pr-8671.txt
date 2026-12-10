@@ -1,0 +1,10 @@
+# confidence: high — one new middleware class registered in Identity Startup.Configure; nothing else calls it
+# Changed members: IdentityServerRouteDiagnosticsMiddleware (new: ctor, Invoke, static MarkUnhandled), Identity Startup.Configure (registers both)
+# Startup.Configure: app.UseMiddleware<IdentityServerRouteDiagnosticsMiddleware>() before UseIdentityServer(), app.Use(MarkUnhandled) after it.
+# The middleware ctor resolves IEnumerable<Duende Endpoint> from DI; Invoke runs on every Identity request (tags http.route only for
+# IdentityServer protocol endpoints such as /connect/token). MarkUnhandled runs on every request IdentityServer passes on
+# (all Identity controller routes). Benchmark convention: middleware is one entry each, not every route of the host.
+
+entry Startup.Configure  [startup, Identity]
+entry IdentityServerRouteDiagnosticsMiddleware.Invoke  [middleware]
+entry IdentityServerRouteDiagnosticsMiddleware.MarkUnhandled  [middleware]

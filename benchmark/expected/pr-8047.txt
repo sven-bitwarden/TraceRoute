@@ -1,0 +1,112 @@
+# confidence: medium — CoreHelpers.SanitizeForEmail lost its htmlEncode parameter (and no longer HTML-encodes), and every caller changed; callers of ~28 IMailService
+#   methods traced by name with git grep at 88b37eb2c3 up to routes, jobs and IdentityServer entries. Name-based tracing through deep service chains may miss an indirect caller.
+# Changed members: CoreHelpers.SanitizeForEmail (signature + behaviour); OrganizationUserInvitedViewModel.CreateFromInviteInfo;
+#   HandlebarsMailService: SendMasterPasswordHintEmailAsync, SendOrganizationAcceptedEmailAsync, SendOrganizationConfirmedEmailAsync, SendOrganizationUserRevokedForTwoFactorPolicyEmailAsync,
+#   SendOrganizationUserWelcomeEmailAsync, SendFreeOrgOrFamilyOrgUserWelcomeEmailAsync, SendInitiateDeletProviderEmailAsync, SendLicenseExpiredAsync, SendRequestSMAccessToAdminEmailAsync,
+#   SendClaimedDomainUserEmailAsync, SendOrganizationUserRevokedForPolicySingleOrgEmailAsync, SendAdminResetPasswordEmailAsync, SendEmergencyAccess* (Invite, Confirmed, RecoveryInitiated/
+#   Approved/Rejected/Reminder/TimedOut), SendProviderInviteEmailAsync, SendProviderConfirmedEmailAsync, SendProviderUserRemoved, SendProviderUpdatePaymentMethod,
+#   SendUpdatedTempPasswordEmailAsync / SendDeviceApprovalRequestedNotificationEmailAsync (via GetUserIdentifier), SendInitiateDeleteOrganzationEmailAsync,
+#   SendFamiliesForEnterpriseRemoveSponsorshipsEmailAsync, SendBulkSecurityTaskNotificationsAsync. (Real output change only where the default htmlEncode=true was used:
+#   provider confirmed/removed/update-payment-method and F4E remove-sponsorship emails; the rest passed false before.)
+# Dead (no production callers): IMailService.SendOrganizationInviteEmailsAsync (the only user of OrganizationUserInvitedViewModel; invites go through SendUpdatedOrganizationInviteEmailsAsync),
+#   IMailService.SendOrganizationConfirmedEmailAsync (confirm commands use SendOrganizationConfirmationCommand), UserService.AdminResetPasswordAsync.
+# Not listed: Admin AzureQueueMailHostedService only renders already-built queued models; the changed sanitizing runs before enqueueing.
+
+# ---- Api: Accounts ----
+# UserService.SendMasterPasswordHintAsync
+POST /accounts/password-hint  [Api]
+# ReplaceAdminSetTemporaryPasswordCommand / UserService.UpdateTempPasswordAsync -> SendUpdatedTempPasswordEmailAsync
+PUT /accounts/update-temp-password  [Api]
+# FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1 -> AcceptOrgUserCommand.AcceptOrgUserAsync -> SendOrganizationAcceptedEmailAsync
+POST /accounts/set-password  [Api]
+# SetKeyConnectorKeyCommand / UserService.SetKeyConnectorKeyAsync -> AcceptOrgUserByOrgSsoIdAsync -> AcceptOrgUserAsync
+POST /accounts/set-key-connector-key  [Api]
+
+# ---- Api: Two-factor (UserService.DisableTwoFactorProviderAsync -> CheckPoliciesOnTwoFactorRemovalAsync -> revoked-for-2FA-policy email) ----
+DELETE /two-factor/authenticator  [Api]
+DELETE /two-factor/yubikey  [Api]
+DELETE /two-factor/duo  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+DELETE /two-factor/email  [Api]
+
+# ---- Api: Emergency access (EmergencyAccessService) ----
+POST /emergency-access/invite  [Api]
+POST /emergency-access/{id}/reinvite  [Api]
+POST /emergency-access/{id}/confirm  [Api]
+POST /emergency-access/{id}/initiate  [Api]
+POST /emergency-access/{id}/approve  [Api]
+POST /emergency-access/{id}/reject  [Api]
+
+# ---- Api: Auth requests (AuthRequestService.CreateAuthRequestAsync -> NotifyAdminsOfDeviceApprovalRequestAsync -> GetUserIdentifier) ----
+POST /auth-requests  [Api]
+POST /auth-requests/admin-request  [Api]
+
+# ---- Api: Organization users ----
+# AcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync / AcceptOrgUserByOrgIdAsync -> AcceptOrgUserAsync -> SendOrganizationAcceptedEmailAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# AcceptOrganizationInviteLinkCommand.PerformPostAcceptSideEffectsAsync -> SendOrganizationAcceptedEmailAsync
+POST /organizations/users/invite-link/accept  [Api]
+# AdminRecoverAccountCommand.RecoverAccountAsync -> SendAdminResetPasswordEmailAsync, CheckPoliciesOnTwoFactorRemovalAsync -> revoked-for-2FA email
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+
+# ---- Api: Policies (SavePolicyCommand.SaveAsync -> IOnPolicyPreUpdateEvent: TwoFactorAuthentication / SingleOrg / FreeFamiliesForEnterprise handlers -> emails) ----
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]
+# SsoConfigService.SaveAsync saves SingleOrg/ResetPassword/RequireSso policies through SavePolicyCommand
+POST /organizations/{id:guid}/sso  [Api]
+# VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> SendVerifiedDomainUserEmailAsync (claimed-domain email) + SavePolicyCommand (SingleOrg)
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+
+# ---- Api: Providers (ProviderService) ----
+POST /providers/{providerId:guid}/users/invite  [Api]
+POST /providers/{providerId:guid}/users/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+POST /providers/{providerId:guid}/users/confirm  [Api]
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/delete  [Api]
+DELETE /providers/{providerId:guid}/users  [Api]
+# RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider -> ResetOrganizationBillingAsync -> SendProviderUpdatePaymentMethod
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]
+
+# ---- Api: Secrets Manager / Vault ----
+# RequestSMAccessCommand.SendRequestAccessToSM -> SendRequestSMAccessToAdminEmailAsync
+POST /request-access/request-sm-access  [Api]
+# CreateManyTaskNotificationsCommand.CreateAsync -> SendBulkSecurityTaskNotificationsAsync
+POST /tasks/{orgId:guid}/bulk-create  [Api]
+
+# ---- Api jobs ----
+entry EmergencyAccessNotificationJob.ExecuteJobAsync  [Quartz job]
+entry EmergencyAccessTimeoutJob.ExecuteJobAsync  [Quartz job]
+# LicensingService.ValidateOrganizationsAsync / ValidateUsersAsync -> DisableOrganizationAsync / DisablePremiumAsync -> SendLicenseExpiredAsync
+entry ValidateOrganizationsJob.ExecuteJobAsync  [Quartz job]
+entry ValidateUsersJob.ExecuteJobAsync  [Quartz job]
+# OrganizationDomainService.ValidateOrganizationsDomainAsync -> SystemVerifyOrganizationDomainAsync -> claimed-domain email / SingleOrg policy
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+
+# ---- Identity ----
+# RegisterUserCommand.RegisterUserVia*Token -> SendWelcomeEmailAsync / SendAppropriateWelcomeEmailAsync -> org / free-org welcome emails
+POST /accounts/register/finish  [Identity]
+# BaseRequestValidator -> TwoFactorAuthenticationValidator.VerifyTwoFactorAsync -> UserService.RecoverTwoFactorAsync -> CheckPoliciesOnTwoFactorRemovalAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# LicensingService.ValidateUserPremiumAsync -> ProcessUserValidationAsync -> DisablePremiumAsync -> SendLicenseExpiredAsync (self-hosted)
+entry ProfileService.GetProfileDataAsync  [IdentityServer]
+# DynamicClientStore ("user." prefix) -> UserClientProvider.GetAsync -> ValidateUserPremiumAsync
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer]
+
+# ---- Sso ----
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> RegisterUserCommand.RegisterSSOAutoProvisionedUserAsync -> SendWelcomeEmailAsync
+GET /Account/ExternalCallback  [Sso]
+
+# ---- Admin (conventional routing) ----
+# OrganizationInitiateDeleteCommand.InitiateDeleteAsync -> SendInitiateDeleteOrganzationEmailAsync
+POST /Organizations/DeleteInitiation  [Admin]
+# RemoveOrganizationFromProviderCommand -> SendProviderUpdatePaymentMethod
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+POST /ProviderOrganizations/Delete  [Admin]
+# ProviderService.InitiateDeleteAsync -> SendInitiateDeletProviderEmailAsync
+POST /Providers/DeleteInitiation  [Admin]

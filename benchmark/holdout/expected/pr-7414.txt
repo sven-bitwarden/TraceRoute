@@ -1,0 +1,29 @@
+# confidence: high — the command has one caller (PostSubscribeSecretsManagerAsync); the rest is a constructor parameter type swap and DI registrations
+# Changed members: AddSecretsManagerSubscriptionCommand + IAddSecretsManagerSubscriptionCommand (moved to Bit.Core.Billing.Organizations.Commands,
+#   rewritten: primary ctor, SignUpAsync -> RunAsync); old Core.OrganizationFeatures.OrganizationSubscriptions command/interface (removed);
+#   SecretsManagerSubscribeUpdate (removed); IStripePaymentService/StripePaymentService.AddSecretsManagerToSubscription (removed; only caller was the old command);
+#   Api Billing OrganizationsController (new using: its ctor parameter now binds the new interface type; PostSubscribeSecretsManagerAsync calls RunAsync);
+#   Core Billing AddBillingOperations (+ registration), AddOrganizationSubscriptionServices (- registration).
+
+# --- Direct: OrganizationsController.PostSubscribeSecretsManagerAsync -> IAddSecretsManagerSubscriptionCommand.RunAsync (new impl)
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+
+# --- Constructor: Api Billing OrganizationsController's ctor parameter type changed (new interface, new DI registration); every action resolves it
+GET /organizations/{id:guid}/subscription  [Api]
+GET /organizations/{id:guid}/license  [Api]
+POST /organizations/{id:guid}/upgrade  [Api]
+POST /organizations/{id}/sm-subscription  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/seat  [Api]
+POST /organizations/{id}/cancel  [Api]
+POST /organizations/{id:guid}/reinstate  [Api]
+
+# --- Startup: DI registrations changed
+# AddOrganizationSubscriptionServices (registration removed) is called only from Api Startup.ConfigureServices;
+# AddBillingOperations (registration added) is called from Api, Admin, Billing, Identity, Scim, Sso Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

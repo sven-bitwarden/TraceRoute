@@ -1,0 +1,5 @@
+# confidence: high — both changed types are new and unused in production code at SHA (dead code)
+# Changed members: KeyId (new class: private ctor, FromHexEncodedString, HexEncodedKeyId, Equals, GetHashCode),
+#   UserKeyIdAttribute (new ValidationAttribute: ctor, IsValid -> KeyId.FromHexEncodedString).
+# git grep at SHA (non-test): no property or parameter is decorated with [UserKeyId]; KeyId is referenced only by UserKeyIdAttribute.
+#   Only the new unit tests use them, so no route, model binding or entry point reaches the change.

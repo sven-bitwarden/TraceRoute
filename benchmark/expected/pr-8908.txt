@@ -1,0 +1,40 @@
+# confidence: high — the Core changes are confined to the invite-link accept/confirm/get-invite flows (single implementations, callers grepped at 033d0fee34);
+#   the shared-helper changes fan out through BaseAdminConsoleController.Handle -> MapError, whose callers are enumerated from the four derived controllers
+# Changed members: BitwardenTypedResultsExtensions.BitwardenValidationProblem (HttpExtensions; title/type now nullable, new statusCode param, 404 defaults);
+#   ValidationErrorTypedResultsExtensions.BitwardenValidationProblem(IValidationError) (404 for INotFoundError); BaseAdminConsoleController.Handle<T,TError>(Result<T,TError>, ...) (new overload);
+#   Result<T,TError>/Result<TError> (new), INotFoundError (new), InviteLinkValidationErrors (new coded error records);
+#   InviteLinks: AcceptInviteLinkMembershipValidator.ValidateAsync, AcceptOrganizationInviteLinkCommand.AcceptAsync (+ private helpers), ConfirmOrganizationInviteLinkCommand.ConfirmAsync (+ helpers),
+#   ConfirmOrganizationInviteLinkValidator.ValidateAsync (ToConfirmValidationError removed), GetOrganizationInviteQuery.GetInviteAsync, GetOrganizationInviteValidator.ValidateAsync/ValidateMembershipStatus,
+#   InviteLinkValidationService.ValidateEligibility/ValidateJoinRequirementsAsync/ValidateSeatAvailabilityAsync (+ new ToInviteLinkValidationError), InviteLinkRules.ValidateAccept/ConfirmMembershipStatus,
+#   JoinRequirementsValidationResult (Error type), interfaces' return types; removed error records in Errors.cs / ConfirmOrganizationInviteLinkErrors.cs (only used by the changed files at ^);
+#   JoinOrganizationPolicyValidationService.ValidateAccountRecoveryPolicy(Async) + AccountRecoveryPolicyValidationResult (bool instead of Error).
+# BitwardenValidationProblem's only callers: ValidationErrorTypedResultsExtensions <- BaseAdminConsoleController.MapError (used by Handle(CommandResult) and Handle<T>(CommandResult<T>, ...))
+#   and the new Handle<T,TError>. HandlePublic -> MapErrorPublic does not reach it. No other host or minimal API calls it.
+
+# --- Invite-link flows (OrganizationUsersController -> IAccept/IConfirm/IGetOrganizationInvite* -> validators -> InviteLinkValidationService / InviteLinkRules / JoinOrganizationPolicyValidationService),
+#     responses mapped by the new Handle<T,TError> -> BitwardenValidationProblem
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+POST /organizations/users/invite-link/invite  [Api]
+
+# --- Other OrganizationUsersController actions using Handle(...) -> MapError -> changed BitwardenValidationProblem
+POST /organizations/{orgId}/users/send-invite  [Api]
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+
+# --- OrganizationInviteLinksController: every action uses Handle(...) -> MapError -> changed BitwardenValidationProblem
+POST /organizations/invite-link/status  [Api]
+POST /organizations/invite-link/policies  [Api]
+POST /organizations/invite-link/validate-email-domain  [Api]
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+
+# Not affected: Public MembersController and ProviderClientsController also derive from BaseAdminConsoleController but only use HandlePublic / Error.*, which don't reach the changed code.

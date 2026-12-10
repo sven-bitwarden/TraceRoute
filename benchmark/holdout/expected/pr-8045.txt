@@ -1,0 +1,8 @@
+# confidence: high — the command and the email view have exactly one production caller chain (Admin SalesAssistedTrialController POST Index)
+# Changed members: SalesAssistedTrialInvitationEmailView.HeroTitle / ProductName / SpotImageUrl / Features (Free/Teams/Enterprise cases, default now throws),
+#   SalesAssistedTrialInvitationEmailView .html.hbs / .text.hbs templates + mjml source, SendSalesAssistedTrialInvitationCommand.HandleAsync (TeamsStarter rejected).
+# Callers: ISendSalesAssistedTrialInvitationCommand is used only by Admin SalesAssistedTrialController; the view is built only in SendSalesAssistedTrialInvitationCommand.HandleAsync.
+# GET Index renders the form only and does not reach the command.
+
+# SalesAssistedTrialController.Index(SalesTrialInviteModel) -> ISendSalesAssistedTrialInvitationCommand.HandleAsync -> new SalesAssistedTrialInvitationEmailView (properties read when the mail is rendered)
+POST /sales-assisted-trial  [Admin]

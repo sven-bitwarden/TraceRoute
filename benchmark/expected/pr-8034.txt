@@ -1,0 +1,65 @@
+# confidence: low — SeederApi part is direct; the src/ part only runs with GlobalSettings.TestPlayIdTrackingEnabled (the e2e/play setup), where it fans out through repository decorators.
+#   Explicit routes are the user/org/provider creation paths, which now write through the changed PlayItem_Create/PlayItem table. The ctor-only fan-out of the new provider decorators is left to the startup entries.
+# Changed members: PlayItem.ProviderId (new) + PlayItem.Create(Provider) (new); IPlayItemService/PlayItemService.Record(Provider) (new);
+#   DapperTestProviderTrackingProviderRepository / EFTestProviderTrackingProviderRepository (new; override CreateAsync -> PlayItemService.Record);
+#   PlayServiceCollectionExtensions.AddPlayIdTrackingDapperRepositories / AddPlayIdTrackingEFRepositories (register them as IProviderRepository);
+#   EF PlayItemEntityTypeConfiguration (ProviderId index/FK, check constraint) + EF Models.PlayItem.Provider;
+#   SQL: PlayItem_Create (+@ProviderId), PlayItem_ReadByPlayId (+ProviderId), table PlayItem (+ProviderId, FK, check constraint, index) — Migrator/EF migrations only mirror these;
+#   RustSdkService.WrapSymmetricKey (new) + rust provider.rs; Seeder: BillingEmailSeeder (new, extracted), OrganizationSeeder.Create (uses it), ProviderSeeder/ProviderPlanSeeder/ProviderUserSeeder (new),
+#   SingleProviderScene (new); SeederApi DestroySceneCommand (primary ctor +IProviderRepository, DestroyAsync deletes play providers first).
+
+# --- SeederApi (dev-only)
+# SeedController.SeedAsync -> SceneExecutor -> keyed IScene: SingleProviderScene.SeedAsync (new; scene discovered by reflection in AddScenes) and SingleOrganizationScene -> OrganizationSeeder.Create
+POST /seed  [SeederApi]  # dev-only
+# SeedController.DeleteAsync -> IDestroySceneCommand.DestroyAsync (changed, ctor changed); DeleteBatchAsync/DeleteAllAsync -> DestroyBatchScenesCommand -> DestroyAsync
+DELETE /seed/{playId}  [SeederApi]  # dev-only
+DELETE /seed/batch  [SeederApi]  # dev-only
+DELETE /seed  [SeederApi]  # dev-only
+# DeleteOldPlayDataJob -> IDestroyBatchScenesCommand.DestroyAsync -> DestroySceneCommand.DestroyAsync
+entry DeleteOldPlayDataJob.ExecuteJobAsync  [Quartz job]
+# AddScenes registers the new scene by reflection; SeederApi also calls AddTestPlayIdTracking
+entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+
+# --- SeederUtility CLI: CreateOrganizationStep.Execute -> OrganizationSeeder.Create (billing email derivation moved to BillingEmailSeeder)
+entry OrganizationCommand.Execute  [CLI]
+entry PresetCommand.Execute  [CLI]
+
+# --- Startup: SharedWeb AddTestPlayIdTracking -> AddPlayIdTrackingDapperRepositories / AddPlayIdTrackingEFRepositories (new IProviderRepository registration), in every host that calls it.
+#   With tracking on, every route resolving IProviderRepository constructs the new decorator (ctor-only); that fan-out (ProviderService, OrganizationService,
+#   SubscriberService, provider controllers, Billing webhook handlers, ExtendedProviderAbilityCacheService, ...) is covered by these entries, not enumerated.
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+
+# --- Provider creation (tracking mode): IProviderRepository.CreateAsync -> new decorator override -> PlayItemService.Record(Provider) -> IPlayItemRepository.CreateAsync -> PlayItem_Create (via SQL)
+# Admin ProvidersController.CreateMsp/CreateReseller/CreateBusinessUnit (POST) -> CreateProviderCommand -> ProviderRepositoryCreateAsync
+POST /providers/create/msp  [Admin]
+POST /providers/create/reseller  [Admin]
+POST /providers/create/business-unit  [Admin]
+# Admin BusinessUnitConversionController.InitiateAsync -> BusinessUnitConverter.InitiateConversion -> providerRepository.CreateAsync
+POST /organizations/billing/{organizationId:guid}/business-unit  [Admin]
+
+# --- Organization creation (tracking mode): IOrganizationRepository.CreateAsync -> existing org decorator -> PlayItemService.Record -> PlayItem_Create (changed, via SQL)
+# Api OrganizationsController.Post / CreateWithoutPaymentAsync -> CloudOrganizationSignUpCommand
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# ProviderService.CreateOrganizationAsync -> ProviderClientOrganizationSignUpCommand
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# AccountBillingVNextController.UpgradePremiumToOrganizationAsync -> UpgradePremiumToOrganizationCommand.Run
+POST /account/billing/vnext/upgrade  [Api]
+# SelfHostedOrganizationLicensesController (POST) -> SelfHostedOrganizationSignUpCommand.SignUpAsync
+POST /organizations/licenses/self-hosted  [Api]
+# Admin ProvidersController.CreateOrganization (POST) -> ResellerClientOrganizationSignUpCommand
+POST /Providers/CreateOrganization  [Admin]
+
+# --- User creation (tracking mode): UserService.CreateUserAsync -> UserManager -> UserStore.CreateAsync -> IUserRepository.CreateAsync -> existing user decorator -> PlayItem_Create (via SQL)
+# Identity AccountsController.PostRegisterFinish -> RegisterUserCommand.RegisterUserVia*
+POST /accounts/register/finish  [Identity]
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> RegisterSSOAutoProvisionedUserAsync
+GET /Account/ExternalCallback  [Sso]

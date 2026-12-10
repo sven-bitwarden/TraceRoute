@@ -1,0 +1,13 @@
+# confidence: high — every caller of the changed members was enumerated by git grep at SHA; the surface is OrganizationUsersController.Put (v1 + v2 command), the new bulk action, and the Public API member update
+# Changed members: OrganizationUsersController.Put (passes model.AccessPam to the v2 request) + BulkEnablePamAsync (new action);
+#   OrganizationUserUpdateRequestModel.AccessPam (new) + ToOrganizationUser; OrganizationUser.UpdateOrganizationUser (new accessPam param; only caller v2 UpdateOrganizationUserCommand);
+#   v1 UpdateOrganizationUserCommand.UpdateUserAsync (new PAM grant check); v2 UpdateOrganizationUserCommand.UpdateUserAsync, UpdateOrganizationUserRequest (new NewAccessPam, IsEnablingPam),
+#   UpdateOrganizationUserValidator.ValidateAsync (new PAM check), PamNotEnabled error record (new).
+
+# OrganizationUsersController.Put: binds OrganizationUserUpdateRequestModel (model binding: new AccessPam), builds UpdateOrganizationUserRequest -> v2 command -> validator / UpdateOrganizationUser;
+#   or (flag off) ToOrganizationUser -> v1 UpdateOrganizationUserCommand.UpdateUserAsync
+PUT /organizations/{orgId}/users/{id}  [Api]
+# New action
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+# Public MembersController.Put -> v1 IUpdateOrganizationUserCommand.UpdateUserAsync (new PAM grant check)
+PUT /public/members/{id}  [Api]

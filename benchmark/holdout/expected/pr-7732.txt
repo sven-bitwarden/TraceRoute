@@ -1,0 +1,71 @@
+# confidence: medium — the new controller is self-contained, but the shared Admin _Layout.cshtml changed, so every Admin action that renders a full view is listed
+#   (all Admin _ViewStart files set Layout = "_Layout", and there is one _Layout); the view-returning actions were enumerated per controller at SHA.
+# Changed members: OrganizationPlanMigrationCohortsController (new) + its models/views (CohortFormModel, CohortListItemViewModel, CohortsPagedModel, EditCohortViewModel, Create/Edit/Index/_CohortFormFields.cshtml);
+#   Views/Shared/_Layout.cshtml (new "Manage Migration Cohorts" menu entry, permission + feature check); GetCohortAssignmentStateQuery (new) + DI registration; CohortType / CohortAssignmentState / CohortListItem (new);
+#   IOrganizationPlanMigrationCohortRepository.SearchWithCountsAsync / GetByNameAsync and IOrganizationPlanMigrationCohortAssignmentRepository.GetCohortNonPendingAssignmentsCountAsync (new; Dapper + EF),
+#   new procs OrganizationPlanMigrationCohort_ReadManyWithCountsByName / _ReadByName, OrganizationPlanMigrationCohortAssignment_ReadNonPendingCountByCohortId (used only by those new methods);
+#   OrganizationPlanMigrationCohort.MigrationPathId doc comment only.
+# Table OrganizationPlanMigrationCohortAssignment: only the index gains INCLUDE ([ChurnDiscountAppliedDate]) — a covering-index change with no effect on query results, so the existing
+#   assignment-repository callers (Billing webhooks, UpdateOrganizationSubscriptionCommand, PriceIncreaseScheduler, churn offer commands, Admin OrganizationsController) are not listed.
+
+# --- New controller (new repo methods, GetCohortAssignmentStateQuery, new procs via SQL, new views) ---
+GET /migration-cohorts  [Admin]
+GET /migration-cohorts/create  [Admin]
+POST /migration-cohorts/create  [Admin]
+GET /migration-cohorts/{id:guid}  [Admin]
+POST /migration-cohorts/{id:guid}  [Admin]
+POST /migration-cohorts/{id:guid}/delete  [Admin]
+
+# --- Razor: _Layout.cshtml wraps every full view; actions that return View(...) ---
+# OrganizationsController (conventional routes)
+ANY /Organizations/Index  [Admin]
+ANY /Organizations/View  [Admin]
+ANY /Organizations/Edit  [Admin]
+# ProvidersController
+ANY /Providers/Index  [Admin]
+ANY /Providers/Create  [Admin]
+POST /Providers/Create  [Admin]
+GET /providers/create/msp  [Admin]
+POST /providers/create/msp  [Admin]
+GET /providers/create/reseller  [Admin]
+POST /providers/create/reseller  [Admin]
+GET /providers/create/business-unit  [Admin]
+POST /providers/create/business-unit  [Admin]
+ANY /Providers/View  [Admin]
+ANY /Providers/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+GET /Providers/AddExistingOrganization  [Admin]
+GET /Providers/CreateOrganization  [Admin]
+# UsersController
+ANY /Users/Index  [Admin]
+ANY /Users/View  [Admin]
+ANY /Users/Edit  [Admin]
+# ToolsController (GET forms have no verb attribute; POSTs re-render on invalid model or show results)
+ANY /Tools/ChargeBraintree  [Admin]
+POST /Tools/ChargeBraintree  [Admin]
+ANY /Tools/CreateTransaction  [Admin]
+POST /Tools/CreateTransaction  [Admin]
+ANY /Tools/EditTransaction  [Admin]
+POST /Tools/EditTransaction  [Admin]
+ANY /Tools/PromoteAdmin  [Admin]
+POST /Tools/PromoteAdmin  [Admin]
+ANY /Tools/PromoteProviderServiceUser  [Admin]
+POST /Tools/PromoteProviderServiceUser  [Admin]
+ANY /Tools/GenerateLicense  [Admin]
+POST /Tools/GenerateLicense  [Admin]
+# HomeController
+ANY /Home/Index  [Admin]
+ANY /Home/Error  [Admin]
+# LoginController (Auth/Views/_ViewStart also uses _Layout)
+ANY /Login/Index  [Admin]
+POST /Login/Index  [Admin]
+# Billing controllers (attribute routes)
+GET /organizations/billing/{organizationId:guid}/business-unit  [Admin]
+GET /process-stripe-events  [Admin]
+POST /process-stripe-events  [Admin]
+GET /subscription-discounts  [Admin]
+GET /subscription-discounts/create  [Admin]
+POST /subscription-discounts/import-coupon  [Admin]
+POST /subscription-discounts/create  [Admin]
+GET /subscription-discounts/{id}  [Admin]
+POST /subscription-discounts/{id}  [Admin]

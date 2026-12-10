@@ -1,0 +1,83 @@
+# confidence: medium — fan-out is mostly model binding/serialization of CipherRequestModel and CipherMiniResponseModel (and subclasses); every user of those types was grepped at SHA,
+#   but the list is long and the Seeder side is dev-only
+# Changed members: SyncController (new field initializer -> ctor; FilterSSHKeys -> FilterUnsupportedCipherTypes), CipherBankAccountModel (new), CipherRequestModel.BankAccount (new, validated nested model),
+#   CipherRequestModel.ToCipher (BankAccount case) + ToCipherBankAccountData (new), CipherMiniResponseModel ctor (BankAccount case) + BankAccount property (new; inherited by
+#   CipherResponseModel / CipherDetailsResponseModel / CipherMiniDetailsResponseModel), CipherBankAccountData (new), CipherType.BankAccount / EventType values / Constants.BankAccountCipherMinimumVersion (new),
+#   CipherService.SerializeCipherData / DeserializeCipherData (new cases; both private and never called at SHA: dead), Events CollectController.Post (new event types),
+#   Seeder: CipherViewDto.BankAccount / EncryptedCipherDto.BankAccount (new properties, serialized for every seeded cipher), BankAccountViewDto / EncryptedBankAccountDto / CipherTypes.BankAccount,
+#   EncryptedCipherDtoExtensions.ToBankAccountData, BankAccountCipherSeeder (new; no callers: dead).
+
+# --- Sync: SyncController ctor (field initializer) + Get -> FilterUnsupportedCipherTypes; SyncResponseModel nests CipherDetailsResponseModel ---
+GET /sync  [Api]
+
+# --- CiphersController: bind CipherRequestModel (directly, or nested in CipherCreateRequestModel / CipherShareRequestModel / CipherBulkShareRequestModel) and call ToCipher*; return cipher response models ---
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+
+# --- CiphersController: serialization only (return CipherResponseModel / CipherMiniResponseModel / CipherDetailsResponseModel / CipherMiniDetailsResponseModel, directly or nested) ---
+GET /ciphers/{id}  [Api]
+GET /ciphers/{id}/admin  [Api]
+GET /ciphers/{id}/details  [Api]
+GET /ciphers/{id}/full-details  [Api]
+GET /ciphers  [Api]
+GET /ciphers/organization-details  [Api]
+GET /ciphers/organization-details/assigned  [Api]
+PUT /ciphers/{id}/partial  [Api]
+POST /ciphers/{id}/partial  [Api]
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]
+# OptionalCipherDetailsResponseModel nests CipherDetailsResponseModel
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+PUT /ciphers/{id}/archive  [Api]
+PUT /ciphers/archive  [Api]
+PUT /ciphers/{id}/unarchive  [Api]
+PUT /ciphers/unarchive  [Api]
+PUT /ciphers/{id}/restore  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+PUT /ciphers/restore  [Api]
+PUT /ciphers/restore-admin  [Api]
+# AttachmentUploadDataResponseModel nests CipherResponseModel / CipherMiniResponseModel (renew leaves them null; listed for the serialized type)
+POST /ciphers/{id}/attachment/v2  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]
+POST /ciphers/{id}/attachment  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+# DeleteAttachmentResponseModel nests CipherMiniResponseModel
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+
+# --- Other Api routes ---
+# EmergencyAccessViewResponseModel nests CipherResponseModel (serialization)
+POST /emergency-access/{id}/view  [Api]
+# OrganizationExportResponseModel nests CipherMiniDetailsResponseModel (serialization)
+GET /organizations/{organizationId}/export  [Api]
+# ImportCiphersRequestModel / ImportOrganizationCiphersRequestModel nest CipherRequestModel[] (model binding) -> ToCipherDetails / ToOrganizationCipher -> ToCipher
+POST /ciphers/import  [Api]
+POST /ciphers/import-organization  [Api]
+# AccountDataRequestModel.Ciphers (CipherWithIdRequestModel, model binding) -> CipherRotationValidator.ValidateAsync -> ToCipher
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# --- Events: CollectController.Post handles the new bank-account client events ---
+POST /collect  [Events]
+
+# --- Seeder (dev-only): CipherViewDto / EncryptedCipherDto gained a property, serialized by CipherEncryption.Encrypt for every seeded cipher ---
+# SeedController.SeedAsync -> SceneExecutor -> User{Login,Card,Identity,SecureNote,SshKey}CipherScene -> *CipherSeeder.Create -> CipherEncryption.Encrypt
+POST /seed  [SeederApi]  # dev-only
+# Recipe pipeline: CreateCiphersStep / GenerateCiphersStep / GeneratePersonalCiphersStep -> *CipherSeeder.Create / CipherComposer.Compose -> CipherEncryption.Encrypt
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry IndividualCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]

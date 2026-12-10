@@ -1,0 +1,40 @@
+# confidence: high — mechanical swap from Bit.Core IFeatureService/RequireFeature to the SDK versions in four Api Dirt controllers and one static helper; all usages grepped at SHA
+# Changed members: Api Dirt EventsController ctor (IFeatureService type), OrganizationReportsController ctor + [RequireFeature] on 4 actions (now the SDK attribute),
+#   ReportsController (using swap: its [RequireFeature] on GetPasskeyDirectoryAsync now binds to Bitwarden.Server.Sdk.Features.RequireFeatureAttribute),
+#   Public EventsController ctor, EventDiagnosticLogger.LogAggregateData (both overloads: IFeatureService parameter type now the SDK one).
+
+# --- Api Dirt EventsController: ctor changed (all actions); GetOrganization also -> EventDiagnosticLogger.LogAggregateData
+GET /organizations/{id}/events  [Api]
+# via ctor only
+GET /events  [Api]
+GET /ciphers/{id}/events  [Api]
+GET /organizations/{orgId:guid}/sends/{id:guid}/events  [Api]
+GET /organization/{orgId}/secrets/{id}/events  [Api]
+GET /organization/{orgId}/projects/{id}/events  [Api]
+GET /organization/{orgId}/service-account/{id}/events  [Api]
+GET /organizations/{orgId:guid}/users/{id:guid}/events  [Api]
+GET /providers/{providerId:guid}/events  [Api]
+GET /providers/{providerId:guid}/users/{id:guid}/events  [Api]
+
+# --- Public EventsController: ctor changed; List -> EventDiagnosticLogger.LogAggregateData
+GET /public/events  [Api]
+
+# --- OrganizationReportsController: attribute changed on these four (and ctor)
+PATCH /reports/organizations/{organizationId}/{reportId}  [Api]
+GET /reports/organizations/{organizationId}/{reportId}/file/renew  [Api]
+POST /reports/organizations/file/validate/azure  [Api]
+POST /reports/organizations/{organizationId}/{reportId}/file  [Api]
+# via ctor only
+POST /reports/organizations/{organizationId}  [Api]
+GET /reports/organizations/{organizationId}/latest  [Api]
+GET /reports/organizations/{organizationId}/{reportId}  [Api]
+GET /reports/organizations/{organizationId}/data/summary  [Api]
+DELETE /reports/organizations/{organizationId}/{reportId}  [Api]
+GET /reports/organizations/{organizationId}/{reportId}/file/download  [Api]
+GET /reports/organizations/{organizationId}/data/summary/{reportId}  [Api]
+PATCH /reports/organizations/{organizationId}/data/summary/{reportId}  [Api]
+GET /reports/organizations/{organizationId}/data/application/{reportId}  [Api]
+PATCH /reports/organizations/{organizationId}/data/application/{reportId}  [Api]
+
+# --- ReportsController: [RequireFeature] now resolves to the SDK attribute (attribute)
+GET /reports/passkey-directory  [Api]

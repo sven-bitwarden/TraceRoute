@@ -1,0 +1,63 @@
+# confidence: medium — direct changes are small, but SubscriptionInfo.BillingSubscription's ctor (now calls the new HasPrivilegedControlsSeats) runs inside StripePaymentService.GetSubscriptionAsync, whose callers
+#   (OrganizationService.CanScaleAsync/AutoAddSeatsAsync/InviteUsersAsync, the invite validator, license queries, UserService.GenerateLicenseAsync) fan out wide; each was enumerated by git grep at SHA
+# Changed members: OrganizationResponseModel ctor + PamSeats/MaxAutoscalePamSeats (new props); OrganizationSubscriptionResponseModel ctors (new optional params) + OccupiedPamSeats/IsOnPamSalesInitiatedTrial;
+#   Api Billing OrganizationsController.GetSubscription + IsOnPamSalesInitiatedTrial (new, private); SubscriptionExtensions.HasPrivilegedControlsSeats (new);
+#   SubscriptionInfo.BillingSubscription ctor + HasPrivilegedControlsSeats property; Admin OrganizationTrialController primary ctor (IFeatureService now resolves to Bitwarden.Server.Sdk.Features.IFeatureService via the using swap).
+
+# --- Response model (serialization): every action returning OrganizationResponseModel / OrganizationSubscriptionResponseModel ---
+GET /organizations/{id}  [Api]
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+PUT /organizations/{organizationId:guid}  [Api]
+PUT /organizations/{id}/collection-management  [Api]
+POST /organizations/licenses/self-hosted  [Api]
+# Billing OrganizationsController.GetSubscription: body changed (occupied PAM seats, trial flag) + new response fields + paymentService.GetSubscriptionAsync -> BillingSubscription ctor
+GET /organizations/{id:guid}/subscription  [Api]
+
+# --- Admin: OrganizationTrialController primary ctor parameter type changed (via ctor)
+POST /organizations/billing/{organizationId:guid}/trial/extend  [Admin]
+
+# --- StripePaymentService.GetSubscriptionAsync -> new SubscriptionInfo.BillingSubscription(sub) -> HasPrivilegedControlsSeats ---
+# Api Billing OrganizationsController.PostSmSubscription -> AdjustOrganizationSeatsForSmTrialAsync -> GetSubscriptionAsync
+POST /organizations/{id}/sm-subscription  [Api]
+# GetCloudOrganizationLicenseQuery.GetLicenseAsync -> private GetSubscriptionAsync -> paymentService.GetSubscriptionAsync
+GET /organizations/{id:guid}/license  [Api]
+GET /licenses/organization/{id}  [Api]
+# UserService.GenerateLicenseAsync (subscriptionInfo null -> GetSubscriptionAsync)
+GET /licenses/user/{id}  [Api]
+# GetUserLicenseQuery.Run -> GetSubscriptionAsync (and -> UserService.GenerateLicenseAsync)
+GET /account/billing/vnext/license  [Api]
+# Admin ToolsController.GenerateLicense -> UserService.GenerateLicenseAsync and IGetCloudOrganizationLicenseQuery.GetLicenseAsync (conventional routing)
+POST /Tools/GenerateLicense  [Admin]
+
+# OrganizationService.InviteUsersAsync -> CanScaleAsync / AutoAddSeatsAsync -> CanScaleAsync -> GetSubscriptionAsync
+POST /organizations/{orgId}/users/invite  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync -> OrganizationService.InviteUsersAsync
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# Scim PostUserCommand -> OrganizationService.InviteUserAsync -> InviteUsersAsync (flag off) or IInviteOrganizationUsersCommand (flag on) -> InviteOrganizationUsersValidator -> InviteUsersPasswordManagerValidator.ValidateAsync -> GetSubscriptionAsync
+POST /v2/{organizationId}/users  [Scim]
+# Public MembersController.Post -> IInviteOrganizationUsersCommand -> InviteUsersValidator -> InviteUsersPasswordManagerValidator.ValidateAsync
+POST /public/members  [Api]
+
+# OrganizationService.AutoAddSeatsAsync -> CanScaleAsync, callers:
+# InviteStagedOrganizationUsersCommand.RunAsync -> ReserveSeatsAsync
+POST /organizations/{orgId}/users/send-invite  [Api]
+# AcceptOrganizationInviteLinkCommand / ConfirmOrganizationInviteLinkCommand -> TryExpandSeatsAsync
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+# RestoreOrganizationUserCommand.RestoreUserAsync (both overloads) -> RepositoryRestoreUserAsync; RestoreUsersAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+# Scim PatchUserCommand -> RestoreUserAsync
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# CreateSponsorshipCommand.CreateSponsorshipAsync -> CanScaleAsync / AutoAddSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync / PromoteStagedOrgUserAndSendInviteAsync -> EnsureSeatAvailableAsync -> AutoAddSeatsAsync
+GET /Account/ExternalCallback  [Sso]

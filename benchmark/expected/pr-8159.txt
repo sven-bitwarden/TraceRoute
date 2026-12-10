@@ -1,0 +1,44 @@
+# confidence: high — consumers of every changed type grepped at SHA: IRegisterUserCommand (Identity AccountsController, Sso AccountController), ISendVerificationEmailForRegistrationCommand
+#   (Identity AccountsController), IValidateOrganizationInviteLinkQuery (OrganizationInviteLinksController + the two commands), the two request models (one Identity action each + Trial derived model)
+# Changed members: OrganizationInviteLinksController (primary ctor dep swapped; ValidateEmailDomain), ValidateOrganizationInviteLinkQuery (new; replaces deleted ValidateOrganizationInviteLinkEmailDomainQuery),
+#   OpenOrgInviteRequestModel / RegisterStartOpenOrgInviteRequestModel (new), RegisterFinishRequestModel (OpenOrgInvite property, Validate step 5),
+#   RegisterSendVerificationEmailRequestModel (SealedOpenOrgInviteData replaced by OpenOrgInvite; base of TrialSendVerificationEmailRequestModel),
+#   RegisterUserCommand (ctor, SetUserEmail2FaIfOrgPolicyEnabledAsync refactor, new RegisterUserViaEmailVerificationTokenAndOpenOrgInvite + private helper),
+#   SendVerificationEmailForRegistrationCommand (ctor, Run), Identity AccountsController (ctor gains IFeatureService, PostRegisterSendVerificationEmail, PostRegisterFinish, new GuardOpenOrgInviteFeatureEnabled),
+#   OrganizationServiceCollectionExtensions DI registration (AddOrganizationServices; covered by the routes below, since every one resolves the new query).
+
+# --- Identity AccountsController: body changes + ctor (all actions)
+# PostRegisterSendVerificationEmail: binds RegisterSendVerificationEmailRequestModel, -> SendVerificationEmailForRegistrationCommand.Run -> ValidateOrganizationInviteLinkQuery
+POST /accounts/register/send-verification-email  [Identity]
+# PostRegisterFinish: binds RegisterFinishRequestModel (Validate), -> RegisterUserCommand.* (new open-org-invite method, refactored 2FA helper for the org-invite token path)
+POST /accounts/register/finish  [Identity]
+# via ctor only (controller constructor changed)
+POST /accounts/register/verification-email-clicked  [Identity]
+POST /accounts/prelogin  [Identity]
+POST /accounts/prelogin/password  [Identity]
+GET /accounts/webauthn/assertion-options  [Identity]
+
+# --- Identity Billing AccountsController: binds TrialSendVerificationEmailRequestModel : RegisterSendVerificationEmailRequestModel (model binding: OpenOrgInvite/[Required]/[MaxLength] nested)
+POST /accounts/trial/send-verification-email  [Identity]
+
+# --- Api OrganizationInviteLinksController: primary ctor changed (all actions); ValidateEmailDomain -> ValidateOrganizationInviteLinkQuery.ValidateAsync
+POST /organizations/invite-link/validate-email-domain  [Api]
+# via ctor only
+POST /organizations/invite-link/status  [Api]
+POST /organizations/invite-link/policies  [Api]
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+
+# --- Sso AccountController (conventional routing): RegisterUserCommand ctor changed
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> IRegisterUserCommand.RegisterSSOAutoProvisionedUserAsync
+GET /Account/ExternalCallback  [Sso]
+# via ctor only (DI activation: AccountController injects IRegisterUserCommand)
+GET /Account/PreValidate  [Sso]
+GET /Account/Login  [Sso]
+GET /Account/ExternalChallenge  [Sso]
+GET /Account/Logout  [Sso]
+ANY /Account/IsNativeClient  [Sso]

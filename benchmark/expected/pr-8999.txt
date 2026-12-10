@@ -1,0 +1,8 @@
+# confidence: high — dev-only Aspire AppHost change; AppHost is a standalone top-level program, nothing in src/ references it (grepped at 1d9c707237)
+# Changed members: AppHostSettings.Azurite (new property, bound from configuration by AppHostSettingsBinding.Settings), AzuriteSettings (new record, DataPath),
+#   AzuriteResource.ConfigureAzurite (data bind mount when DataPath is set, else data volume); AppHost.csproj UserSecretsId renamed (changes which user-secrets store
+#   the AppHost configuration reads); appsettings.Development.json gains Azurite:DataPath. README docs only.
+# No HTTP routes: AppHost only orchestrates containers/processes for local development; no server host executes this code.
+
+# AppHost.cs top-level statements -> builder.ConfigureAzurite() -> builder.Settings (AppHostSettings incl. Azurite) -> WithDataVolume / WithDataBindMount
+entry Program.Main  [startup, AppHost]  # dev-only

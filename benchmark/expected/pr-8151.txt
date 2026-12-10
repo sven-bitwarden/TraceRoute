@@ -1,0 +1,53 @@
+# confidence: high — two changed members, every caller enumerated by git grep at SHA; the wide part is UserInviteDebuggingLogger, which the Dapper OrganizationUserRepository write methods call
+# Changed members: SendOrganizationInvitesCommand primary ctor (+ ILogger) + SendInvitesAsync (new ValidateInvitedUsersAsync/TryResolveEmail; BuildOrganizationInvitesInfoAsync, GetInviterEmailAsync);
+#   UserInviteDebuggingLogger.LogUserInviteStateDiagnostics(ILogger, IEnumerable<OrganizationUser>) (also reached via the single-OrganizationUser overload, which delegates to it).
+# Constructor: SendOrganizationInvitesCommand is injected only into Core commands/services (OrganizationService, InviteOrganizationUsersCommand, (Bulk)ResendOrganizationInvite(s)Command,
+#   ResellerClientOrganizationSignUpCommand), never directly into a controller, so only routes that call SendInvitesAsync are listed; the transitive "every IOrganizationService route" fan-out is not.
+#
+# Paths into SendInvitesAsync (ISendOrganizationInvitesCommand):
+#   OrganizationService.InviteUsersAsync/InviteUserAsync -> SaveUsersSendInvitesAsync -> SendInvitesAsync (private wrapper) -> SendInvitesAsync
+#   InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync/InviteImportedOrganizationUsersAsync -> InviteOrganizationUsersAsync -> SendInvitesAsync
+#   ResendOrganizationInviteCommand.ResendInviteAsync, BulkResendOrganizationInvitesCommand.BulkResendInvitesAsync, ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync
+# Paths into the debugging logger: ResendOrganizationInviteCommand, BulkResendOrganizationInvitesCommand, SendOrganizationInvitesCommand (new call), and Dapper OrganizationUserRepository
+#   CreateAsync(orgUser, collections) / ReplaceAsync(orgUser, collections) / CreateManyAsync / ReplaceManyAsync / UpsertManyAsync (the single-argument CreateAsync/ReplaceAsync don't log).
+
+# --- Api OrganizationUsersController
+# Invite -> OrganizationService.InviteUsersAsync -> SaveUsersSendInvitesAsync (CreateManyAsync / CreateAsync(orgUser, collections)) + SendInvitesAsync
+POST /organizations/{orgId}/users/invite  [Api]
+# BulkReinvite -> BulkResendOrganizationInvitesCommand (logger + SendInvitesAsync)
+POST /organizations/{orgId}/users/reinvite  [Api]
+# Reinvite -> ResendOrganizationInviteCommand (logger + SendInvitesAsync)
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+# Confirm/BulkConfirm -> ConfirmOrganizationUserCommand.ConfirmUserAsync/ConfirmUsersAsync -> SaveChangesToDatabaseAsync -> ReplaceManyAsync (logger)
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+# Put -> UpdateOrganizationUserCommand.UpdateUserAsync (v1) or v2 UpdateOrganizationUserCommand.UpdateUserAsync -> ReplaceAsync(orgUser, collections) (logger)
+PUT /organizations/{orgId}/users/{id}  [Api]
+# BulkEnableSecretsManagerAsync / BulkEnablePamAsync -> _organizationUserRepository.ReplaceManyAsync (logger)
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+
+# --- Api public MembersController
+# Post -> InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> CreateManyAsync (logger) + SendInvitesAsync
+POST /public/members  [Api]
+# Put -> UpdateOrganizationUserCommand.UpdateUserAsync -> ReplaceAsync(orgUser, collections)
+PUT /public/members/{id}  [Api]
+# PostReinvite -> ResendOrganizationInviteCommand
+POST /public/members/{id}/reinvite  [Api]
+
+# --- Api public OrganizationController: Import -> ImportOrganizationUsersAndGroupsCommand.ImportAsync -> UpsertManyAsync, CreateStagedOrganizationUsersCommand (CreateManyAsync), OrganizationService.InviteUsersAsync
+POST /public/organization/import  [Api]
+
+# --- Api providers: ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+
+# --- Admin (conventional routing)
+# OrganizationsController.ResendOwnerInvite -> ResendOrganizationInviteCommand.ResendInviteAsync(initOrganization: true)
+POST /Organizations/ResendOwnerInvite  [Admin]
+# ProvidersController.CreateOrganization (POST) -> ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync -> SendInvitesAsync
+POST /Providers/CreateOrganization  [Admin]
+
+# --- Scim: UsersController.Post -> PostUserCommand.PostUserAsync -> OrganizationService.InviteUserAsync / InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync /
+#   CreateStagedOrganizationUsersCommand (CreateManyAsync); all reach the changed members
+POST /v2/{organizationId}/users  [Scim]

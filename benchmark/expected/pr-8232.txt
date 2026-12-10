@@ -1,0 +1,15 @@
+# confidence: high — dev-only Seeder/SeederUtility code; the changed pipeline (RecipeOrchestrator/RecipeExecutor/PresetLoader/RecipeBuilderExtensions) is reached only via
+#   OrganizationRecipe and IndividualUserRecipe, whose only production callers are the three SeederUtility CLI commands (git grep at SHA). SeederApi does not reference any Recipe/RecipeBuilder type.
+# Changed members: Seeder: OrganizationSeedResult (+gateway ids, From), PipelineExecutionResult, OrganizationVaultOptions.StripeBilling, SeederDependencies.BillingInitializer,
+#   StripeBillingOptions/IStripeBillingInitializer/StripeBillingInitializer/NoopFeatureService/FinalizeOrganizationBillingStep (new), PresetLoader.RegisterRecipe/BuildRecipe,
+#   RecipeBuilder.HasBilling, RecipeBuilderExtensions.WithStripeBilling (new) + Validate, RecipeExecutor.ExecuteAsync, RecipeOrchestrator.ExecuteAsync (preset + options overloads, new ValidateBillingOptIn),
+#   OrganizationRecipe.SeedAsync. SeederUtility: OrganizationArgs, PresetArgs, StripeBillingArgs (new), OrganizationCommand, PresetCommand, SeederServiceFactory (BillingInitializer, ToDependencies),
+#   ServiceCollectionExtension.ConfigureServices (billing DI). IPostCommitStep change is doc-comment only; CLAUDE.md/README/docs/appsettings/fixture JSON are not code paths.
+
+# --- SeederUtility CLI (all three commands go through SeederServiceFactory (ConfigureServices, ToDependencies) and RecipeOrchestrator/RecipeExecutor)
+# OrganizationCommand -> OrganizationArgs.ToOptions (StripeBilling) -> OrganizationRecipe.SeedAsync(options) -> RecipeOrchestrator.ExecuteAsync(options) -> WithStripeBilling/Validate/RecipeExecutor
+entry OrganizationCommand.ExecuteAsync  [CLI]
+# PresetCommand -> OrganizationRecipe.SeedAsync(preset, ..., stripeBilling) -> PresetLoader.RegisterRecipe; and IndividualUserRecipe for individual presets
+entry PresetCommand.ExecuteAsync  [CLI]
+# IndividualCommand -> IndividualUserRecipe.SeedAsync -> RecipeOrchestrator.ExecuteAsync(IndividualUserOptions) -> BuildAndExecuteAsync -> RecipeExecutor.ExecuteAsync (changed); ToDependencies changed
+entry IndividualCommand.ExecuteAsync  [CLI]

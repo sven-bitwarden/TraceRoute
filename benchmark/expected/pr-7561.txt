@@ -1,0 +1,18 @@
+# confidence: high — four changed services, each with few callers; all callers of IPriceIncreaseScheduler.Schedule, IReinstateSubscriptionCommand.Run, IGetBitwardenSubscriptionQuery.Run and IStripeEventProcessor.ProcessEventAsync enumerated by grep at SHA
+# Changed members: UpcomingInvoiceHandler.HandleAsync (customer Expand adds subscriptions.data.discounts); DiscountExtensions.AppliesTo(Coupon, SubscriptionItem) (new);
+#   PriceIncreaseScheduler.ResolvePhase2Async (new unexpanded-discounts guard) + ResolvePhase2ForPremiumAsync / ResolvePhase2ForFamiliesAsync (preserve existing discounts), reached via Schedule;
+#   ReinstateSubscriptionCommand.Run (Expand discounts); GetBitwardenSubscriptionQuery.Run + EstimatePremiumTaxAsync, GetRelevantCouponsAsync / PartitionCouponsByScope / GetSchedulePhase2CouponsAsync (new/renamed).
+# PriceIncreaseScheduler.Release is unchanged; its callers (UpgradePremiumToOrganizationCommand, SubscriberService, SetUpSponsorshipCommand) are not listed.
+
+# --- Billing: Stripe webhook -> StripeEventProcessor.ProcessEventAsync -> UpcomingInvoiceHandler.HandleAsync (changed) / SubscriptionUpdatedHandler.HandleAsync -> IPriceIncreaseScheduler.Schedule
+POST /stripe/webhook  [Billing]
+# RecoveryController.ProcessEventsAsync -> IStripeEventProcessor.ProcessEventAsync (same handlers)
+POST /stripe/recovery/events/process  [Billing]
+
+# --- Api: IReinstateSubscriptionCommand.Run (changed) -> IPriceIncreaseScheduler.Schedule
+POST /accounts/reinstate-premium  [Api]
+POST /organizations/{id:guid}/reinstate  [Api]
+POST /account/billing/vnext/subscription/reinstate  [Api]
+
+# --- Api: IGetBitwardenSubscriptionQuery.Run (changed; only caller AccountBillingVNextController.GetSubscriptionAsync)
+GET /account/billing/vnext/subscription  [Api]

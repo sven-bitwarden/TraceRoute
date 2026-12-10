@@ -1,0 +1,10 @@
+# confidence: high — DeviceAuthDetails and the stored procedure have a single consumer chain, enumerated by grep at SHA
+# Changed members: DeviceAuthDetails (IsTrusted now computed, AuthRequestCreatedAt -> AuthRequestCreationDate, new parameterless ctor for Dapper,
+#   EF ctor copies more Device fields, positional Dapper ctor removed), DeviceAuthRequestResponseModel.From (renamed property),
+#   SQL Device_ReadActiveWithPendingAuthRequestsByUserId (explicit column list). Migrator script only mirrors the src/Sql change.
+# Users at SHA: DeviceAuthDetails is produced only by IDeviceRepository.GetManyByUserIdWithDeviceAuth (Dapper: the stored procedure;
+#   EF: DeviceWithPendingAuthByUserIdQuery uses the EF ctor), whose only caller is Api DevicesController.GetAll.
+
+# DevicesController.GetAll -> IDeviceRepository.GetManyByUserIdWithDeviceAuth -> DeviceAuthRequestResponseModel.From
+# (also via SQL: Dapper DeviceRepository.GetManyByUserIdWithDeviceAuth -> [dbo].[Device_ReadActiveWithPendingAuthRequestsByUserId])
+GET /devices  [Api]

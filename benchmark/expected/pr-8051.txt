@@ -1,0 +1,28 @@
+# confidence: high — one service; IAuthRequestService has three consumers at SHA (AuthRequestsController, OrganizationAuthRequestsController, UpdateOrganizationAuthRequestCommand), all grepped
+# Changed members: AuthRequestService ctor (IFeatureService dependency removed), AuthRequestService.UpdateAuthRequestAsync (UserId check moved before the type switch,
+#   so it now also applies to AdminApproval requests; device lookup rewritten). The #nullable removal and comment edits change nothing.
+
+# --- UpdateAuthRequestAsync (body changed)
+# AuthRequestsController.Put -> UpdateAuthRequestAsync
+PUT /auth-requests/{id}  [Api]
+# OrganizationAuthRequestsController.UpdateAuthRequest -> UpdateOrganizationAuthRequestCommand.UpdateAsync(requestId, ...) -> UpdateAuthRequestAsync
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]
+# OrganizationAuthRequestsController.BulkDenyRequests -> UpdateAuthRequestAsync
+POST /organizations/{orgId}/auth-requests/deny  [Api]
+
+# --- AuthRequestService ctor: routes calling other IAuthRequestService members
+# Get -> GetAuthRequestAsync
+GET /auth-requests/{id}  [Api]
+# GetResponse -> GetValidatedAuthRequestAsync
+GET /auth-requests/{id}/response  [Api]
+# Post / PostAdminRequest -> CreateAuthRequestAsync
+POST /auth-requests  [Api]
+POST /auth-requests/admin-request  [Api]
+
+# --- Via constructor only (DI activation): both controllers inject IAuthRequestService (OrganizationAuthRequestsController also via
+#     UpdateOrganizationAuthRequestCommand), so every action constructs AuthRequestService
+GET /auth-requests  [Api]
+GET /auth-requests/pending  [Api]
+GET /organizations/{orgId}/auth-requests  [Api]
+# UpdateManyAuthRequests -> UpdateOrganizationAuthRequestCommand.UpdateAsync(orgId, updates) (bulk overload; does not call IAuthRequestService)
+POST /organizations/{orgId}/auth-requests  [Api]

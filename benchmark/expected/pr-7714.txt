@@ -1,0 +1,65 @@
+# confidence: medium — rename-only refactor (…Validator -> …Handler types, fields, ctor parameters, DI registrations); no logic change, but every renamed constructor/type is a changed member, so callers are traced; all enumerated by grep at SHA
+# Changed members: AutomaticUserConfirmationPolicyEnforcementValidator -> …Handler (+ interface), AutomaticUserConfirmationOrganizationPolicyComplianceValidator -> …Handler
+#   (+ interface, IsOrganizationCompliantAsync signature, …ValidatorRequest -> …HandlerRequest); ctors + call sites in AcceptOrgUserCommand, ConfirmOrganizationUserCommand,
+#   RestoreOrganizationUserCommand (v1), AutomaticallyConfirmOrganizationUsersValidator, AutomaticUserConfirmationPolicyEventHandler, Admin OrganizationsController;
+#   PolicyServiceCollectionExtensions.AddPolicyServices (registrations). AutomaticUserConfirmationPolicyEnforcementRequest: doc comment only.
+
+# --- Api OrganizationUsersController (ctor unchanged): actions calling the commands whose ctor + IsCompliantAsync call site changed
+# Accept -> IAcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync -> AcceptOrgUserAsync -> HandleAutomaticUserConfirmationPolicyAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# PutResetPasswordEnrollment -> AcceptOrgUserByOrgIdAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# Confirm / BulkConfirm -> IConfirmOrganizationUserCommand -> CheckPoliciesAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+# restore actions -> IRestoreOrganizationUserCommand (v1) -> CheckPoliciesBeforeRestoreAsync (PATCH variants call the PUT actions)
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+# auto-confirm -> AutomaticallyConfirmOrganizationUserCommand -> IAutomaticallyConfirmOrganizationUsersValidator (ctor changed) -> enforcement handler
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+
+# --- Other IAcceptOrgUserCommand callers
+# AccountsController.PostSetPasswordAsync -> FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1 -> AcceptOrgUserAsync
+POST /accounts/set-password  [Api]
+# AccountsKeyManagementController.PostSetKeyConnectorKeyAsync -> SetKeyConnectorKeyCommand / UserService.SetKeyConnectorKeyAsync -> AcceptOrgUserByOrgSsoIdAsync
+POST /accounts/set-key-connector-key  [Api]
+
+# --- Other IRestoreOrganizationUserCommand (v1) callers
+POST /public/members/{id}/restore  [Api]
+# Scim UsersController.Put -> RestoreUserAsync; Patch -> PatchUserCommand.PatchUserAsync -> RestoreUserAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# --- AutomaticUserConfirmationPolicyEventHandler (ctor changed; registered as IPolicyUpdateEvent, consumed by SavePolicyCommand / PolicyEventHandlerHandlerFactory)
+#   every ISavePolicyCommand.SaveAsync caller constructs it via IEnumerable<IPolicyUpdateEvent>; the AutomaticUserConfirmation policy type runs ValidateAsync etc.
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]
+# OrganizationsController.PostSso -> SsoConfigService.SaveAsync -> SavePolicyCommand.SaveAsync
+POST /organizations/{id:guid}/sso  [Api]
+# OrganizationDomainController.Verify -> VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> EnableSingleOrganizationPolicyAsync -> SaveAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# ValidateOrganizationDomainJob -> OrganizationDomainService.ValidateOrganizationsDomainAsync -> SystemVerifyOrganizationDomainAsync -> SaveAsync
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+
+# --- Admin OrganizationsController: ctor changed (renamed IAutomaticUserConfirmationOrganizationPolicyComplianceHandler) -> every action;
+#   Edit POST -> CheckOrganizationPolicyComplianceAsync -> IsOrganizationCompliantAsync (conventional routing)
+ANY /Organizations/Index  [Admin]
+ANY /Organizations/View  [Admin]
+ANY /Organizations/Edit  [Admin]
+POST /Organizations/Edit  [Admin]
+POST /Organizations/Delete  [Admin]
+POST /Organizations/DeleteInitiation  [Admin]
+ANY /Organizations/TriggerBillingSync  [Admin]
+POST /Organizations/ResendOwnerInvite  [Admin]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+
+# --- Startup: AddPolicyServices registrations renamed <- SharedWeb AddBaseServices <- each host's Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

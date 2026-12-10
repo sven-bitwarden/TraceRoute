@@ -1,0 +1,16 @@
+# confidence: high — one factory class; RequireSsoPolicyRequirement is requested in exactly two places (grep at SHA), both short chains
+# Changed members: RequireSsoPolicyRequirementFactory ctor (now primary ctor with GlobalSettings + IFeatureService), ExemptRoles, Create (accepted-state flag)
+# Factory is registered as IPolicyRequirementFactory<IPolicyRequirement>; PolicyRequirementQuery/OrganizationPolicyEventHandler pick it with
+# OfType<IPolicyRequirementFactory<T>>, so only T = RequireSsoPolicyRequirement calls its members (type-argument rule). Users of that T:
+
+# --- Api: WebAuthnController.ValidateIfUserCanUsePasskeyLogin -> IPolicyRequirementQuery.GetAsyncVNext<RequireSsoPolicyRequirement> -> Create
+# AttestationOptions
+POST /webauthn/attestation-options  [Api]
+# Post
+POST /webauthn  [Api]
+
+# --- Identity: BaseRequestValidator.ValidateAsync -> DetermineValidationOrder -> ValidateSsoAsync -> ISsoRequestValidator.ValidateAsync
+#     -> SsoRequestValidator.RequireSsoAuthenticationAsync -> GetAsyncVNext<RequireSsoPolicyRequirement>
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]

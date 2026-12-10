@@ -1,0 +1,17 @@
+# confidence: high — purely additive: one new action, a new query only it uses, a new error record, and a renamed DI registration method
+# Changed members: OrganizationInviteLinksController primary ctor (+IGetOrganizationInviteLinkQuery) + Get (new action);
+#   GetOrganizationInviteLinkQuery / IGetOrganizationInviteLinkQuery (new); InviteLinkNotFound (new error record, used only by the query);
+#   OrganizationServiceCollectionExtensions.AddOrganizationServices + AddOrganizationInviteLinkCommands renamed AddOrganizationInviteLinkCommandsQueries (+1 TryAddScoped).
+
+# New action: Get -> IGetOrganizationInviteLinkQuery.GetAsync
+GET /organizations/{orgId}/invite-link  [Api]
+# via constructor: the controller's primary ctor gained a dependency, so its other action too
+POST /organizations/{orgId}/invite-link  [Api]
+
+# Startup: DI registration changed <- AddOrganizationServices <- SharedWeb AddBaseServices <- each host's Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

@@ -1,0 +1,25 @@
+# confidence: high — one new action plus a controller primary-ctor change and one DI registration; all enumerated at SHA
+# Changed members: OrganizationInviteLinksController primary ctor (+IGetOrganizationInviteLinkStatusQuery), GetStatus (new action),
+#   GetOrganizationInviteLinkStatusRequestModel, OrganizationInviteLinkStatusResponseModel, OrganizationInviteLinkSsoResponseModel (new),
+#   GetOrganizationInviteLinkStatusQuery (GetStatusAsync, GetSsoStatusAsync) / IGetOrganizationInviteLinkStatusQuery (new),
+#   OrganizationInviteLinkStatus / OrganizationInviteLinkSsoStatus records (new),
+#   OrganizationServiceCollectionExtensions.AddOrganizationInviteLinkCommandsQueries (+1 TryAddScoped).
+# git grep at SHA: the new query and response models are used only by OrganizationInviteLinksController.GetStatus.
+
+# New action -> GetOrganizationInviteLinkStatusQuery.GetStatusAsync; binds/returns the new models
+POST /organizations/invite-link/status  [Api]
+
+# Controller primary ctor changed -> every action of OrganizationInviteLinksController (constructor)
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+
+# DI registration: AddOrganizationInviteLinkCommandsQueries <- AddOrganizationServices <- SharedWeb AddBaseServices <- each host's Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

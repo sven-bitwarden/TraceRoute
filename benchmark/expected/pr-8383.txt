@@ -1,0 +1,17 @@
+# confidence: high — a revert with a closed fan-out; every removed member's callers grepped at ebf2a4e303^ (only OrganizationIntegrationController and CreateOrganizationIntegrationCommand)
+# Changed members: OrganizationIntegrationController primary ctor (IHecIntegrationVerificationService dropped), CreateAsync/UpdateAsync bodies (HEC verification and
+#   UpdateAsync's ModelState check removed), VerifyHecAsync (removed); CreateOrganizationIntegrationCommand primary ctor (IEventService dropped) + CreateAsync (no event logged);
+#   IEventService/EventService/NoopEventService.LogOrganizationIntegrationEventAsync (removed; only caller was CreateOrganizationIntegrationCommand);
+#   IHecIntegrationVerificationService/HecIntegrationVerificationService/HecVerificationResult (removed; only consumer was the controller);
+#   EventIntegrationsServiceCollectionExtensions.AddEventIntegrationsCommandsQueries (HEC HttpClient + service registration removed);
+#   EventType.OrganizationIntegration_Created (removed; only use was the command; events serialize EventType as an int, so readers are not listed).
+
+# --- Api OrganizationIntegrationController: ctor changed -> all actions; Create/Update bodies changed; Create -> CreateOrganizationIntegrationCommand.CreateAsync ---
+POST /organizations/{organizationId:guid}/integrations  [Api]
+PUT /organizations/{organizationId:guid}/integrations/{integrationId:guid}  [Api]
+GET /organizations/{organizationId:guid}/integrations  [Api]  # via ctor only
+DELETE /organizations/{organizationId:guid}/integrations/{integrationId:guid}  [Api]  # via ctor only
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/delete  [Api]  # via ctor only
+
+# --- DI registration removed: AddEventIntegrationsCommandsQueries is called only from Api Startup.ConfigureServices ---
+entry Startup.ConfigureServices  [startup, Api]

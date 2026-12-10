@@ -1,0 +1,75 @@
+# confidence: medium — the constants and swagger change are short chains; the fan-out is HandlebarsMailService.GetCloudVaultSubscriptionUrl, used by four
+#   seat-limit/autoscale mails whose callers (OrganizationService seat adjustment, invites, SM subscription updates, restores, sponsorships) were enumerated by grep at SHA
+# Changed members: CloudRegionConfig (new: ctor, All, FindByDomain, FindByRegion); Constants.BitwardenCloudDomains and Constants.BitwardenMobileSsoCallbackUris
+#   (static field initializers now built from CloudRegionConfig.All); HandlebarsMailService.GetCloudVaultSubscriptionUrl (private -> public, region lookup);
+#   Api ServiceCollectionExtensions.AddSwaggerGen (swagger servers built from CloudRegionConfig.All).
+# Dead: Constants.BitwardenCloudDomains is only read by DuoUniversalTokenService.IsBitwardenCloudHost, whose only call site is commented out.
+
+# --- Startup: Api Startup.ConfigureServices -> AddSwaggerGen (SwaggerGen options callback; swagger.json servers)
+entry Startup.ConfigureServices  [startup, Api]
+
+# --- Identity: Constants.BitwardenMobileSsoCallbackUris <- ApiClient ctor (RedirectUris) <- StaticClientStore ctor <- DynamicClientStore.FindClientByIdAsync
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]
+
+# --- Mail: GetCloudVaultSubscriptionUrl <- SendOrganizationAutoscaledEmailAsync, SendOrganizationMaxSeatLimitReachedEmailAsync,
+#     SendSecretsManagerMaxSeatLimitReachedEmailAsync, SendSecretsManagerMaxServiceAccountLimitReachedEmailAsync
+# Callers: OrganizationService.AutoAddSeatsAsync (autoscaled) and private AdjustSeatsAsync (max seat limit) <- UpdateSubscription, AdjustSeatsAsync(Guid,int),
+#   InviteUsersAsync, AutoAddSeatsAsync; InviteOrganizationUsersCommand.SendAdditionalEmailsAsync <- InviteScimOrganizationUserAsync / InviteImportedOrganizationUsersAsync;
+#   UpdateSecretsManagerSubscriptionCommand.ValidateAutoScaleLimitsAsync <- UpdateSubscriptionAsync
+
+# Billing OrganizationsController (Api)
+# PostSubscription -> OrganizationService.UpdateSubscription -> AdjustSeatsAsync
+POST /organizations/{id:guid}/subscription  [Api]
+# PostSeat -> OrganizationService.AdjustSeatsAsync
+POST /organizations/{id:guid}/seat  [Api]
+# PostSmSubscription -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync; AdjustOrganizationSeatsForSmTrialAsync -> UpdateSubscription
+POST /organizations/{id}/sm-subscription  [Api]
+# Public OrganizationController.PostSubscriptionAsync -> UpdatePasswordManagerAsync (UpdateSubscription) / UpdateSecretsManagerAsync (UpdateSubscriptionAsync)
+PUT /public/organization/subscription  [Api]
+
+# OrganizationUsersController (Api)
+# Invite -> OrganizationService.InviteUsersAsync -> AutoAddSeatsAsync / AdjustSeatsAsync / SM UpdateSubscriptionAsync
+POST /organizations/{orgId}/users/invite  [Api]
+# Put (+ obsolete PostPut) -> IUpdateOrganizationUserCommand.UpdateUserAsync -> SM UpdateSubscriptionAsync
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]
+# BulkEnableSecretsManagerAsync (+ PATCH alias) -> SM UpdateSubscriptionAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# Restore actions -> v1 RestoreOrganizationUserCommand.RestoreUserAsync / RestoreUsersAsync -> OrganizationService.AutoAddSeatsAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+
+# Public MembersController (Api)
+# Post -> OrganizationService.InviteUserAsync -> InviteUsersAsync, or PostInviteUserAsync_vNext -> InviteImportedOrganizationUsersAsync
+POST /public/members  [Api]
+# Put -> UpdateOrganizationUserCommand.UpdateUserAsync -> SM UpdateSubscriptionAsync
+PUT /public/members/{id}  [Api]
+# Restore -> RestoreOrganizationUserCommand.RestoreUserAsync -> AutoAddSeatsAsync
+POST /public/members/{id}/restore  [Api]
+# Public OrganizationController.Import -> ImportOrganizationUsersAndGroupsCommand.ImportAsync -> OrganizationService.InviteUsersAsync
+POST /public/organization/import  [Api]
+
+# Secrets Manager: ServiceAccountsController.CreateAsync -> SM UpdateSubscriptionAsync
+POST /organizations/{organizationId}/service-accounts  [Api]
+
+# Providers: ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+
+# Sponsorships: CreateSponsorshipCommand.CreateSponsorshipAsync -> OrganizationService.AutoAddSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+
+# --- Scim
+# PostUserCommand -> InviteScimOrganizationUserAsync (or OrganizationService.InviteUserAsync)
+POST /v2/{organizationId}/users  [Scim]
+# UsersController.Put / PatchUserCommand.HandleActiveOperationAsync -> RestoreOrganizationUserCommand.RestoreUserAsync -> AutoAddSeatsAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# --- Sso: AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> OrganizationService.AutoAddSeatsAsync / AdjustSeatsAsync
+GET /Account/ExternalCallback  [Sso]

@@ -1,0 +1,14 @@
+# confidence: high — the behaviour change is confined to OrganizationSale.From (signup overload) and OrganizationBillingService.Finalize; both have three or fewer callers, enumerated by git grep at SHA
+# Changed members: CustomerSetup.Coupons (removed) -> DiscountCoupons + SystemCoupons (new); OrganizationSale.GetCustomerSetup (private, via OrganizationSale.From(organization, signup));
+#   OrganizationBillingService.Finalize (system/discount coupon split) + GetCouponsForCreateSubscriptionAsync (new). Other OrganizationBillingService hunks are whitespace only.
+# CustomerSetup is an internal billing model, not a request/response model; PremiumUserSale also builds one but never set Coupons, and CreateCustomerAsync doesn't read coupons.
+# IOrganizationBillingService.Finalize callers: CloudOrganizationSignUpCommand.SignUpOrganizationAsync, UpgradeOrganizationPlanVNextCommand (only called by UpgradeOrganizationPlanCommand),
+#   UpgradeOrganizationPlanCommand.UpgradePlanAsync. OrganizationSale.From(…signup) is only called by CloudOrganizationSignUpCommand.
+
+# --- Api AdminConsole OrganizationsController: Post / CreateWithoutPaymentAsync -> ICloudOrganizationSignUpCommand.SignUpOrganizationAsync -> OrganizationSale.From + Finalize
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+
+# --- Api Billing OrganizationsController: PostUpgrade -> IUpgradeOrganizationPlanCommand.UpgradePlanAsync -> OrganizationSale.From(…upgrade, owner) + Finalize
+#   (and -> IUpgradeOrganizationPlanVNextCommand -> Finalize)
+POST /organizations/{id:guid}/upgrade  [Api]

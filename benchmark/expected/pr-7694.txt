@@ -1,0 +1,5 @@
+# confidence: high — dev-only Seeder scenes; nothing references them by name outside util/Seeder/Scenes (git grep at SHA); they are run only by SeederApi's SceneExecutor
+# Changed members: User{Card,Identity,Login,SecureNote,SshKey}CipherScene.Request (new FolderId; Identity also Username..Country) and SeedAsync (sets cipher.Folders, more identity fields).
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync(template) -> keyed IScene.SeedAsync (request JSON deserialized into the scene's Request type)
+POST /seed  [SeederApi]  # dev-only
+# No new scene types, so the reflection-based AddScenes registration is unchanged: no startup entry.

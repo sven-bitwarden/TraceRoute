@@ -1,0 +1,37 @@
+# confidence: high — the six changed PAM commands each have one consumer (an endpoint handler), the new notifiers are only injected into those commands, and HubHelpers has two callers;
+#   all enumerated by git grep at SHA
+# Changed members: Activate/Cancel/Decide/RequestLeaseExtension/RevokeAccessLease/SubmitAccessRequest commands (ctors gain notifier dependencies; ActivateAsync/CancelAsync/DecideAsync/
+#   ExtendAsync/RevokeAsync/SubmitAsync now push/mail); new notifiers ApproverInboxNotifier, RequesterNotifier, AccessMailNotifier, ApproverMailNotifier, RequesterMailNotifier,
+#   LeaseRevokedMailNotifier (+ interfaces); Pam AddPamServices (registrations); new mail views AccessLeaseRevokedView / AccessRequestDecidedView / AccessRequestPendingView
+#   (+ .hbs templates) and PamAccessMailView base; PushType.RefreshApproverInbox / RefreshAccessRequest (new); Notifications HubHelpers.SendNotificationToHubAsync (new cases).
+#   .mjml sources are not code.
+
+# --- PAM minimal APIs (bitwarden_license Pam; PamEndpointsExtensions.MapPamEndpoints from Api Startup.Configure)
+# AccessRequestEndpointsHandler injects Decide/Activate/Cancel commands (ctors changed); its other endpoints are reached via constructor only
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+minimal-api GET /access-requests/inbox  [Api]  # via constructor
+minimal-api GET /access-requests/history  [Api]  # via constructor
+minimal-api GET /access-requests/mine  [Api]  # via constructor
+minimal-api GET /access-requests/{id:guid}  [Api]  # via constructor
+# LeaseEndpointsHandler injects Revoke and RequestLeaseExtension commands
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+minimal-api POST /leases/{id:guid}/extend  [Api]
+minimal-api GET /leases/active  [Api]  # via constructor
+minimal-api GET /leases/history  [Api]  # via constructor
+minimal-api GET /leases/mine  [Api]  # via constructor
+# CipherLeaseEndpointsHandler injects SubmitAccessRequestCommand
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]  # via constructor
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]  # via constructor
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]  # called from Api Startup.Configure
+# AddPamServices registers the new notifiers; called from Api Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+
+# --- Notifications: HubHelpers.SendNotificationToHubAsync handles the two new PushTypes (relayed pushes from the notifiers)
+POST /send  [Notifications]
+entry AzureQueueHostedService.StartAsync  [hosted service]  # StartAsync -> private ExecuteAsync -> HubHelpers.SendNotificationToHubAsync

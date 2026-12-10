@@ -109,7 +109,7 @@ def main():
 
     if tsv:
         version = (out / "tool-version").read_text().strip() if (out / "tool-version").exists() else "unknown"
-        tsv.write_text(f"# tool {version}, suite {"holdout" if holdout else "tuning"}, scored {date.today()}\n"
+        tsv.write_text(f"# tool {version}, suite {'holdout' if holdout else 'tuning'}, scored {date.today()}\n"
                        + "\t".join(COLUMNS) + "\n" + "".join("\t".join(map(str, row)) + "\n" for row in rows))
 
     show()

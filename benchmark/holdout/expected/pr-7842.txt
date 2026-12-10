@@ -1,0 +1,9 @@
+# confidence: medium — pure rename (namespace ...AccountRecovery.v2 -> ...AccountRecovery, field/ctor-parameter _adminRecoverAccountCommandV2 -> _adminRecoverAccountCommand); no behaviour change.
+#   Listed the one route that uses the moved types, since its DI registration and call site were edited; the OrganizationUsersController ctor edit is a parameter rename only, so the rest of the controller is left out.
+# Changed members: namespace of AdminRecoverAccountCommand / AdminRecoverAccountValidator / IAdminRecoverAccountCommand / IAdminRecoverAccountValidator / RecoverAccountRequest / Errors records;
+#   OrganizationServiceCollectionExtensions (AddScoped registrations for the command + validator, type alias dropped);
+#   OrganizationUsersController ctor (param rename) + RecoverAccount (field rename); OrganizationUserResetPasswordRequestModel (using only).
+# Only production user of IAdminRecoverAccountCommand: OrganizationUsersController.RecoverAccount (git grep at SHA).
+
+# OrganizationUsersController.RecoverAccount -> IAdminRecoverAccountCommand.RecoverAccountAsync (moved) -> IAdminRecoverAccountValidator.ValidateAsync (moved)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]

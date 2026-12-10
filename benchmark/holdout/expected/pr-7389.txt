@@ -1,0 +1,74 @@
+# confidence: medium — the new provider authorization types are unused (no [Authorize<IProviderRequirement>] anywhere at SHA), so the only behavioural reach is
+#   the DI registration and the reworded NoOrgIdError const; the routes below are listed only because GetOrganizationId (which throws NoOrgIdError) runs for them
+# Changed members: HttpContextExtensions.NoOrgIdError (const text reworded), NoProviderIdError + GetProviderId (new);
+#   AuthorizationHandlerCollectionExtensions.AddAdminConsoleAuthorizationHandlers (registers ProviderRequirementHandler);
+#   new: IProviderRequirement, ProviderRequirementHandler, ProviderClaimsExtensions, ProviderAdminRequirement, ManageProviderUsersRequirement, ProviderUserRequirement.
+#   The 13 Organizations/* files are pure moves (0 lines changed, same namespaces).
+# Dead: no requirement implementing IProviderRequirement is used in any [Authorize<>] or AuthorizeAsync call, so ProviderRequirementHandler.HandleRequirementAsync,
+#   GetProviderId and ProviderClaimsExtensions are never reached. As with any IAuthorizationHandler, DI constructs the new handler on every authorization
+#   in Api, but it only acts on IProviderRequirement; no route is listed for that.
+
+# --- Startup: AddAdminConsoleAuthorizationHandlers <- Api ServiceCollectionExtensions.AddAuthorizationHandlers <- Api Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+
+# --- via const NoOrgIdError (exception message only; thrown by GetOrganizationId when the route has no parseable orgId/organizationId)
+# GetOrganizationId <- OrganizationRequirementHandler.HandleRequirementAsync (any [Authorize<T>] with T : IOrganizationRequirement)
+#                   <- OrgUserLinkedToUserIdHandler (OrgUserLinkedToUserIdRequirement)
+# Routes with {organizationId:guid} can never hit the throw at runtime; listed as static over-approximation.
+# PoliciesController
+GET /organizations/{orgId}/policies/{type}  [Api]
+GET /organizations/{orgId}/policies  [Api]
+GET /organizations/{orgId}/policies/master-password  [Api]
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /organizations/{orgId}/policies/{type}/vnext  [Api]
+# OrganizationSponsorshipsController / SelfHostedOrganizationSponsorshipsController (ManageUsersRequirement)
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
+DELETE /organization/sponsorship/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
+DELETE /organization/sponsorship/self-hosted/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
+# OrganizationBillingVNextController / SelfHostedOrganizationBillingVNextController
+GET /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/credit  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/credit/bitpay  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/metadata  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/self-host/metadata  [Api]
+# OrganizationUsersController (every action with an [Authorize<...>] org requirement)
+GET /organizations/{orgId}/users/{id}  [Api]
+GET /organizations/{orgId}/users/mini-details  [Api]
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
+POST /organizations/{orgId}/users/account-recovery-details  [Api]
+POST /organizations/{orgId}/users/invite  [Api]
+POST /organizations/{orgId}/users/reinvite  [Api]
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+POST /organizations/{orgId}/users/public-keys  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+DELETE /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}/remove  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+POST /organizations/{orgId}/users/remove  [Api]
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+PATCH /organizations/{orgId}/users/revoke  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]

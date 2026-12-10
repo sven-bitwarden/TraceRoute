@@ -1,0 +1,336 @@
+# confidence: medium — FeatureRoutedCacheService is the IApplicationCacheService for every web host and its ctor changed, so every route that calls any IApplicationCacheService member counts (via ctor), and
+#   GetOrganizationAbilityAsync/Upsert/Delete changed behind a flag. Callers sit under EventService (most Log* methods), CipherService, OrganizationService, PolicyService, the org sign-up/enable/disable/delete
+#   commands and more. Enumerated with a name+receiver-type call graph over the source at SHA (git archive), then the gaps checked by grep: authorization handlers, policy event handlers dispatched
+#   through lambdas, jobs resolving services from a scope. Wide fan-out; expect some noise both ways.
+# Changed members: FeatureRoutedCacheService primary ctor (+IOrganizationAbilityCacheService, IFeatureService), GetOrganizationAbilityAsync, UpsertOrganizationAbilityAsync, DeleteOrganizationAbilityAsync,
+#   BaseUpsertOrganizationAbilityAsync, BaseDeleteOrganizationAbilityAsync (flag OrgAbilityExtendedCache routes to the new cache); new IOrganizationAbilityCacheService / ExtendedOrganizationAbilityCacheService
+#   (only used by FeatureRoutedCacheService); new OrganizationAbilityServiceCollectionsExtension.AddOrganizationAbilityCache, called from SharedWeb AddDefaultServices and Events Startup.ConfigureServices.
+# Scope decision: "uses the type" = calls a member of IApplicationCacheService. Routes that only resolve a service that depends on it (e.g. EventService.LogOrganizationEventAsync, which never touches
+#   the cache) are not listed, although DI would construct FeatureRoutedCacheService for them too.
+# Dead (no production callers): GroupService (IGroupService never injected), PolicyService.GetPoliciesApplicableToUserAsync, UserService.AdminResetPasswordAsync; the ServiceBus cache messaging classes.
+
+# --- Startup: AddOrganizationAbilityCache (new keyed FusionCache + IOrganizationAbilityCacheService) <- SharedWeb AddDefaultServices / Events Startup
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+
+# --- Non-HTTP entry points
+# ApplicationCacheHostedService.ProcessMessageAsync -> BaseUpsertOrganizationAbilityAsync / BaseDeleteOrganizationAbilityAsync (changed); registered when ServiceBus app-cache topic configured
+entry ApplicationCacheHostedService.StartAsync  [hosted service]
+# ValidateOrganizationDomainJob -> OrganizationDomainService.ValidateOrganizationsDomainAsync -> VerifyOrganizationDomainCommand.SystemVerifyOrganizationDomainAsync -> ... -> EventService / SavePolicyCommand (SingleOrg)
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+# ProviderOrganizationDisableJob -> IOrganizationDisableCommand.DisableAsync -> UpsertOrganizationAbilityAsync
+entry ProviderOrganizationDisableJob.Execute  [Quartz job]
+# BaseRequestValidator.ValidateAsync -> TwoFactorAuthenticationValidator.RequiresTwoFactorAsync -> GetOrganizationAbilitiesAsync; also LogFailedLoginEvent / UserService 2FA (WebAuthnTokenProvider) -> EventService.LogUserEventAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+
+# --- Controller routes from the call graph (route  # shortest path found)
+POST /Organizations/Delete  [Admin]  # OrganizationsController.Delete -> FeatureRoutedCacheService.DeleteOrganizationAbilityAsync
+POST /Organizations/Edit  [Admin]  # OrganizationsController.Edit -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]  # OrganizationsController.UnlinkOrganizationFromProviderAsync -> RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider -> ... -> EventService.LogProviderOrganizationEventsAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /ProviderOrganizations/Delete  [Admin]  # ProviderOrganizationsController.DeleteAsync -> RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider -> ... -> EventService.LogProviderOrganizationEventsAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /Providers/AddExistingOrganization  [Admin]  # ProvidersController.AddExistingOrganization -> ProviderService.AddOrganizationsToReseller -> EventService.LogProviderOrganizationEventsAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /Providers/CreateOrganization  [Admin]  # ProvidersController.CreateOrganization -> ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync -> FeatureRoutedCacheService.DeleteOrganizationAbilityAsync
+POST /Providers/Delete  [Admin]  # ProvidersController.Delete -> ProviderService.DeleteAsync -> FeatureRoutedCacheService.DeleteProviderAbilityAsync
+POST /Providers/Edit  [Admin]  # ProvidersController.Edit -> FeatureRoutedCacheService.UpsertProviderAbilityAsync
+POST /account/billing/vnext/upgrade  [Api]  # AccountBillingVNextController.UpgradePremiumToOrganizationAsync -> UpgradePremiumToOrganizationCommand.Run -> UpgradePremiumToOrganizationCommand.SaveOrganizationAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /accounts/convert-to-key-connector  [Api]  # AccountsKeyManagementController.PostConvertToKeyConnectorAsync -> UserService.ConvertToKeyConnectorAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /accounts/key-connector/enroll  [Api]  # AccountsKeyManagementController.PostEnrollToKeyConnectorAsync -> UserService.ConvertToKeyConnectorAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /accounts/password  [Api]  # AccountsController.PostPassword -> UserService.ChangePasswordAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /accounts/set-key-connector-key  [Api]  # AccountsKeyManagementController.PostSetKeyConnectorKeyAsync -> UserService.SetKeyConnectorKeyAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /accounts/set-password  [Api]  # AccountsController.PostSetPasswordAsync -> SetInitialMasterPasswordCommandV1.SetInitialMasterPasswordAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /accounts/sso/{organizationId}  [Api]  # AccountsController.DeleteSsoUser -> OrganizationService.DeleteSsoUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /accounts/update-tde-offboarding-password  [Api]  # AccountsController.PutUpdateTdePasswordAsync -> TdeOffboardingPasswordCommand.UpdateTdeOffboardingPasswordAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /accounts/update-temp-password  [Api]  # AccountsController.PutUpdateTempPasswordAsync -> UserService.UpdateTempPasswordAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /auth-requests  [Api]  # AuthRequestsController.Post -> AuthRequestService.CreateAuthRequestAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /auth-requests/admin-request  [Api]  # AuthRequestsController.PostAdminRequest -> AuthRequestService.CreateAuthRequestAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /auth-requests/{id}  [Api]  # AuthRequestsController.Put -> AuthRequestService.UpdateAuthRequestAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /ciphers  [Api]  # CiphersController.DeleteMany -> CipherService.DeleteManyAsync -> ... -> CipherService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+GET /ciphers  [Api]  # CiphersController.GetAll -> CiphersController.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /ciphers  [Api]  # CiphersController.Post -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+DELETE /ciphers/admin  [Api]  # CiphersController.DeleteManyAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/admin  [Api]  # CiphersController.PostAdmin -> CiphersController.CanEditAllCiphersAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/archive  [Api]  # CiphersController.PutArchiveMany -> CiphersController.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /ciphers/attachment/validate/azure  [Api]  # CiphersController.AzureValidateFile -> CipherService.ValidateCipherAttachmentFile -> ... -> EventService.BuildCipherEventMessageAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/bulk-collections  [Api]  # CiphersController.PostBulkCollections -> CiphersController.CanEditItemsInCollections -> CiphersController.CanEditAllCiphersAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/create  [Api]  # CiphersController.PostCreate -> CiphersController.Get -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/delete  [Api]  # CiphersController.PostDeleteMany -> CiphersController.DeleteMany -> ... -> CipherService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /ciphers/delete  [Api]  # CiphersController.PutDeleteMany -> CipherService.SoftDeleteManyAsync -> ... -> CipherService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /ciphers/delete-admin  [Api]  # CiphersController.PostDeleteManyAdmin -> CiphersController.DeleteManyAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/delete-admin  [Api]  # CiphersController.PutDeleteManyAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+GET /ciphers/organization-details/assigned  [Api]  # CiphersController.GetAssignedOrganizationCiphers -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/restore  [Api]  # CiphersController.PutRestoreMany -> CipherService.RestoreManyAsync -> ... -> CipherService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /ciphers/restore-admin  [Api]  # CiphersController.PutRestoreManyAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/share  [Api]  # CiphersController.PostShareMany -> CiphersController.PutShareMany -> ... -> EventService.BuildCipherEventMessageAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/share  [Api]  # CiphersController.PutShareMany -> CipherService.ShareManyAsync -> ... -> EventService.BuildCipherEventMessageAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/unarchive  [Api]  # CiphersController.PutUnarchiveMany -> CiphersController.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /ciphers/{id}  [Api]  # CiphersController.Delete -> CipherService.DeleteAsync -> CipherService.UserCanDeleteAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+GET /ciphers/{id}  [Api]  # CiphersController.Get -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}  [Api]  # CiphersController.PostPut -> CiphersController.Put -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}  [Api]  # CiphersController.Put -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+DELETE /ciphers/{id}/admin  [Api]  # CiphersController.DeleteAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/admin  [Api]  # CiphersController.PostPutAdmin -> CiphersController.PutAdmin -> ... -> EventService.BuildCipherEventMessageAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/admin  [Api]  # CiphersController.PutAdmin -> CipherService.SaveAsync -> ... -> EventService.BuildCipherEventMessageAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/archive  [Api]  # CiphersController.PutArchive -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment  [Api]  # CiphersController.PostAttachmentV1 -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment-admin  [Api]  # CiphersController.PostAttachmentAdmin -> CipherService.CreateAttachmentAsync -> ... -> EventService.BuildCipherEventMessageAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment/v2  [Api]  # CiphersController.PostAttachment -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]  # CiphersController.DeleteAttachment -> CipherService.DeleteAttachmentAsync -> ... -> EventService.BuildCipherEventMessageAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]  # CiphersController.PostFileForExistingAttachment -> CiphersController.CanEditCipherAsAdminAsync -> ... -> CiphersController.CanEditAllCiphersAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]  # CiphersController.DeleteAttachmentAdmin -> CipherService.DeleteAttachmentAsync -> ... -> EventService.BuildCipherEventMessageAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+GET /ciphers/{id}/attachment/{attachmentId}/admin  [Api]  # CiphersController.GetAttachmentDataAdmin -> CiphersController.CanEditCipherAsAdminAsync -> ... -> CiphersController.CanEditAllCiphersAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]  # CiphersController.PostDeleteAttachment -> CiphersController.DeleteAttachment -> ... -> EventService.BuildCipherEventMessageAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]  # CiphersController.PostDeleteAttachmentAdmin -> CiphersController.DeleteAttachmentAdmin -> ... -> EventService.BuildCipherEventMessageAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]  # CiphersController.RenewFileUploadUrl -> CiphersController.CanEditCipherAsAdminAsync -> ... -> CiphersController.CanEditAllCiphersAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/collections  [Api]  # CiphersController.PostCollections -> CiphersController.PutCollections -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/collections  [Api]  # CiphersController.PutCollections -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/collections-admin  [Api]  # CiphersController.PostCollectionsAdmin -> CiphersController.PutCollectionsAdmin -> ... -> CiphersController.CanEditAllCiphersAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/collections-admin  [Api]  # CiphersController.PutCollectionsAdmin -> CiphersController.CanEditItemsInCollections -> CiphersController.CanEditAllCiphersAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/collections_v2  [Api]  # CiphersController.PostCollections_vNext -> CiphersController.PutCollections_vNext -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/collections_v2  [Api]  # CiphersController.PutCollections_vNext -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/delete  [Api]  # CiphersController.PostDelete -> CiphersController.Delete -> ... -> CipherService.UserCanDeleteAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/delete  [Api]  # CiphersController.PutDelete -> CipherService.SoftDeleteAsync -> CipherService.UserCanDeleteAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/delete-admin  [Api]  # CiphersController.PostDeleteAdmin -> CiphersController.DeleteAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/delete-admin  [Api]  # CiphersController.PutDeleteAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+GET /ciphers/{id}/details  [Api]  # CiphersController.GetDetails -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+GET /ciphers/{id}/full-details  [Api]  # CiphersController.GetFullDetails -> CiphersController.GetDetails -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/partial  [Api]  # CiphersController.PostPartial -> CiphersController.PutPartial -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/partial  [Api]  # CiphersController.PutPartial -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/restore  [Api]  # CiphersController.PutRestore -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/restore-admin  [Api]  # CiphersController.PutRestoreAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /ciphers/{id}/share  [Api]  # CiphersController.PostShare -> CiphersController.PutShare -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/share  [Api]  # CiphersController.PutShare -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/unarchive  [Api]  # CiphersController.PutUnarchive -> CiphersController.GetOrganizationAbilityAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /emergency-access/{id}/password  [Api]  # EmergencyAccessController.Password -> EmergencyAccessService.PasswordAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]  # SelfHostedOrganizationSponsorshipsController.CreateSponsorship -> CreateSponsorshipCommand.CreateSponsorshipAsync -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]  # OrganizationSponsorshipsController.CreateSponsorship -> CreateSponsorshipCommand.CreateSponsorshipAsync -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations  [Api]  # OrganizationsController.Post -> CloudOrganizationSignUpCommand.SignUpOrganizationAsync -> CloudOrganizationSignUpCommand.SignUpAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/create-without-payment  [Api]  # OrganizationsController.CreateWithoutPaymentAsync -> CloudOrganizationSignUpCommand.SignUpOrganizationAsync -> CloudOrganizationSignUpCommand.SignUpAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/licenses/self-hosted  [Api]  # SelfHostedOrganizationLicensesController.CreateLicenseAsync -> SelfHostedOrganizationSignUpCommand.SignUpAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/licenses/self-hosted/{id}  [Api]  # SelfHostedOrganizationLicensesController.UpdateLicenseAsync -> UpdateOrganizationLicenseCommand.UpdateLicenseAsync -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]  # SelfHostedOrganizationLicensesController.SyncLicenseAsync -> UpdateOrganizationLicenseCommand.UpdateLicenseAsync -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{id:guid}/seat  [Api]  # OrganizationsController.PostSeat -> OrganizationService.AdjustSeatsAsync -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{id:guid}/sso  [Api]  # OrganizationsController.PostSso -> OrganizationService.UpdateAsync -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]  # OrganizationsController.PostSubscribeSecretsManagerAsync -> AddSecretsManagerSubscriptionCommand.RunAsync -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{id:guid}/subscription  [Api]  # OrganizationsController.PostSubscription -> OrganizationService.UpdateSubscription -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{id:guid}/upgrade  [Api]  # OrganizationsController.PostUpgrade -> UpgradeOrganizationPlanCommand.UpgradePlanAsync -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+DELETE /organizations/{id}  [Api]  # OrganizationsController.Delete -> OrganizationDeleteCommand.DeleteAsync -> FeatureRoutedCacheService.DeleteOrganizationAbilityAsync
+POST /organizations/{id}  [Api]  # OrganizationsController.PostPut -> OrganizationsController.Put -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+PUT /organizations/{id}/collection-management  [Api]  # OrganizationsController.PutCollectionManagement -> OrganizationService.UpdateCollectionManagementSettingsAsync -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{id}/delete  [Api]  # OrganizationsController.PostDelete -> OrganizationsController.Delete -> FeatureRoutedCacheService.DeleteOrganizationAbilityAsync
+POST /organizations/{id}/delete-recover-token  [Api]  # OrganizationsController.PostDeleteRecoverToken -> OrganizationDeleteCommand.DeleteAsync -> FeatureRoutedCacheService.DeleteOrganizationAbilityAsync
+POST /organizations/{id}/keys  [Api]  # OrganizationsController.PostKeys -> OrganizationUpdateKeysCommand.UpdateOrganizationKeysAsync -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{id}/leave  [Api]  # OrganizationsController.Leave -> RemoveOrganizationUserCommand.UserLeaveAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /organizations/{id}/sm-subscription  [Api]  # OrganizationsController.PostSmSubscription -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> ... -> UpdateSecretsManagerSubscriptionCommand.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{id}/storage  [Api]  # OrganizationsController.PostStorage -> OrganizationService.AdjustStorageAsync -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{id}/two-factor/disable  [Api]  # TwoFactorController.PostOrganizationDisable -> TwoFactorController.PutOrganizationDisable -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+PUT /organizations/{id}/two-factor/disable  [Api]  # TwoFactorController.PutOrganizationDisable -> OrganizationService.DisableTwoFactorProviderAsync -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{id}/two-factor/duo  [Api]  # TwoFactorController.PostOrganizationDuo -> TwoFactorController.PutOrganizationDuo -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+PUT /organizations/{id}/two-factor/duo  [Api]  # TwoFactorController.PutOrganizationDuo -> OrganizationService.UpdateTwoFactorProviderAsync -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+PUT /organizations/{organizationId:guid}  [Api]  # OrganizationsController.Put -> OrganizationUpdateCommand.UpdateAsync -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{organizationId}/projects  [Api]  # ProjectsController.CreateAsync -> ProjectsController.LogProjectEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{organizationId}/secrets  [Api]  # SecretsController.CreateAsync -> SecretsController.LogSecretEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+GET /organizations/{organizationId}/secrets/sync  [Api]  # SecretsController.GetSecretsSyncAsync -> SecretsController.LogSecretsEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{organizationId}/service-accounts  [Api]  # ServiceAccountsController.CreateAsync -> EventService.LogServiceAccountEventAsync -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/auth-requests  [Api]  # OrganizationAuthRequestsController.UpdateManyAuthRequests -> UpdateOrganizationAuthRequestCommand.UpdateAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/auth-requests/deny  [Api]  # OrganizationAuthRequestsController.BulkDenyRequests -> AuthRequestService.UpdateAuthRequestAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]  # OrganizationAuthRequestsController.UpdateAuthRequest -> UpdateOrganizationAuthRequestCommand.UpdateAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/collections  [Api]  # CollectionsController.DeleteMany -> DeleteCollectionCommand.DeleteManyAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/collections  [Api]  # CollectionsController.Post -> CreateCollectionCommand.CreateAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/collections/bulk-access  [Api]  # CollectionsController.PostBulkCollectionAccess -> BulkAddCollectionAccessCommand.AddAccessAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/collections/delete  [Api]  # CollectionsController.PostDeleteMany -> CollectionsController.DeleteMany -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+GET /organizations/{orgId}/collections/details  [Api]  # CollectionsController.GetManyWithDetails -> ProviderService.LogProviderAccessToOrganizationAsync -> ... -> EventService.LogProviderOrganizationEventsAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+DELETE /organizations/{orgId}/collections/{id}  [Api]  # CollectionsController.Delete -> DeleteCollectionCommand.DeleteAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/collections/{id}  [Api]  # CollectionsController.PostPut -> CollectionsController.Put -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/collections/{id}  [Api]  # CollectionsController.Put -> UpdateCollectionCommand.UpdateAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/collections/{id}/delete  [Api]  # CollectionsController.PostDelete -> CollectionsController.Delete -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/domain  [Api]  # OrganizationDomainController.Post -> CreateOrganizationDomainCommand.CreateAsync -> EventService.LogOrganizationDomainEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+DELETE /organizations/{orgId}/domain/{id}  [Api]  # OrganizationDomainController.RemoveDomain -> DeleteOrganizationDomainCommand.DeleteAsync -> EventService.LogOrganizationDomainEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/domain/{id}/remove  [Api]  # OrganizationDomainController.PostRemoveDomain -> OrganizationDomainController.RemoveDomain -> ... -> EventService.LogOrganizationDomainEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]  # OrganizationDomainController.Verify -> VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> EventService.LogOrganizationDomainEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+DELETE /organizations/{orgId}/groups  [Api]  # GroupsController.BulkDelete -> DeleteGroupCommand.DeleteManyAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/groups  [Api]  # GroupsController.Post -> CreateGroupCommand.CreateGroupAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/groups/delete  [Api]  # GroupsController.PostBulkDelete -> GroupsController.BulkDelete -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/groups/{id}  [Api]  # GroupsController.Delete -> DeleteGroupCommand.DeleteAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/groups/{id}  [Api]  # GroupsController.PostPut -> GroupsController.Put -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /organizations/{orgId}/groups/{id}  [Api]  # GroupsController.Put -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/groups/{id}/delete  [Api]  # GroupsController.PostDelete -> GroupsController.Delete -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/groups/{id}/delete-user/{orgUserId}  [Api]  # GroupsController.PostDeleteUser -> GroupsController.DeleteUser -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]  # GroupsController.DeleteUser -> GroupService.DeleteUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/policies/{type}  [Api]  # PoliciesController.Put -> PoliciesController.PutVNext -> ... -> EventService.LogPolicyEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /organizations/{orgId}/policies/{type}/vnext  [Api]  # PoliciesController.PutVNext -> SavePolicyCommand.SaveAsync -> EventService.LogPolicyEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+DELETE /organizations/{orgId}/users  [Api]  # OrganizationUsersController.BulkRemove -> RemoveOrganizationUserCommand.RemoveUsersAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+GET /organizations/{orgId}/users  [Api]  # OrganizationUsersController.GetAll -> OrganizationUserUserDetailsQuery.Get -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/confirm  [Api]  # OrganizationUsersController.BulkConfirm -> ConfirmOrganizationUserCommand.ConfirmUsersAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/users/delete-account  [Api]  # OrganizationUsersController.BulkDeleteAccount -> DeleteClaimedOrganizationUserAccountCommand.DeleteManyUsersAsync -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/delete-account  [Api]  # OrganizationUsersController.PostBulkDeleteAccount -> OrganizationUsersController.BulkDeleteAccount -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]  # OrganizationUsersController.PatchBulkEnableSecretsManagerAsync -> OrganizationUsersController.BulkEnableSecretsManagerAsync -> ... -> UpdateSecretsManagerSubscriptionCommand.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]  # OrganizationUsersController.BulkEnableSecretsManagerAsync -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> ... -> UpdateSecretsManagerSubscriptionCommand.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /organizations/{orgId}/users/invite  [Api]  # OrganizationUsersController.Invite -> OrganizationService.InviteUsersAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/users/remove  [Api]  # OrganizationUsersController.PostBulkRemove -> OrganizationUsersController.BulkRemove -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PATCH /organizations/{orgId}/users/restore  [Api]  # OrganizationUsersController.PatchBulkRestoreAsync -> OrganizationUsersController.BulkRestoreAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/users/restore  [Api]  # OrganizationUsersController.BulkRestoreAsync -> RestoreOrganizationUserCommand.RestoreUsersAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PATCH /organizations/{orgId}/users/revoke  [Api]  # OrganizationUsersController.PatchBulkRevokeAsync -> OrganizationUsersController.BulkRevokeAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/users/revoke  [Api]  # OrganizationUsersController.BulkRevokeAsync -> RevokeOrganizationUserCommand.RevokeUsersAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/users/revoke-self  [Api]  # OrganizationUsersController.RevokeSelfAsync -> SelfRevokeOrganizationUserCommand.SelfRevokeUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/users/{id}  [Api]  # OrganizationUsersController.Remove -> RemoveOrganizationUserCommand.RemoveUserAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+GET /organizations/{orgId}/users/{id}  [Api]  # OrganizationUsersController.Get -> OrganizationUsersController.GetClaimedByOrganizationStatusAsync -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/{id}  [Api]  # OrganizationUsersController.PostPut -> OrganizationUsersController.Put -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /organizations/{orgId}/users/{id}  [Api]  # OrganizationUsersController.Put -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]  # OrganizationUsersController.AutomaticallyConfirmOrganizationUserAsync -> AutomaticallyConfirmOrganizationUserCommand.AutomaticallyConfirmOrganizationUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]  # OrganizationUsersController.Confirm -> ConfirmOrganizationUserCommand.ConfirmUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]  # OrganizationUsersController.DeleteAccount -> DeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]  # OrganizationUsersController.PostDeleteAccount -> OrganizationUsersController.DeleteAccount -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]  # OrganizationUsersController.PutRecoverAccount -> AdminRecoverAccountCommand.RecoverAccountAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/users/{id}/remove  [Api]  # OrganizationUsersController.PostRemove -> OrganizationUsersController.Remove -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]  # OrganizationUsersController.PutResetPassword -> OrganizationUsersController.PutRecoverAccount -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]  # OrganizationUsersController.PatchRestoreAsync -> OrganizationUsersController.RestoreAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]  # OrganizationUsersController.RestoreAsync -> RestoreOrganizationUserCommand.RestoreUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]  # OrganizationUsersController.RestoreAsync_vNext -> RestoreOrganizationUserCommand.RestoreUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]  # OrganizationUsersController.Accept -> OrganizationService.UpdateUserResetPasswordEnrollmentAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]  # OrganizationUsersController.AcceptInit -> InitPendingOrganizationCommand.InitPendingOrganizationAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]  # OrganizationUsersController.PutResetPasswordEnrollment -> OrganizationService.UpdateUserResetPasswordEnrollmentAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /projects/delete  [Api]  # ProjectsController.BulkDeleteAsync -> ProjectsController.LogProjectsEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+GET /projects/{id}  [Api]  # ProjectsController.GetAsync -> ProjectsController.LogProjectEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /projects/{id}  [Api]  # ProjectsController.UpdateAsync -> ProjectsController.LogProjectEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /providers/{id:guid}  [Api]  # ProvidersController.PostPut -> ProvidersController.Put -> ... -> ProviderService.UpdateClientOrganizationsEnabledStatusAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+PUT /providers/{id:guid}  [Api]  # ProvidersController.Put -> ProviderService.UpdateAsync -> ProviderService.UpdateClientOrganizationsEnabledStatusAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+DELETE /providers/{id}  [Api]  # ProvidersController.Delete -> ProviderService.DeleteAsync -> FeatureRoutedCacheService.DeleteProviderAbilityAsync
+POST /providers/{id}/delete  [Api]  # ProvidersController.PostDelete -> ProvidersController.Delete -> ProviderService.DeleteAsync -> FeatureRoutedCacheService.DeleteProviderAbilityAsync
+POST /providers/{id}/delete-recover-token  [Api]  # ProvidersController.PostDeleteRecoverToken -> ProviderService.DeleteAsync -> FeatureRoutedCacheService.DeleteProviderAbilityAsync
+PUT /providers/{providerId:guid}/billing/vnext/payment-method  [Api]  # ProviderBillingVNextController.UpdatePaymentMethodAsync -> ProviderService.UpdateAsync -> ProviderService.UpdateClientOrganizationsEnabledStatusAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /providers/{providerId:guid}/clients  [Api]  # ProviderClientsController.CreateAsync -> ProviderService.CreateOrganizationAsync -> ... -> EventService.LogProviderOrganizationEventsAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /providers/{providerId:guid}/clients/existing  [Api]  # ProviderClientsController.AddExistingOrganizationAsync -> ProviderBillingService.AddExistingOrganization -> ... -> EventService.LogProviderOrganizationEventsAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /providers/{providerId:guid}/organizations  [Api]  # ProviderOrganizationsController.Post -> ProviderService.CreateOrganizationAsync -> ... -> EventService.LogProviderOrganizationEventsAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /providers/{providerId:guid}/organizations/add  [Api]  # ProviderOrganizationsController.Add -> ProviderService.AddOrganization -> ... -> EventService.LogProviderOrganizationEventsAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]  # ProviderOrganizationsController.Delete -> RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider -> ... -> EventService.LogProviderOrganizationEventsAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]  # ProviderOrganizationsController.PostDelete -> ProviderOrganizationsController.Delete -> ... -> EventService.LogProviderOrganizationEventsAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+DELETE /providers/{providerId:guid}/users  [Api]  # ProviderUsersController.BulkDelete -> ProviderService.DeleteUsersAsync -> EventService.LogProviderUsersEventAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /providers/{providerId:guid}/users/confirm  [Api]  # ProviderUsersController.BulkConfirm -> ProviderService.ConfirmUsersAsync -> EventService.LogProviderUsersEventAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /providers/{providerId:guid}/users/delete  [Api]  # ProviderUsersController.PostBulkDelete -> ProviderUsersController.BulkDelete -> ... -> EventService.LogProviderUsersEventAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /providers/{providerId:guid}/users/invite  [Api]  # ProviderUsersController.Invite -> ProviderService.InviteUserAsync -> EventService.LogProviderUsersEventAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]  # ProviderUsersController.Delete -> ProviderService.DeleteUsersAsync -> EventService.LogProviderUsersEventAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /providers/{providerId:guid}/users/{id:guid}  [Api]  # ProviderUsersController.PostPut -> ProviderUsersController.Put -> ... -> EventService.LogProviderUsersEventAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+PUT /providers/{providerId:guid}/users/{id:guid}  [Api]  # ProviderUsersController.Put -> ProviderService.SaveUserAsync -> ... -> EventService.LogProviderUsersEventAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]  # ProviderUsersController.Confirm -> ProviderService.ConfirmUsersAsync -> EventService.LogProviderUsersEventAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+POST /providers/{providerId:guid}/users/{id:guid}/delete  [Api]  # ProviderUsersController.PostDelete -> ProviderUsersController.Delete -> ... -> EventService.LogProviderUsersEventAsync -> FeatureRoutedCacheService.GetProviderAbilitiesAsync
+PUT /public/collections/{id}  [Api]  # CollectionsController.Put -> UpdateCollectionCommand.UpdateAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /public/groups  [Api]  # GroupsController.Post -> CreateGroupCommand.CreateGroupAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /public/groups/{id}  [Api]  # GroupsController.Put -> UpdateGroupCommand.UpdateGroupAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /public/members  [Api]  # MembersController.Post -> MembersController.PostInviteUserAsync_vNext -> ... -> InviteOrganizationUsersCommand.AdjustPasswordManagerSeatsAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+DELETE /public/members/{id}  [Api]  # MembersController.Remove -> RemoveOrganizationUserCommand.RemoveUserAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PUT /public/members/{id}  [Api]  # MembersController.Put -> UpdateOrganizationUserCommand.UpdateUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /public/members/{id}/group-ids  [Api]  # MembersController.PutGroupIds -> UpdateOrganizationUserGroupsCommand.UpdateUserGroupsAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /public/members/{id}/restore  [Api]  # MembersController.Restore -> RestoreOrganizationUserCommand.RestoreUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /public/members/{id}/revoke  [Api]  # MembersController.Revoke -> RevokeOrganizationUserCommand.RevokeUsersAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /public/organization/import  [Api]  # OrganizationController.Import -> ImportOrganizationUsersAndGroupsCommand.ImportAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /public/organization/subscription  [Api]  # OrganizationController.PostSubscriptionAsync -> OrganizationController.UpdatePasswordManagerAsync -> ... -> OrganizationService.ReplaceAndUpdateCacheAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+PUT /public/policies/{type}  [Api]  # PoliciesController.Put -> SavePolicyCommand.SaveAsync -> EventService.LogPolicyEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+GET /reports/member-access/{orgId}  [Api]  # ReportsController.GetMemberAccessReport -> MemberAccessReportQuery.GetMemberAccessReportsAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+POST /secrets/delete  [Api]  # SecretsController.BulkDeleteAsync -> SecretsController.LogSecretsEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /secrets/get-by-ids  [Api]  # SecretsController.GetSecretsByIdsAsync -> SecretsController.LogSecretsEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+GET /secrets/{id}  [Api]  # SecretsController.GetAsync -> SecretsController.LogSecretEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /secrets/{id}  [Api]  # SecretsController.UpdateSecretAsync -> SecretsController.LogSecretEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /secrets/{organizationId}/trash/empty  [Api]  # TrashController.EmptyTrashAsync -> TrashController.LogSecretsTrashEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /secrets/{organizationId}/trash/restore  [Api]  # TrashController.RestoreTrashAsync -> TrashController.LogSecretsTrashEventAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /service-accounts/delete  [Api]  # ServiceAccountsController.BulkDeleteAsync -> EventService.LogServiceAccountEventAsync -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /service-accounts/{id}/access-policies/people  [Api]  # AccessPoliciesController.PutServiceAccountPeopleAccessPoliciesAsync -> AccessPoliciesController.LogAccessPolicyServiceAccountChanges -> EventService.LogServiceAccountPeopleEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+GET /sync  [Api]  # SyncController.Get -> SyncController.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /two-factor/authenticator  [Api]  # TwoFactorController.DisableAuthenticator -> UserService.DisableTwoFactorProviderAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /two-factor/authenticator  [Api]  # TwoFactorController.PostAuthenticator -> TwoFactorController.PutAuthenticator -> ... -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /two-factor/authenticator  [Api]  # TwoFactorController.PutAuthenticator -> UserService.UpdateTwoFactorProviderAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /two-factor/disable  [Api]  # TwoFactorController.PostDisable -> TwoFactorController.PutDisable -> ... -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /two-factor/disable  [Api]  # TwoFactorController.PutDisable -> UserService.DisableTwoFactorProviderAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /two-factor/duo  [Api]  # TwoFactorController.PostDuo -> TwoFactorController.PutDuo -> ... -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /two-factor/duo  [Api]  # TwoFactorController.PutDuo -> UserService.UpdateTwoFactorProviderAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /two-factor/email  [Api]  # TwoFactorController.PostEmail -> TwoFactorController.PutEmail -> ... -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /two-factor/email  [Api]  # TwoFactorController.PutEmail -> UserService.UpdateTwoFactorProviderAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /two-factor/get-webauthn-challenge  [Api]  # TwoFactorController.GetWebAuthnChallenge -> StartTwoFactorWebAuthnRegistrationCommand.StartTwoFactorWebAuthnRegistrationAsync -> ... -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /two-factor/webauthn  [Api]  # TwoFactorController.DeleteWebAuthn -> DeleteTwoFactorWebAuthnCredentialCommand.DeleteTwoFactorWebAuthnCredentialAsync -> ... -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /two-factor/webauthn  [Api]  # TwoFactorController.PostWebAuthn -> TwoFactorController.PutWebAuthn -> ... -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /two-factor/webauthn  [Api]  # TwoFactorController.PutWebAuthn -> CompleteTwoFactorWebAuthnRegistrationCommand.CompleteTwoFactorWebAuthnRegistrationAsync -> ... -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /two-factor/yubikey  [Api]  # TwoFactorController.PostYubiKey -> TwoFactorController.PutYubiKey -> ... -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /two-factor/yubikey  [Api]  # TwoFactorController.PutYubiKey -> UserService.UpdateTwoFactorProviderAsync -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /webauthn  [Api]  # WebAuthnController.Post -> WebAuthnController.ValidateIfUserCanUsePasskeyLogin -> ... -> PolicyService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /webauthn/attestation-options  [Api]  # WebAuthnController.AttestationOptions -> WebAuthnController.ValidateIfUserCanUsePasskeyLogin -> ... -> PolicyService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /stripe/recovery/events/process  [Billing]  # RecoveryController.ProcessEventsAsync -> StripeEventProcessor.ProcessEventAsync -> ... -> OrganizationEnableCommand.EnableAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /stripe/webhook  [Billing]  # StripeController.PostWebhook -> StripeEventProcessor.ProcessEventAsync -> ... -> OrganizationEnableCommand.EnableAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+POST /collect  [Events]  # CollectController.Post -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /v2/{organizationId}/groups  [Scim]  # GroupsController.Post -> PostGroupCommand.PostGroupAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+DELETE /v2/{organizationId}/groups/{id}  [Scim]  # GroupsController.Delete -> DeleteGroupCommand.DeleteGroupAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PATCH /v2/{organizationId}/groups/{id}  [Scim]  # GroupsController.Patch -> PatchGroupCommand.PatchGroupAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /v2/{organizationId}/groups/{id}  [Scim]  # GroupsController.Put -> PutGroupCommand.PutGroupAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+POST /v2/{organizationId}/users  [Scim]  # UsersController.Post -> PostUserCommand.PostUserAsync -> ... -> InviteOrganizationUsersCommand.AdjustPasswordManagerSeatsAsync -> FeatureRoutedCacheService.UpsertOrganizationAbilityAsync
+DELETE /v2/{organizationId}/users/{id}  [Scim]  # UsersController.Delete -> RemoveOrganizationUserCommand.RemoveUserAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> FeatureRoutedCacheService.GetOrganizationAbilityAsync
+PATCH /v2/{organizationId}/users/{id}  [Scim]  # UsersController.Patch -> PatchUserCommand.PatchUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]  # UsersController.Put -> RestoreOrganizationUserCommand.RestoreUserAsync -> ... -> EventService.GetOrganizationAbilitiesAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+GET /Account/ExternalCallback  [Sso]  # AccountController.ExternalCallback -> AccountController.CreateUserAndOrgUserConditionallyAsync -> ... -> EventService.LogUserEventAsync -> FeatureRoutedCacheService.GetOrganizationAbilitiesAsync
+
+# --- Authorization handlers (framework callback): BulkCollectionAuthorizationHandler.HandleRequirementAsync -> GetOrganizationAbilityAsync (cache) for
+#   IAuthorizationService.AuthorizeAsync(User, collection(s), BulkCollectionOperations.*); SecurityTaskAuthorizationHandler -> GetCipherPermissionsForUserQuery -> GetOrganizationAbilityAsync
+#   for SecurityTaskOperations.Create/Update on a SecurityTask resource. (ListAllForOrganization takes an Organization resource, handled by SecurityTaskOrganizationAuthorizationHandler; not listed.)
+#   Routes not already listed above:
+GET /organizations/{orgId}/collections/{id}  [Api]  # CollectionsController.Get -> BulkCollectionOperations.Read  (via authorization handler)
+GET /organizations/{orgId}/collections/{id}/details  [Api]  # CollectionsController.GetDetails -> BulkCollectionOperations.ReadWithAccess  (via authorization handler)
+GET /organizations/{orgId}/collections/{id}/users  [Api]  # CollectionsController.GetUsers -> BulkCollectionOperations.ReadAccess  (via authorization handler)
+PATCH /tasks/{taskId:guid}/complete  [Api]  # SecurityTaskController.Complete -> MarkTaskAsCompletedCommand.CompleteAsync -> SecurityTaskOperations.Update  (via authorization handler)
+POST /ciphers/import-organization  [Api]  # ImportCiphersController.PostImportOrganization -> ImportCiphersController.CheckOrgImportPermissionAsync -> BulkCollectionOperations.Create  (via authorization handler)
+POST /tasks/{orgId:guid}/bulk-create  [Api]  # SecurityTaskController.BulkCreateTasks -> CreateManyTasksCommand.CreateAsync -> SecurityTaskOperations.Create  (via authorization handler)
+# Also via the handler, already listed: collections GET/POST/PUT/DELETE/bulk-access, groups POST/PUT, organization users invite/PUT.
+
+# --- Policy event handlers (SavePolicyCommand.ExecutePreUpsertSideEffectAsync -> handler => handler.ExecutePreUpsertSideEffectAsync, keyed by policy type):
+#   SingleOrgPolicyEventHandler / TwoFactorAuthenticationPolicyEventHandler -> RevokeNonCompliantUsersAsync -> EventService.LogOrganizationUserEventsAsync -> cache.
+#   Callers: PoliciesController.Put / PutVNext, Public PoliciesController.Put, OrganizationsController.PostSso (SsoConfigService.SaveAsync saves SingleOrg),
+#   VerifyOrganizationDomainCommand (SingleOrg). All of these routes are already listed above.
+
+# --- via ctor: controllers that inject IApplicationCacheService directly (Api GroupsController, OrganizationUsersController, CiphersController, SyncController;
+#   Admin OrganizationsController, ProvidersController). Resolving them constructs FeatureRoutedCacheService (changed primary ctor). Actions not already listed:
+ANY /Organizations/Edit  [Admin]  # via ctor
+ANY /Organizations/Index  [Admin]  # via ctor
+ANY /Organizations/TriggerBillingSync  [Admin]  # via ctor
+ANY /Organizations/View  [Admin]  # via ctor
+ANY /Providers/Cancel  [Admin]  # via ctor
+ANY /Providers/Create  [Admin]  # via ctor
+ANY /Providers/Edit  [Admin]  # via ctor
+ANY /Providers/Index  [Admin]  # via ctor
+ANY /Providers/ResendInvite  [Admin]  # via ctor
+ANY /Providers/View  [Admin]  # via ctor
+GET /ciphers/{id}/admin  [Api]  # via ctor
+GET /ciphers/{id}/attachment/{attachmentId}  [Api]  # via ctor
+GET /ciphers/attachment/download  [Api]  # via ctor
+GET /ciphers/organization-details  [Api]  # via ctor
+GET /organizations/{orgId}/groups  [Api]  # via ctor
+GET /organizations/{orgId}/groups/{id}  [Api]  # via ctor
+GET /organizations/{orgId}/groups/{id}/details  [Api]  # via ctor
+GET /organizations/{orgId}/groups/{id}/users  [Api]  # via ctor
+GET /organizations/{orgId}/groups/details  [Api]  # via ctor
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]  # via ctor
+GET /organizations/{orgId}/users/mini-details  [Api]  # via ctor
+GET /Providers/AddExistingOrganization  [Admin]  # via ctor
+GET /providers/create/business-unit  [Admin]  # via ctor
+GET /providers/create/msp  [Admin]  # via ctor
+GET /providers/create/reseller  [Admin]  # via ctor
+GET /Providers/CreateOrganization  [Admin]  # via ctor
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]  # via ctor
+POST /ciphers/{id}/attachment/{attachmentId}/share  [Api]  # via ctor
+POST /ciphers/move  [Api]  # via ctor
+POST /ciphers/purge  [Api]  # via ctor
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]  # via ctor
+POST /organizations/{orgId}/users/account-recovery-details  [Api]  # via ctor
+POST /organizations/{orgId}/users/public-keys  [Api]  # via ctor
+POST /organizations/{orgId}/users/reinvite  [Api]  # via ctor
+POST /Organizations/DeleteInitiation  [Admin]  # via ctor
+POST /Organizations/ResendOwnerInvite  [Admin]  # via ctor
+POST /Providers/Create  [Admin]  # via ctor
+POST /providers/create/business-unit  [Admin]  # via ctor
+POST /providers/create/msp  [Admin]  # via ctor
+POST /providers/create/reseller  [Admin]  # via ctor
+POST /Providers/DeleteInitiation  [Admin]  # via ctor
+PUT /ciphers/move  [Api]  # via ctor
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]  # via ctor

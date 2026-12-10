@@ -1,0 +1,16 @@
+# confidence: high — single controller file; each changed hunk is inside one action body or an action's [RequireFeature]/[RequestSizeLimit] attribute
+# Changed members: OrganizationReportsController.CreateOrganizationReportAsync (body + removed [RequestSizeLimit]), GetLatestOrganizationReportAsync,
+#   UpdateOrganizationReportAsync / RenewFileUploadUrlAsync / AzureValidateFileAsync / UploadReportFileAsync ([RequireFeature] flag key changed),
+#   DownloadReportFileAsync (flag key in body). Other hunks are doc comments only. No action calls another action.
+
+POST /reports/organizations/{organizationId}  [Api]
+GET /reports/organizations/{organizationId}/latest  [Api]
+# attribute: [RequireFeature] flag changed
+PATCH /reports/organizations/{organizationId}/{reportId}  [Api]
+# attribute: [RequireFeature] flag changed
+GET /reports/organizations/{organizationId}/{reportId}/file/renew  [Api]
+# attribute: [RequireFeature] flag changed
+POST /reports/organizations/file/validate/azure  [Api]
+# attribute: [RequireFeature] flag changed
+POST /reports/organizations/{organizationId}/{reportId}/file  [Api]
+GET /reports/organizations/{organizationId}/{reportId}/file/download  [Api]

@@ -1,0 +1,87 @@
+# confidence: medium — every caller of IGoverningRuleResolver.ResolveAsync/ResolvePinnedAsync was enumerated by git grep at SHA (5 PAM commands/queries + CipherLeaseGate), and every caller of the gate methods and CipherService methods that reach it;
+#   medium because "/admin" routes are listed on a static path only (see below) and constructor-only DI fan-out is left out
+# Changed members: GoverningRuleResolver ctor (new IAccessRuleEngine dependency), GoverningRuleResolver.ResolveAsync (new tiered ordering), TierOf + Tier enum (new, private).
+#   IGoverningRuleResolver and AccessRequest.RuleId changes are doc comments only.
+# Callers of IGoverningRuleResolver (only DI registration: Pam AddPamServices, called from Api Startup only):
+#   ActivateAccessRequestCommand.ActivateAsync -> FindConditionDenialAsync; RequestLeaseExtensionCommand.ExtendAsync; SubmitAccessRequestCommand.SubmitAsync;
+#   AccessPreCheckQuery.PreCheckAsync; GetCipherAccessStateQuery.GetStateAsync; CipherLeaseGate.IsGatedForCallerAsync
+#   <- IsBlockedAsync <- AuthorizeReadAsync, EnsureCanMutateAsync; <- AuthorizeWriteReturnAsync.
+# CipherLeaseGate is registered only in Api (non-OSS); other hosts get UnrestrictedCipherLeaseGate, so only Api routes are listed.
+# Not reaching the resolver: AuthorizeReadManyAsync (both overloads), AuthorizeAdmin*, EnsureCanMutateMany*, EnsureCanMutateAsAdminAsync, AuthorizeAccessConnectorRotationRead,
+#   UnrestrictedForWholeVaultExport -> SyncController, EmergencyAccessController, OrganizationExportController, GetRotationCipherQuery, archive/unarchive many,
+#   bulk delete/restore/share/move, purge, GET /ciphers, organization-details are out.
+# Left out on purpose: constructor-only DI paths (every Api route that resolves ICipherService or CiphersController also constructs CipherLeaseGate -> GoverningRuleResolver;
+#   the PAM handlers' other endpoints construct the commands). Only routes that call a resolver member are listed.
+
+# --- PAM minimal APIs (bitwarden_license Pam; PamEndpointsExtensions.MapPamEndpoints, called from Api Startup.Configure) ---
+# AccessRequestEndpointsHandler.Activate -> IActivateAccessRequestCommand.ActivateAsync -> FindConditionDenialAsync -> ResolveAsync / ResolvePinnedAsync
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+# LeaseEndpointsHandler.Extend -> IRequestLeaseExtensionCommand.ExtendAsync -> ResolveAsync / ResolvePinnedAsync
+minimal-api POST /leases/{id:guid}/extend  [Api]
+# CipherLeaseEndpointsHandler.PreCheck -> IAccessPreCheckQuery.PreCheckAsync -> ResolveAsync
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]
+# CipherLeaseEndpointsHandler.State -> IGetCipherAccessStateQuery.GetStateAsync -> ResolveAsync / ResolvePinnedAsync
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]
+# CipherLeaseEndpointsHandler.Post -> ISubmitAccessRequestCommand.SubmitAsync -> ResolveAsync
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]  # called from Api Startup.Configure
+
+# --- CiphersController: single reads (AuthorizeReadOrThrowAsync / BuildCipher[Details]ResponseAsync -> ICipherLeaseGate.AuthorizeReadAsync) ---
+GET /ciphers/{id}  [Api]
+GET /ciphers/{id}/details  [Api]
+# full-details delegates to GetDetails
+GET /ciphers/{id}/full-details  [Api]
+# GetAttachmentData calls AuthorizeReadAsync directly
+GET /ciphers/{id}/attachment/{attachmentId}  [Api]
+
+# --- CiphersController: write-returns (BuildWriteReturn[Details]ResponseAsync / AuthorizeWriteReturnOrThrowAsync -> AuthorizeWriteReturnAsync), most also CipherService.Save*/Delete*/... -> EnsureCanMutateAsync ---
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/partial  [Api]
+POST /ciphers/{id}/partial  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/{id}/archive  [Api]
+PUT /ciphers/{id}/unarchive  [Api]
+# PutCollections / PutCollections_vNext: CipherService.SaveCollectionsAsync -> EnsureCanMutateAsync, plus write-return
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]
+# PutRestore: CipherService.RestoreAsync -> EnsureLeaseAllowsMutationAsync -> EnsureCanMutateAsync, plus write-return
+PUT /ciphers/{id}/restore  [Api]
+
+# --- CiphersController: CipherService DeleteAsync / SoftDeleteAsync -> EnsureLeaseAllowsMutationAsync(orgAdmin: false) -> EnsureCanMutateAsync ---
+DELETE /ciphers/{id}  [Api]
+POST /ciphers/{id}/delete  [Api]
+PUT /ciphers/{id}/delete  [Api]
+
+# --- CiphersController attachments: CipherService CreateAttachmentForDelayedUploadAsync / ValidateCipherEditForAttachmentAsync / UploadFileForExistingAttachmentAsync /
+#     CreateAttachmentAsync / DeleteAttachmentAsync -> EnsureLeaseAllowsMutationAsync -> EnsureCanMutateAsync (+ write-returns) ---
+POST /ciphers/{id}/attachment/v2  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+
+# --- "/admin" variants: static path only. They call the same CipherService methods (SaveAsync / SaveCollectionsAsync / DeleteAsync / SoftDeleteAsync / RestoreAsync /
+#     CreateAttachmentAsync / DeleteAttachmentAsync), which statically reach EnsureCanMutateAsync, but pass orgAdmin/skipPermissionCheck: true, which takes
+#     EnsureCanMutateAsAdminAsync (no resolver call). Listed for recall.
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+DELETE /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/delete-admin  [Api]
+PUT /ciphers/{id}/delete-admin  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]

@@ -1,0 +1,42 @@
+# confidence: high — Send request/response models and SendValidationService; every binder/returner of the Send models and every caller of NonAnonymousSendCommand.SaveSendAsync/SaveFileSendAsync enumerated by git grep at SHA
+# Changed members: SendRequestModel.ToSendItemData (private, called from UpdateSend), SendDataModel (ctor(SendItemData) + new [Required] Metadata property),
+#   SendItemMetadataModel (new), SendItemData (ctor gains metadata, new Metadata property), SendItemMetadata (new),
+#   SendValidationService ctor (new ICipherRepository/ISendRepository deps) + ValidateUserCanSaveAsync -> new ValidateItemSendAsync/ItemIdOf.
+# SendValidationService is only injected into NonAnonymousSendCommand (uses ValidateUserCanSaveAsync from SaveSendAsync, StorageRemainingForSendAsync from SaveFileSendAsync).
+# MultipartFormDataHelper.GetSendFileAsync (takes SendRequestModel) has no production callers: dead.
+
+# --- SendsController: binds SendRequestModel (nested SendDataModel.Metadata, model binding) and calls UpdateSend -> ToSendItemData; SaveSendAsync -> ValidateUserCanSaveAsync ---
+POST /sends  [Api]
+PUT /sends/{id}  [Api]
+# PostFile binds SendRequestModel; SaveFileSendAsync -> StorageRemainingForSendAsync (ctor) and SaveSendAsync; returns SendResponseModel
+POST /sends/file/v2  [Api]
+# PutRemoveAuth -> SaveSendAsync; PutRemovePassword calls PutRemoveAuth; both return SendResponseModel
+PUT /sends/{id}/remove-auth  [Api]
+PUT /sends/{id}/remove-password  [Api]
+# ConfirmFileSize -> SaveSendAsync -> ValidateUserCanSaveAsync
+POST /sends/file/validate/azure  [Api]
+# UploadFileToExistingSendAsync -> ConfirmFileSize -> SaveSendAsync
+POST /sends/{id}/file/{fileId}  [Api]
+
+# --- Response serialization: SendResponseModel / SendAccessResponseModel build new SendDataModel(SendItemData) (Metadata now serialized) ---
+GET /sends/{id}  [Api]
+GET /sends  [Api]
+# RenewFileUpload returns SendFileUploadDataResponseModel.SendResponse (serialization)
+GET /sends/{id}/file/{fileId}  [Api]
+# AccessUsingAuth -> new SendAccessResponseModel(send) (serialization)
+POST /sends/access/  [Api]
+# SyncResponseModel ctor -> new SendResponseModel(s) (serialization)
+GET /sync  [Api]
+
+# --- Key rotation: AccountDataRequestModel.Sends is IEnumerable<SendWithIdRequestModel> (model binding of nested SendDataModel.Metadata);
+#     SendRotationValidator.ValidateAsync -> SendWithIdRequestModel.UpdateSend -> ToSendItemData
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# RotateUserKeysAsync -> ToBaseDataModelAsync -> _sendValidator.ValidateAsync
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# --- Via constructor only (DI activation): SendsController injects INonAnonymousSendCommand, which injects ISendValidationService,
+#     so activating the controller for any action constructs SendValidationService (changed ctor). Remaining SendsController actions:
+POST /sends/access/file/{fileId}  [Api]
+DELETE /sends/{id}  [Api]
+# Admin DeleteSendsJob resolves INonAnonymousSendCommand from a scope (-> SendValidationService ctor) and calls DeleteSendAsync  # via ctor only
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]

@@ -1,0 +1,19 @@
+# confidence: high — pure removal of six [Obsolete] POST aliases in one controller (each only forwarded to its PUT action) plus a two-line rate-limit config edit
+# Changed members: TwoFactorController.PostAuthenticator, PostYubiKey, PostDuo, PostOrganizationDuo, PostWebAuthn, PostEmail (removed, as of c7434ed1ed^);
+#   a TODO comment; src/Api/appsettings.json IpRateLimitOptions rules for /two-factor/authenticator and /two-factor/email now match PUT instead of POST.
+# The removed routes are the affected endpoints (now 405/404). The PUT actions they forwarded to are unchanged in code.
+
+# --- Removed routes (TwoFactorController [Route("two-factor")])
+POST /two-factor/authenticator  [Api]
+POST /two-factor/yubikey  [Api]
+POST /two-factor/duo  [Api]
+POST /organizations/{id}/two-factor/duo  [Api]
+POST /two-factor/webauthn  [Api]
+POST /two-factor/email  [Api]
+
+# --- Rate limit config (appsettings.json, read via services.Configure<IpRateLimitOptions> and enforced by CustomIpRateLimitMiddleware in Api Startup.Configure):
+#   the 3-per-minute rules now apply to these PUT routes. Reached via configuration, not a code call.
+PUT /two-factor/authenticator  [Api]
+PUT /two-factor/email  [Api]
+# The middleware itself (AspNetCoreRateLimit IpRateLimitMiddleware.Invoke, subclassed by Core CustomIpRateLimitMiddleware) did not change; listed because it is what reads the rules
+entry CustomIpRateLimitMiddleware.Invoke  [middleware]

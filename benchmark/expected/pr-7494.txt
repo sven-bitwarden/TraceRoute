@@ -1,0 +1,6 @@
+# confidence: high — util/Setup is a standalone CLI (only Setup.Test references Setup.csproj); every changed member is reached only from Program.Main
+# Changed members: Helpers.Exec (new signature: cmd + argument array, no shell; stdout/stderr capture), CertBuilder.BuildForInstall + BuildForUpdater (openssl calls, temp SAN config),
+#   EnvironmentFileBuilder.Build (private; chmod calls, via BuildForInstaller/BuildForUpdater), Program.Install (domain validation), Program.Update (identity.pfx cert count / re-export).
+# Program.Main -> MainCore -> Install (-> CertBuilder, EnvironmentFileBuilder) / Update (-> Helpers.Exec, EnvironmentFileBuilder/CertBuilder via RebuildConfigs)
+entry Program.Main  [CLI, Setup]
+# No HTTP host references Setup, so no routes.

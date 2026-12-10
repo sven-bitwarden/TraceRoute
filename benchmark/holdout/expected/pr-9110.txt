@@ -1,0 +1,17 @@
+# confidence: high — every change is in util/Seeder's generation pipeline (plus docs/fixtures); GeneratorContext and CipherComposer are only used by pipeline steps, which only the SeederUtility CLI runs; callers enumerated by git grep at c297c41ca1
+# Changed members: CipherComposer.Compose (3 new switch arms) + ComposeBankAccount/ComposeDriversLicense/ComposePassport (new);
+#   GeneratorContext (ctor sets Seed; members public -> internal; new BankAccount/DriversLicense/Passport generators; InitializeGenerators new);
+#   BankAccountDataGenerator, DriversLicenseDataGenerator, PassportDataGenerator, DocumentDates, GeographicRegionCatalog, Countries (all new, used only via GeneratorContext);
+#   CreateDefaultCollectionsStep / GeneratePersonalCiphersStep (call InitializeGenerators); PresetLoader.ParseCipherTypes (3 new buckets);
+#   SeedPresetCipherTypes.BankAccount/DriversLicense/Passport (new, bound from preset JSON); embedded fixtures/presets JSON (read by SeedReader in the preset pipeline);
+#   preset.schema.json, README/CLAUDE.md/docs: no runtime effect.
+# GeneratorContext is created only by InitGeneratorStep (pipeline) and consumed by CipherComposer and the generate steps; CipherComposer.Compose is called only from
+#   GenerateCiphersStep, GeneratePersonalCiphersStep and CreateDefaultCollectionsStep. The pipeline (RecipeOrchestrator/PresetLoader) is used only by OrganizationRecipe /
+#   IndividualUserRecipe, created only in SeederUtility commands. SeederApi scenes (POST /seed) don't use the pipeline, the generators, or the changed fixtures.
+
+# OrganizationCommand -> OrganizationRecipe.SeedAsync(options) -> RecipeOrchestrator.ExecuteAsync(options) -> InitGeneratorStep / GenerateCiphersStep -> CipherComposer.Compose
+entry OrganizationCommand.ExecuteAsync  [CLI]
+# PresetCommand -> OrganizationRecipe/IndividualUserRecipe.SeedAsync(preset) -> PresetLoader (ParseCipherTypes, fixtures) -> generate steps -> Compose
+entry PresetCommand.ExecuteAsync  [CLI]
+# IndividualCommand -> IndividualUserRecipe.SeedAsync(options) -> AddPersonalCiphers(75) -> GeneratePersonalCiphersStep (InitializeGenerators) -> Compose
+entry IndividualCommand.ExecuteAsync  [CLI]

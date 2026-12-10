@@ -1,0 +1,23 @@
+# confidence: high — new PAM library wired into Api only; new minimal-API group with scaffold handlers (bodies throw NotImplementedException, still reachable), plus Api startup/swagger wiring
+# Changed members: new Pam project: AccessRuleEndpoints.MapAccessRuleEndpoints, PamEndpointsExtensions.MapPamEndpoints / WithPamDefaults / RequireFeature,
+#   PamExceptionHandlerEndpointFilter, PamValidationEndpointFilter, RequireFeatureEndpointFilter, AccessRuleEndpointsHandler (all methods),
+#   AccessRuleRequestModel, AccessRuleResponseModel, Pam ServiceCollectionExtensions.AddPamServices / AddPamOpenApiEndpointDataSource;
+#   Api Startup.ConfigureServices (AddPamServices, AddEndpointsApiExplorer) and Startup.Configure (MapPamEndpoints, non-OSS only);
+#   Api Utilities ServiceCollectionExtensions.AddSwaggerGen (includes every *.xml doc file; only caller Api Startup.ConfigureServices).
+# Billing/Identity call the framework's AddSwaggerGen, not the changed Api helper. CODEOWNERS/.slnx/lock files are not code.
+
+# --- New minimal API: Api Startup.Configure -> MapPamEndpoints -> MapGroup("/organizations/{orgId:guid}/access-rules").WithPamDefaults().MapAccessRuleEndpoints()
+#   each route: Application auth, PamExceptionHandlerEndpointFilter, RequireFeatureEndpointFilter(Pam), PamValidationEndpointFilter, then AccessRuleEndpointsHandler
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+# POST/PUT bind AccessRuleRequestModel (validated by PamValidationEndpointFilter) and return AccessRuleResponseModel
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+
+# --- Startup (Api): AddPamServices (handler DI + OpenAPI endpoint data source, which also calls MapPamEndpoints), AddEndpointsApiExplorer, AddSwaggerGen XML-doc change
+entry Startup.ConfigureServices  [startup, Api]
+# Startup.Configure maps the PAM endpoints
+entry Startup.Configure  [startup, Api]

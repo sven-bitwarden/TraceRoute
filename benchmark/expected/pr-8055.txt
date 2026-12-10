@@ -1,0 +1,47 @@
+# confidence: high — small message/signature changes; every caller chain of OrganizationService.CanScaleAsync and IInviteUsersPasswordManagerValidator was grepped at SHA
+# Changed members: InviteUsersPasswordManagerValidator.ValidateAsync (call site), InvitingUserOrganizationProviderValidator.Validate (seats param removed),
+#   ProviderResellerSeatLimitError (ctor -> primary ctor + Code const), OrganizationService.CanScaleAsync (reseller failure message).
+
+# --- CanScaleAsync <- OrganizationService.SaveUsersSendInvitesAsync <- InviteUsersAsync / InviteUserAsync ---
+# OrganizationUsersController.Invite -> IOrganizationService.InviteUsersAsync
+POST /organizations/{orgId}/users/invite  [Api]
+# Public OrganizationController.Import -> ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> InviteUsersAsync
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+
+# --- CanScaleAsync <- OrganizationService.AutoAddSeatsAsync ---
+# OrganizationUsersController.AcceptInviteLink -> AcceptOrganizationInviteLinkCommand.AcceptAsync -> CreateNewMembershipAsync -> TryExpandSeatsAsync -> AutoAddSeatsAsync
+POST /organizations/users/invite-link/accept  [Api]
+# OrganizationUsersController.ConfirmInviteLink -> ConfirmOrganizationInviteLinkCommand.ConfirmAsync -> AddUserToOrganizationAsync -> CreateConfirmedMembershipAsync -> TryExpandSeatsAsync
+POST /organizations/users/invite-link/confirm  [Api]
+# RestoreOrganizationUserCommand (v1) RestoreUserAsync (both overloads) -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync; RestoreUsersAsync -> AutoAddSeatsAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+# PatchRestoreAsync -> RestoreAsync (obsolete alias)
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+# PatchBulkRestoreAsync -> BulkRestoreAsync (obsolete alias)
+PATCH /organizations/{orgId}/users/restore  [Api]
+# Public MembersController.Restore -> RestoreUserAsync(orgUser, EventSystemUser.PublicApi)
+POST /public/members/{id}/restore  [Api]
+# CreateSponsorshipCommand.CreateSponsorshipAsync (admin-initiated, no seats left) -> IOrganizationService.CanScaleAsync, then AutoAddSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+
+# --- IInviteUsersPasswordManagerValidator.ValidateAsync <- InviteOrganizationUsersValidator.ValidateAsync <- InviteOrganizationUsersCommand.InviteOrganizationUsersAsync ---
+# Public MembersController.Post -> InviteImportedOrganizationUsersAsync
+POST /public/members  [Api]
+
+# --- Scim ---
+# UsersController.Post -> PostUserCommand.PostUserAsync -> IOrganizationService.InviteUserAsync (flag off) or InviteScimOrganizationUserAsync (flag on); both reach the change
+POST /v2/{organizationId}/users  [Scim]
+# UsersController.Put -> RestoreUserAsync(orgUser, SCIM) when re-activating
+PUT /v2/{organizationId}/users/{id}  [Scim]
+# UsersController.Patch -> PatchUserCommand.PatchUserAsync -> HandleActiveOperationAsync -> RestoreUserAsync
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# --- Sso (conventional routing) ---
+# AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> IOrganizationService.AutoAddSeatsAsync
+GET /Account/ExternalCallback  [Sso]

@@ -1,0 +1,15 @@
+# confidence: high — one changed internal static helper with a single caller chain, all of it in util/Seeder; callers enumerated by git grep at 72b095edc6
+# Changed members: SshKeyDataGenerator._keyPool (one Lazy per slot instead of one Lazy for the whole pool), GenerateByIndex (slot math; now returns the cached
+#   SshKeyViewDto instance), CreateKeyPool + GenerateKey (new, replace GenerateKeyPool).
+# Only caller: CipherComposer.ComposeSshKey <- CipherComposer.Compose, called from three pipeline steps:
+#   GenerateCiphersStep (RecipeBuilder.AddCiphers), GeneratePersonalCiphersStep (AddPersonalCiphers), CreateDefaultCollectionsStep (AddDefaultCollections).
+# Those builders are called from PresetLoader.BuildRecipe/BuildIndividualRecipe and RecipeOrchestrator.ExecuteAsync(OrganizationVaultOptions/IndividualUserOptions);
+#   RecipeOrchestrator is used only by OrganizationRecipe / IndividualUserRecipe, which only the SeederUtility CLI commands create.
+# SeederApi (POST /seed scenes, /query) never reaches CipherComposer or the pipeline; nothing in src/ references the Seeder.
+
+# OrganizationCommand -> OrganizationRecipe.SeedAsync(options) -> RecipeOrchestrator.ExecuteAsync(options) -> AddCiphers -> GenerateCiphersStep -> Compose -> ComposeSshKey
+entry OrganizationCommand.ExecuteAsync  [CLI]
+# PresetCommand -> OrganizationRecipe.SeedAsync(preset) / IndividualUserRecipe.SeedAsync(preset) -> PresetLoader -> AddCiphers/AddPersonalCiphers/AddDefaultCollections
+entry PresetCommand.ExecuteAsync  [CLI]
+# IndividualCommand -> IndividualUserRecipe.SeedAsync(options) -> RecipeOrchestrator.ExecuteAsync(IndividualUserOptions) -> AddPersonalCiphers(75) when GenerateVault
+entry IndividualCommand.ExecuteAsync  [CLI]

@@ -1,0 +1,17 @@
+# confidence: high — Admin UsersController (ctor + View/Edit) and its Users views, plus one statement in RotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync (one caller); grepped at SHA
+# Changed members: Admin UsersController (ctor gains IOrganizationUserRepository; View, Edit(Guid), new private NeedsRecoveryKeyV2UpdateAsync), UserCryptoViewModel (new),
+#   UserEditModel ctor, UserViewModel.Crypto + both MapViewModel overloads, Views/Users/_ViewInformation.cshtml (rendered by Views/Users/View.cshtml and Users/Edit.cshtml;
+#   the Organizations/Providers views render their own _ViewInformation partials), RotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync (stamps LastKeyRotationDate/LastPasswordChangeDate).
+# The 2-arg UserViewModel.MapViewModel overload has no production callers.
+
+# --- Admin UsersController (conventional routing): View/Edit bodies, models and _ViewInformation partial; ctor changed, so every action
+ANY /Users/View  [Admin]
+ANY /Users/Edit  [Admin]
+# via ctor only
+ANY /Users/Index  [Admin]
+POST /Users/Edit  [Admin]
+POST /Users/Delete  [Admin]
+POST /Users/ToggleNewDeviceVerification  [Admin]
+
+# --- Api: AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync -> IRotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync
+POST /accounts/key-management/rotate-user-account-keys  [Api]

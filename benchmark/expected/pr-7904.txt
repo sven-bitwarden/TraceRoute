@@ -1,0 +1,23 @@
+# confidence: high — three private seat-count sites; callers of IPriceIncreaseScheduler.ScheduleForSubscription/ScheduleBusinessPriceIncrease grepped at SHA
+# Changed members: SubscriptionUpdatedHandler.HandleScheduleTriggeredBusinessMigrationAsync (Seats floored on SmSeats),
+#   UpcomingInvoiceHandler.ResolveSeatCountAsync (floored on Stripe SM seat line), PriceIncreaseScheduler.ResolvePhase2ForBusinessAsync
+#   + CalculatePasswordManagerSeatCountAsync (renamed from CalculateTargetPlanSeatCountAsync; SM floor + drift log).
+# PriceIncreaseScheduler: ResolvePhase2ForBusinessAsync <- ScheduleBusinessPriceIncrease <- DispatchOrganizationScheduleAsync <- ScheduleForSubscription (lambda).
+#   ScheduleBusinessPriceIncrease has no external callers; ScheduleForSubscription is called by SubscriptionUpdatedHandler, UpcomingInvoiceHandler,
+#   SubscriberService.ResumeFromUnpaidCancellationAsync and ReinstateSubscriptionCommand.Run. Other IPriceIncreaseScheduler consumers only call Release.
+
+# --- Billing: Stripe events -> StripeEventProcessor.ProcessEventAsync -> SubscriptionUpdatedHandler.HandleAsync
+#     (HandleScheduleTriggeredBusinessMigrationAsync; RemovePendingCancellationAsync -> ScheduleForSubscription)
+#     and UpcomingInvoiceHandler.HandleAsync (-> ScheduleBusinessPlanPriceMigrationAsync -> ScheduleForSubscription, SendBusinessRenewalEmailAsync -> ResolveSeatCountAsync)
+POST /stripe/webhook  [Billing]
+# RecoveryController.ProcessEventsAsync -> IStripeEventProcessor.ProcessEventAsync
+POST /stripe/recovery/events/process  [Billing]
+
+# --- Api: ReinstateSubscriptionCommand.Run -> ScheduleForSubscription (subscriber type decided by subscription metadata at runtime)
+POST /organizations/{id:guid}/reinstate  [Api]
+POST /account/billing/vnext/subscription/reinstate  [Api]
+
+# --- Admin (conventional routing): ISubscriberService.ResumeFromUnpaidCancellationAsync -> ScheduleForSubscription
+POST /Organizations/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+POST /Users/Edit  [Admin]

@@ -1,0 +1,25 @@
+# confidence: high — the lease handler, its new commands/queries and the access-rule write validator each have a closed set of callers in the PAM library, all enumerated by git grep at e762ac817e
+# Changed members: LeaseEndpointsHandler primary ctor (+7 deps) and GetActive/GetHistory/GetMine/Revoke/Extend (were NotImplemented);
+#   AccessLeaseExtensionRequestModel.ToSubmission (new; bound model), AccessLeaseRevokeRequestModel (doc only); AccessLeaseExtensionSubmission (new);
+#   RequestLeaseExtensionCommand / RevokeAccessLeaseCommand / ListActiveLeasesQuery / ListLeaseHistoryQuery + interfaces (new, used only by LeaseEndpointsHandler);
+#   AccessRuleWriteValidator.ValidateAsync (new duration checks); ServiceCollectionExtensions.AddPamServices (+4 registrations).
+# PAM routes are mapped by PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure); AddPamServices is called from Api Startup.ConfigureServices.
+
+# --- /leases (LeaseEndpoints.MapLeaseEndpoints): every lambda resolves LeaseEndpointsHandler (ctor changed) and calls a changed method
+minimal-api GET /leases/active  [Api]
+minimal-api GET /leases/history  [Api]
+minimal-api GET /leases/mine  [Api]
+# Revoke -> RevokeAccessLeaseCommand.RevokeAsync
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+# Extend -> AccessLeaseExtensionRequestModel.ToSubmission -> RequestLeaseExtensionCommand.ExtendAsync
+minimal-api POST /leases/{id:guid}/extend  [Api]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+
+# --- /organizations/{orgId:guid}/access-rules: AccessRuleEndpointsHandler.Post/Put -> CreateAccessRuleCommand.CreateAsync / UpdateAccessRuleCommand.UpdateAsync
+#   -> IAccessRuleWriteValidator.ValidateAsync
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+
+# --- DI: AddPamServices registers the new commands and queries
+entry Startup.ConfigureServices  [startup, Api]

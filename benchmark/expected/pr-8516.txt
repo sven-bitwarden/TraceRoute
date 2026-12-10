@@ -1,0 +1,114 @@
+# confidence: medium — mechanical type swap (Bit.Core.Services.IFeatureService -> Bitwarden.Server.Sdk.Features.IFeatureService) in constructors, a middleware Invoke and two Razor views;
+#   callers of each changed type grepped at 52856568a3. The Admin _Layout fan-out (every Admin action that renders a full view) is enumerated by hand from the controllers.
+# Changed members: Admin UsersController ctor + field; Admin Views/Shared/_Layout.cshtml and Views/Users/Edit.cshtml (@inject type);
+#   Api SelfHostedOrganizationSponsorshipsController ctor (using swap changes the injected type); SetUpSponsorshipCommand ctor (using swap);
+#   UpdateSecretsManagerSubscriptionCommand ctor + field; UpgradeOrganizationPlanCommand ctor + field;
+#   SharedWeb RequestLoggingMiddleware.Invoke (method-injected IFeatureService type);
+#   Seeder NoopFeatureService (now also implements the SDK interface, new GetAll); SeederUtility ServiceCollectionExtension.AddStripeBilling (registers SDK interface).
+
+# --- Api: SelfHostedOrganizationSponsorshipsController ctor changed -> all its actions (via ctor) ---
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+DELETE /organization/sponsorship/self-hosted/{sponsoringOrgId}  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/delete  [Api]
+DELETE /organization/sponsorship/self-hosted/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
+GET /organization/sponsorship/self-hosted/{orgId}/sponsored  [Api]
+
+# --- Api: SetUpSponsorshipCommand (ctor) <- OrganizationSponsorshipsController.RedeemSponsorship ---
+POST /organization/sponsorship/redeem  [Api]
+
+# --- Api: UpgradeOrganizationPlanCommand (ctor, UpgradePlanAsync) <- Billing OrganizationsController.PostUpgrade ---
+POST /organizations/{id:guid}/upgrade  [Api]
+
+# --- UpdateSecretsManagerSubscriptionCommand (ctor; UpdateSubscriptionAsync / ValidateUpdateAsync) callers ---
+# OrganizationUsersController.BulkEnableSecretsManagerAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# Billing OrganizationsController (sm-subscription)
+POST /organizations/{id}/sm-subscription  [Api]
+# Billing Public OrganizationController.PostSubscriptionAsync
+PUT /public/organization/subscription  [Api]
+# ServiceAccountsController.CreateAsync (autoscale)
+POST /organizations/{organizationId}/service-accounts  [Api]
+# InviteStagedOrganizationUsersCommand.RunAsync -> AdjustSecretsManagerSeatsAsync / ReleaseSecretsManagerSeatsAsync
+POST /organizations/{orgId}/users/send-invite  [Api]
+# v2 UpdateOrganizationUserCommand.UpdateUserAsync -> TryEnablingSecretsManagerAsync
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+# InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> InviteOrganizationUsersAsync (validator ValidateUpdateAsync, Adjust/Revert SM seats)
+POST /public/members  [Api]
+# OrganizationService.InviteUsersAsync (SM seat autoscale/revert) <- OrganizationUsersController.Invite, ImportOrganizationUsersAndGroupsCommand, ProviderService.CreateOrganizationAsync
+POST /organizations/{orgId}/users/invite  [Api]
+POST /public/organization/import  [Api]
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# Scim PostUserCommand -> OrganizationService.InviteUserAsync -> InviteUsersAsync (flag off) or InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync (flag on)
+POST /v2/{organizationId}/users  [Scim]
+
+# --- RequestLoggingMiddleware.Invoke (method-injected IFeatureService type changed); added by UseDefaultMiddleware in these hosts ---
+entry RequestLoggingMiddleware.Invoke  [middleware, Api]
+entry RequestLoggingMiddleware.Invoke  [middleware, Identity]
+entry RequestLoggingMiddleware.Invoke  [middleware, Events]
+entry RequestLoggingMiddleware.Invoke  [middleware, Scim]
+
+# --- Admin UsersController ctor changed -> all its actions (Edit also renders the changed Users/Edit.cshtml) ---
+ANY /Users/Index  [Admin]
+ANY /Users/View  [Admin]
+ANY /Users/Edit  [Admin]
+POST /Users/Edit  [Admin]
+POST /Users/Delete  [Admin]  # via ctor only
+POST /Users/ToggleNewDeviceVerification  [Admin]  # via ctor only
+
+# --- Admin _Layout.cshtml (applied by every _ViewStart in Views, AdminConsole/Views, Auth/Views, Billing/Views): every action that returns a full View(...) ---
+ANY /Home/Index  [Admin]
+ANY /Home/Error  [Admin]
+ANY /Organizations/Index  [Admin]
+ANY /Organizations/View  [Admin]
+ANY /Organizations/Edit  [Admin]
+ANY /Providers/Index  [Admin]
+ANY /Providers/Create  [Admin]
+POST /Providers/Create  [Admin]
+GET /providers/create/msp  [Admin]
+POST /providers/create/msp  [Admin]
+GET /providers/create/reseller  [Admin]
+POST /providers/create/reseller  [Admin]
+GET /providers/create/business-unit  [Admin]
+POST /providers/create/business-unit  [Admin]
+ANY /Providers/View  [Admin]
+ANY /Providers/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+GET /Providers/AddExistingOrganization  [Admin]
+GET /Providers/CreateOrganization  [Admin]
+ANY /Login/Index  [Admin]
+POST /Login/Index  [Admin]
+GET /sales-assisted-trial  [Admin]
+POST /sales-assisted-trial  [Admin]
+GET /organizations/billing/{organizationId:guid}/business-unit  [Admin]
+GET /migration-cohort-assignments  [Admin]
+POST /migration-cohort-assignments  [Admin]
+GET /migration-cohorts  [Admin]
+GET /migration-cohorts/create  [Admin]
+POST /migration-cohorts/create  [Admin]
+GET /migration-cohorts/{id:guid}  [Admin]
+POST /migration-cohorts/{id:guid}  [Admin]
+GET /subscription-discounts  [Admin]
+GET /subscription-discounts/create  [Admin]
+POST /subscription-discounts/import-coupon  [Admin]
+POST /subscription-discounts/create  [Admin]
+GET /subscription-discounts/{id}  [Admin]
+POST /subscription-discounts/{id}  [Admin]
+ANY /Tools/ChargeBraintree  [Admin]
+POST /Tools/ChargeBraintree  [Admin]
+ANY /Tools/CreateTransaction  [Admin]
+POST /Tools/CreateTransaction  [Admin]
+ANY /Tools/EditTransaction  [Admin]
+POST /Tools/EditTransaction  [Admin]
+ANY /Tools/PromoteAdmin  [Admin]
+POST /Tools/PromoteAdmin  [Admin]
+ANY /Tools/PromoteProviderServiceUser  [Admin]
+POST /Tools/PromoteProviderServiceUser  [Admin]
+ANY /Tools/GenerateLicense  [Admin]
+POST /Tools/GenerateLicense  [Admin]
+
+# --- SeederUtility CLI: SeederServiceFactory.Create -> ServiceCollectionExtension.ConfigureServices -> AddStripeBilling (new NoopFeatureService registration for the SDK interface) ---
+entry IndividualCommand.ExecuteAsync  [CLI]
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]

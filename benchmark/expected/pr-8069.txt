@@ -1,0 +1,6 @@
+# confidence: high — dev-only Seeder code; SingleUserScene is only run by SeederApi's SceneExecutor (keyed IScene resolved by template name from POST /seed); UserSeeder.ApplyBilling has one caller
+# Changed members: UserSeeder.ApplyBilling (new; only caller SingleUserScene.SeedAsync); SingleUserScene.Request (Gateway, GatewayCustomerId, GatewaySubscriptionId; deserialized from the
+#   seed request's arguments) + SingleUserScene.SeedAsync. README.md is docs only. No SeederUtility CLI path uses SingleUserScene.
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> SingleUserScene.SeedAsync -> UserSeeder.ApplyBilling
+POST /seed  [SeederApi]  # dev-only

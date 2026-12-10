@@ -1,0 +1,7 @@
+# confidence: high — one switch in CollectController.Post plus new EventType enum values
+# Changed members: CollectController.Post (more client cipher event types accepted); EventType (six new values, 1127-1132).
+# The new enum values are only referenced by CollectController.Post. Other routes that serialize EventType (event list responses) only gain the ability to
+#   carry the new numeric values, which arrive solely through /collect; no code path of theirs changes, so they are not listed.
+
+# CollectController.Post (changed switch); binds IEnumerable<EventModel> whose Type is EventType
+POST /collect  [Events]

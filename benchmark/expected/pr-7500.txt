@@ -1,0 +1,30 @@
+# confidence: high — small change; one command with two callers (Api WebAuthnController.UpdateCredential, Identity WebAuthnGrantValidator), all enumerated by grep at SHA
+# Changed members: WebAuthnController.UpdateCredential (null check on Options); WebAuthnLoginAssertionOptionsTokenable (_tokenLifetime -> public TokenLifetime, used by the
+#   parameterless ctor; Options nullable annotation only); UserServiceCollectionExtensions.AddWebAuthnLoginCommands (registers IWebAuthnChallengeCacheProvider);
+#   IWebAuthnChallengeCacheProvider + WebAuthnChallengeCacheProvider.TryMarkChallengeAsUsedAsync (new); AssertWebAuthnLoginCredentialCommand ctor (new dependency)
+#   + AssertWebAuthnLoginCredential (single-use challenge check); WebAuthnGrantValidator.ValidateAsync (null checks; #nullable disable removed).
+
+# --- Api WebAuthnController ---
+# UpdateCredential changed directly, and -> IAssertWebAuthnLoginCredentialCommand.AssertWebAuthnLoginCredential (changed) -> WebAuthnChallengeCacheProvider.TryMarkChallengeAsUsedAsync
+PUT /webauthn  [Api]
+# AssertionOptions -> new WebAuthnLoginAssertionOptionsTokenable(scope, options) : this() (ctor reads the renamed TokenLifetime; no behaviour change)
+POST /webauthn/assertion-options  [Api]
+# via ctor: WebAuthnController injects IAssertWebAuthnLoginCredentialCommand, whose ctor changed (new IWebAuthnChallengeCacheProvider dependency), so every action resolves it
+GET /webauthn  [Api]  # via ctor
+POST /webauthn/attestation-options  [Api]  # via ctor
+POST /webauthn  [Api]  # via ctor
+POST /webauthn/{id}/delete  [Api]  # via ctor
+
+# --- Identity ---
+# WebAuthnGrantValidator.ValidateAsync (changed) -> AssertWebAuthnLoginCredential (changed); validator also resolves the command (ctor)
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# AccountsController.GetWebAuthnLoginAssertionOptions -> new WebAuthnLoginAssertionOptionsTokenable(...) (tokenable ctor, no behaviour change)
+GET /accounts/webauthn/assertion-options  [Identity]
+
+# --- DI registration: AddUserServices -> AddWebAuthnLoginCommands (new registration) <- SharedWeb AddBaseServices <- Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

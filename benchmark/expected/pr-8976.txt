@@ -1,0 +1,13 @@
+# confidence: high — dev-only Seeder code; every changed member grepped at f6988dd6ba, two short chains: the preset pipeline (SeederUtility preset command) and SsoConfigSeeder.Create (also used by a SeederApi scene)
+# Changed members: SsoConfigSeeder.Create (+keyConnectorUrl param, sets SsoConfigurationData.KeyConnectorUrl); SeedPresetSso.KeyConnectorUrl (new);
+#   PresetLoader.RegisterRecipe (passes the URL to WithSso); PresetValidator.Validate (+ new ValidateSso); RecipeBuilderOrganizationExtensions.WithSso (+param);
+#   CreateSsoConfigStep primary ctor (+keyConnectorUrl) + ExecuteAsync. New embedded preset features/key-connector-enterprise.json; schema and docs only otherwise.
+
+# --- SeederApi (dev-only): SeedController.SeedAsync -> SceneExecutor.ExecuteAsync -> keyed IScene (OrganizationSamlSsoScene, via SsoConfigScene<T>.SeedAsync)
+#   -> OrganizationSamlSsoScene.BuildSsoConfigAsync -> SsoConfigSeeder.CreateLocalSaml -> SsoConfigSeeder.Create (changed body)
+POST /seed  [SeederApi]  # dev-only
+
+# --- SeederUtility CLI: PresetCommand.ExecuteAsync -> OrganizationRecipe/IndividualUserRecipe.SeedAsync(preset) -> RecipeOrchestrator.ExecuteAsync(presetName)
+#   -> reads SeedPreset (new SeedPresetSso.KeyConnectorUrl) -> PresetLoader.RegisterRecipe -> PresetValidator.Validate/ValidateSso, WithSso -> CreateSsoConfigStep -> SsoConfigSeeder.Create
+entry PresetCommand.ExecuteAsync  [CLI]
+# Not affected: OrganizationCommand/IndividualCommand build recipes from CLI options and never call WithSso or PresetLoader.

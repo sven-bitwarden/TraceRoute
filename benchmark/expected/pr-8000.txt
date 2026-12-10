@@ -1,0 +1,10 @@
+# confidence: high — one command, one consumer controller (PreviewInvoiceController), grepped at SHA
+# Changed members: PreviewOrganizationTaxCommand.Run(Organization, OrganizationSubscriptionPlanChange, BillingAddress) (quantity logic, BadRequest on missing line item);
+#   new field _logger initialised from the primary-ctor parameter (constructor change).
+
+# PreviewInvoiceController.PreviewOrganizationSubscriptionPlanChangeTaxAsync -> IPreviewOrganizationTaxCommand.Run(organization, planChange, billingAddress) (direct change)
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+
+# constructor only (new field initializer): the other actions that use IPreviewOrganizationTaxCommand
+POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]

@@ -1,0 +1,10 @@
+# confidence: high — a new self-contained controller plus three new constants read only by it
+# Changed members: ScimConfigurationController (new: GetServiceProviderConfig, GetSchemas, GetSchema, GetResourceTypes, private GetUserSchema/GetGroupSchema),
+# ScimConstants.Scim2SchemaServiceProviderConfig/Scim2SchemaSchema/Scim2SchemaResourceType (new consts, used only in ScimConfigurationController)
+
+# ScimConfigurationController has no controller [Route]; every action uses a ~/ template
+GET /v2/serviceproviderconfig  [Scim]
+# GetSchemas and GetSchema -> GetUserSchema / GetGroupSchema
+GET /v2/schemas  [Scim]
+GET /v2/schemas/{id}  [Scim]
+GET /v2/resourcetypes  [Scim]

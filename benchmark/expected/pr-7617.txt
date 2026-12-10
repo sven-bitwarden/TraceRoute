@@ -1,0 +1,210 @@
+# confidence: medium — BaseIdentityClientService.SendAsync<TRequest,TResult> (changed error path) carries every relay call: RelayPushEngine / NotificationsApiPushEngine (all push notifications),
+#   RelayPushRegistrationService (device push registration), SelfHostedSyncSponsorshipsCommand and GetSelfHostedOrganizationLicenseQuery. Push notifications fan out to most write routes, so the callers of
+#   IPushNotificationService (default interface methods -> PushAsync/PushCipherAsync -> MultiServicePushNotificationService -> engines via lambda) were enumerated with a name+receiver-type call graph
+#   over the source at SHA (git archive) and spot-checked by grep (every file calling a push method is reached). The engines are only registered for self-host/relay setups; this is the static view.
+# Changed members: RelayPushRegistrationService.CreateOrUpdateRegistrationAsync (early return when pushData.Token empty); BaseIdentityClientService.SendAsync<TRequest,TResult> (Debug.Assert, reads an
+#   ErrorResponse body on failure and logs it), new private nested ErrorResponse (+ToString, used in that log); the other BaseIdentityClientService edits are nullable annotations and log template casing.
+# Dead (no production callers): ICreateNotificationStatusCommand / IUpdateNotificationCommand (registered, never injected), IPushNotificationService.PushSyncOrganizationsAsync, UserService.AdminResetPasswordAsync.
+
+# --- Non-HTTP entry points
+# DeviceService.SaveAsync -> IPushRegistrationService.CreateOrUpdateRegistrationAsync (new-device login); also UserService/LicensingService pushes
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# LicensingService.ValidateUserPremiumAsync -> ProcessUserValidationAsync -> DisablePremiumAsync -> push
+entry ProfileService.GetProfileDataAsync  [IdentityServer]
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer]
+# SelfHostedSyncSponsorshipsCommand.SyncOrganization -> SendAsync
+entry SelfHostedSponsorshipSyncJob.ExecuteJobAsync  [Quartz job]
+# LicensingService.ValidateUsersAsync -> DisablePremiumAsync -> push
+entry ValidateUsersJob.ExecuteJobAsync  [Quartz job]
+# NonAnonymousSendCommand.DeleteSendAsync -> PushSyncSendDeleteAsync
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]
+# OrganizationDomainService.ValidateOrganizationsDomainAsync -> VerifyOrganizationDomainCommand -> SavePolicyCommand.PushPolicyUpdateToClients
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+
+# --- Controller routes (route  # shortest path found)
+ANY /Organizations/TriggerBillingSync  [Admin]  # OrganizationsController.TriggerBillingSync -> SelfHostedSyncSponsorshipsCommand.SyncOrganization -> BaseIdentityClientService.SendAsync
+POST /account/billing/vnext/self-host/license  [Api]  # SelfHostedAccountBillingVNextController.UploadLicenseAsync -> CreatePremiumSelfHostedSubscriptionCommand.Run -> IPushNotificationService.PushSyncVaultAsync -> IPushNotificationService.PushAsync
+POST /account/billing/vnext/subscription  [Api]  # AccountBillingVNextController.CreateSubscriptionAsync -> CreatePremiumCloudHostedSubscriptionCommand.Run -> IPushNotificationService.PushSyncVaultAsync -> IPushNotificationService.PushAsync
+PUT /account/billing/vnext/subscription/storage  [Api]  # AccountBillingVNextController.UpdateSubscriptionStorageAsync -> UpdatePremiumStorageCommand.Run -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /account/billing/vnext/upgrade  [Api]  # AccountBillingVNextController.UpgradePremiumToOrganizationAsync -> UpgradePremiumToOrganizationCommand.Run -> UpgradePremiumToOrganizationCommand.SendPremiumStatusNotificationAsync -> IPushNotificationService.PushAsync
+DELETE /accounts  [Api]  # AccountsController.Delete -> UserService.DeleteAsync -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /accounts/avatar  [Api]  # AccountsController.PostAvatar -> AccountsController.PutAvatar -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+PUT /accounts/avatar  [Api]  # AccountsController.PutAvatar -> UserService.SaveUserAsync -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /accounts/delete  [Api]  # AccountsController.PostDelete -> AccountsController.Delete -> ... -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /accounts/delete-recover-token  [Api]  # AccountsController.PostDeleteRecoverToken -> UserService.DeleteAsync -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /accounts/email  [Api]  # AccountsController.PostEmail -> UserService.ChangeEmailAsync -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /accounts/kdf  [Api]  # AccountsController.PostKdf -> ChangeKdfCommand.ChangeKdfAsync -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /accounts/key-management/regenerate-keys  [Api]  # AccountsKeyManagementController.RegenerateKeysAsync -> RegenerateUserAsymmetricKeysCommand.RegenerateKeysAsync -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /accounts/key-management/rotate-user-account-keys  [Api]  # AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync -> RotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync -> ... -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /accounts/key-management/rotate-user-keys  [Api]  # AccountsKeyManagementController.RotateUserKeysAsync -> RotateUserAccountKeysCommand.MasterPasswordRotateUserAccountKeysAsync -> ... -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /accounts/keys  [Api]  # AccountsController.PostKeys -> UserService.SaveUserAsync -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /accounts/license  [Api]  # AccountsController.PostLicenseAsync -> UserService.UpdateLicenseAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /accounts/password  [Api]  # AccountsController.PostPassword -> UserService.ChangePasswordAsync -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /accounts/profile  [Api]  # AccountsController.PostProfile -> AccountsController.PutProfile -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+PUT /accounts/profile  [Api]  # AccountsController.PutProfile -> UserService.SaveUserAsync -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /accounts/security-stamp  [Api]  # AccountsController.PostSecurityStamp -> UserService.RefreshSecurityStampAsync -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /accounts/set-key-connector-key  [Api]  # AccountsKeyManagementController.PostSetKeyConnectorKeyAsync -> UserService.SetKeyConnectorKeyAsync -> ... -> PushAutoConfirmNotificationCommand.PushAsync -> IPushNotificationService.PushAsync
+POST /accounts/set-password  [Api]  # AccountsController.PostSetPasswordAsync -> FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync -> ... -> PushAutoConfirmNotificationCommand.PushAsync -> IPushNotificationService.PushAsync
+PUT /accounts/update-tde-offboarding-password  [Api]  # AccountsController.PutUpdateTdePasswordAsync -> TdeOffboardingPasswordCommand.UpdateTdeOffboardingPasswordAsync -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+PUT /accounts/update-temp-password  [Api]  # AccountsController.PutUpdateTempPasswordAsync -> UserService.UpdateTempPasswordAsync -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /accounts/verify-devices  [Api]  # AccountsController.PostSetUserVerifyDevicesAsync -> AccountsController.SetUserVerifyDevicesAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+PUT /accounts/verify-devices  [Api]  # AccountsController.SetUserVerifyDevicesAsync -> UserService.SaveUserAsync -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /auth-requests  [Api]  # AuthRequestsController.Post -> AuthRequestService.CreateAuthRequestAsync -> IPushNotificationService.PushAuthRequestAsync -> IPushNotificationService.PushAsync
+POST /auth-requests/admin-request  [Api]  # AuthRequestsController.PostAdminRequest -> AuthRequestService.CreateAuthRequestAsync -> IPushNotificationService.PushAuthRequestAsync -> IPushNotificationService.PushAsync
+PUT /auth-requests/{id}  [Api]  # AuthRequestsController.Put -> AuthRequestService.UpdateAuthRequestAsync -> IPushNotificationService.PushAuthRequestResponseAsync -> IPushNotificationService.PushAsync
+DELETE /ciphers  [Api]  # CiphersController.DeleteMany -> CipherService.DeleteManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+POST /ciphers  [Api]  # CiphersController.Post -> CipherService.SaveDetailsAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+DELETE /ciphers/admin  [Api]  # CiphersController.DeleteManyAdmin -> CipherService.DeleteManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+POST /ciphers/admin  [Api]  # CiphersController.PostAdmin -> CipherService.SaveAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/archive  [Api]  # CiphersController.PutArchiveMany -> ArchiveCiphersCommand.ArchiveManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+POST /ciphers/attachment/validate/azure  [Api]  # CiphersController.AzureValidateFile -> CipherService.ValidateCipherAttachmentFile -> ... -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/create  [Api]  # CiphersController.PostCreate -> CipherService.SaveDetailsAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/delete  [Api]  # CiphersController.PostDeleteMany -> CiphersController.DeleteMany -> ... -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+PUT /ciphers/delete  [Api]  # CiphersController.PutDeleteMany -> CipherService.SoftDeleteManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+POST /ciphers/delete-admin  [Api]  # CiphersController.PostDeleteManyAdmin -> CiphersController.DeleteManyAdmin -> ... -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+PUT /ciphers/delete-admin  [Api]  # CiphersController.PutDeleteManyAdmin -> CipherService.SoftDeleteManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+POST /ciphers/import  [Api]  # ImportCiphersController.PostImport -> ImportCiphersCommand.ImportIntoIndividualVaultAsync -> IPushNotificationService.PushSyncVaultAsync -> IPushNotificationService.PushAsync
+POST /ciphers/import-organization  [Api]  # ImportCiphersController.PostImportOrganization -> ImportCiphersCommand.ImportIntoOrganizationalVaultAsync -> IPushNotificationService.PushSyncVaultAsync -> IPushNotificationService.PushAsync
+POST /ciphers/move  [Api]  # CiphersController.PostMoveMany -> CiphersController.MoveMany -> ... -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+PUT /ciphers/move  [Api]  # CiphersController.MoveMany -> CipherService.MoveManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+PUT /ciphers/restore  [Api]  # CiphersController.PutRestoreMany -> CipherService.RestoreManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+PUT /ciphers/restore-admin  [Api]  # CiphersController.PutRestoreManyAdmin -> CipherService.RestoreManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+POST /ciphers/share  [Api]  # CiphersController.PostShareMany -> CiphersController.PutShareMany -> ... -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+PUT /ciphers/share  [Api]  # CiphersController.PutShareMany -> CipherService.ShareManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+PUT /ciphers/unarchive  [Api]  # CiphersController.PutUnarchiveMany -> UnarchiveCiphersCommand.UnarchiveManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+DELETE /ciphers/{id}  [Api]  # CiphersController.Delete -> CipherService.DeleteAsync -> IPushNotificationService.PushSyncCipherDeleteAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}  [Api]  # CiphersController.PostPut -> CiphersController.Put -> ... -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}  [Api]  # CiphersController.Put -> CipherService.SaveDetailsAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+DELETE /ciphers/{id}/admin  [Api]  # CiphersController.DeleteAdmin -> CipherService.DeleteAsync -> IPushNotificationService.PushSyncCipherDeleteAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/admin  [Api]  # CiphersController.PostPutAdmin -> CiphersController.PutAdmin -> ... -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/admin  [Api]  # CiphersController.PutAdmin -> CipherService.SaveAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/archive  [Api]  # CiphersController.PutArchive -> ArchiveCiphersCommand.ArchiveManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+POST /ciphers/{id}/attachment  [Api]  # CiphersController.PostAttachmentV1 -> CipherService.CreateAttachmentAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/attachment-admin  [Api]  # CiphersController.PostAttachmentAdmin -> CipherService.CreateAttachmentAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/attachment/v2  [Api]  # CiphersController.PostAttachment -> CipherService.CreateAttachmentForDelayedUploadAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]  # CiphersController.DeleteAttachment -> CipherService.DeleteAttachmentAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]  # CiphersController.PostFileForExistingAttachment -> CipherService.UploadFileForExistingAttachmentAsync -> ... -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]  # CiphersController.DeleteAttachmentAdmin -> CipherService.DeleteAttachmentAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]  # CiphersController.PostDeleteAttachment -> CiphersController.DeleteAttachment -> ... -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]  # CiphersController.PostDeleteAttachmentAdmin -> CiphersController.DeleteAttachmentAdmin -> ... -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/collections  [Api]  # CiphersController.PostCollections -> CiphersController.PutCollections -> ... -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/collections  [Api]  # CiphersController.PutCollections -> CipherService.SaveCollectionsAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/collections-admin  [Api]  # CiphersController.PostCollectionsAdmin -> CiphersController.PutCollectionsAdmin -> ... -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/collections-admin  [Api]  # CiphersController.PutCollectionsAdmin -> CipherService.SaveCollectionsAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/collections_v2  [Api]  # CiphersController.PostCollections_vNext -> CiphersController.PutCollections_vNext -> ... -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/collections_v2  [Api]  # CiphersController.PutCollections_vNext -> CipherService.SaveCollectionsAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/delete  [Api]  # CiphersController.PostDelete -> CiphersController.Delete -> ... -> IPushNotificationService.PushSyncCipherDeleteAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/delete  [Api]  # CiphersController.PutDelete -> CipherService.SoftDeleteAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/delete-admin  [Api]  # CiphersController.PostDeleteAdmin -> CiphersController.DeleteAdmin -> ... -> IPushNotificationService.PushSyncCipherDeleteAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/delete-admin  [Api]  # CiphersController.PutDeleteAdmin -> CipherService.SoftDeleteAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/restore  [Api]  # CiphersController.PutRestore -> CipherService.RestoreAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/restore-admin  [Api]  # CiphersController.PutRestoreAdmin -> CipherService.RestoreAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+POST /ciphers/{id}/share  [Api]  # CiphersController.PostShare -> CiphersController.PutShare -> ... -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/share  [Api]  # CiphersController.PutShare -> CipherService.ShareAsync -> IPushNotificationService.PushSyncCipherUpdateAsync -> IPushNotificationService.PushCipherAsync
+PUT /ciphers/{id}/unarchive  [Api]  # CiphersController.PutUnarchive -> UnarchiveCiphersCommand.UnarchiveManyAsync -> IPushNotificationService.PushSyncCiphersAsync -> IPushNotificationService.PushAsync
+POST /devices  [Api]  # DevicesController.Post -> DeviceService.SaveAsync -> RelayPushRegistrationService.CreateOrUpdateRegistrationAsync
+POST /devices/identifier/{identifier}/clear-token  [Api]  # DevicesController.PostClearToken -> DevicesController.PutClearToken -> ... -> RelayPushRegistrationService.DeleteRegistrationAsync -> BaseIdentityClientService.SendAsync
+PUT /devices/identifier/{identifier}/clear-token  [Api]  # DevicesController.PutClearToken -> DeviceService.ClearTokenAsync -> RelayPushRegistrationService.DeleteRegistrationAsync -> BaseIdentityClientService.SendAsync
+POST /devices/identifier/{identifier}/token  [Api]  # DevicesController.PostToken -> DevicesController.PutToken -> DeviceService.SaveAsync -> RelayPushRegistrationService.CreateOrUpdateRegistrationAsync
+PUT /devices/identifier/{identifier}/token  [Api]  # DevicesController.PutToken -> DeviceService.SaveAsync -> RelayPushRegistrationService.CreateOrUpdateRegistrationAsync
+POST /devices/identifier/{identifier}/web-push-auth  [Api]  # DevicesController.PostWebPushAuth -> DevicesController.PutWebPushAuth -> DeviceService.SaveAsync -> RelayPushRegistrationService.CreateOrUpdateRegistrationAsync
+PUT /devices/identifier/{identifier}/web-push-auth  [Api]  # DevicesController.PutWebPushAuth -> DeviceService.SaveAsync -> RelayPushRegistrationService.CreateOrUpdateRegistrationAsync
+POST /devices/{identifier}/keys  [Api]  # DevicesController.PostKeys -> DevicesController.PutKeys -> DeviceService.SaveAsync -> RelayPushRegistrationService.CreateOrUpdateRegistrationAsync
+PUT /devices/{identifier}/keys  [Api]  # DevicesController.PutKeys -> DeviceService.SaveAsync -> RelayPushRegistrationService.CreateOrUpdateRegistrationAsync
+DELETE /devices/{id}  [Api]  # DevicesController.Deactivate -> DeviceService.DeactivateAsync -> RelayPushRegistrationService.DeleteRegistrationAsync -> BaseIdentityClientService.SendAsync
+POST /devices/{id}  [Api]  # DevicesController.PostPut -> DevicesController.Put -> DeviceService.SaveAsync -> RelayPushRegistrationService.CreateOrUpdateRegistrationAsync
+PUT /devices/{id}  [Api]  # DevicesController.Put -> DeviceService.SaveAsync -> RelayPushRegistrationService.CreateOrUpdateRegistrationAsync
+POST /devices/{id}/deactivate  [Api]  # DevicesController.PostDeactivate -> DevicesController.Deactivate -> ... -> RelayPushRegistrationService.DeleteRegistrationAsync -> BaseIdentityClientService.SendAsync
+POST /emergency-access/{id}/password  [Api]  # EmergencyAccessController.Password -> EmergencyAccessService.PasswordAsync -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /folders  [Api]  # FoldersController.Post -> CipherService.SaveFolderAsync -> IPushNotificationService.PushSyncFolderCreateAsync -> IPushNotificationService.PushAsync
+DELETE /folders/all  [Api]  # FoldersController.DeleteAll -> CipherService.DeleteFolderAsync -> IPushNotificationService.PushSyncFolderDeleteAsync -> IPushNotificationService.PushAsync
+DELETE /folders/{id}  [Api]  # FoldersController.Delete -> CipherService.DeleteFolderAsync -> IPushNotificationService.PushSyncFolderDeleteAsync -> IPushNotificationService.PushAsync
+POST /folders/{id}  [Api]  # FoldersController.PostPut -> FoldersController.Put -> ... -> IPushNotificationService.PushSyncFolderCreateAsync -> IPushNotificationService.PushAsync
+PUT /folders/{id}  [Api]  # FoldersController.Put -> CipherService.SaveFolderAsync -> IPushNotificationService.PushSyncFolderCreateAsync -> IPushNotificationService.PushAsync
+POST /folders/{id}/delete  [Api]  # FoldersController.PostDelete -> FoldersController.Delete -> ... -> IPushNotificationService.PushSyncFolderDeleteAsync -> IPushNotificationService.PushAsync
+PATCH /notifications/{id}/delete  [Api]  # NotificationsController.MarkAsDeletedAsync -> MarkNotificationDeletedCommand.MarkDeletedAsync -> IPushNotificationService.PushNotificationStatusAsync -> IPushNotificationService.PushAsync
+PATCH /notifications/{id}/read  [Api]  # NotificationsController.MarkAsReadAsync -> MarkNotificationReadCommand.MarkReadAsync -> IPushNotificationService.PushNotificationStatusAsync -> IPushNotificationService.PushAsync
+POST /organizations  [Api]  # OrganizationsController.Post -> CloudOrganizationSignUpCommand.SignUpOrganizationAsync -> ... -> RelayPushRegistrationService.AddUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /organizations/create-without-payment  [Api]  # OrganizationsController.CreateWithoutPaymentAsync -> CloudOrganizationSignUpCommand.SignUpOrganizationAsync -> ... -> RelayPushRegistrationService.AddUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /organizations/licenses/self-hosted  [Api]  # SelfHostedOrganizationLicensesController.CreateLicenseAsync -> SelfHostedOrganizationSignUpCommand.SignUpAsync -> RelayPushRegistrationService.AddUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]  # SelfHostedOrganizationLicensesController.SyncLicenseAsync -> GetSelfHostedOrganizationLicenseQuery.GetLicenseAsync -> BaseIdentityClientService.SendAsync
+POST /organizations/{id:guid}/sso  [Api]  # OrganizationsController.PostSso -> SsoConfigService.SaveAsync -> ... -> SavePolicyCommand.PushPolicyUpdateToClients -> IPushNotificationService.PushAsync
+PUT /organizations/{id}/collection-management  [Api]  # OrganizationsController.PutCollectionManagement -> OrganizationService.UpdateCollectionManagementSettingsAsync -> IPushNotificationService.PushSyncOrganizationCollectionManagementSettingsAsync -> IPushNotificationService.PushAsync
+POST /organizations/{id}/leave  [Api]  # OrganizationsController.Leave -> RemoveOrganizationUserCommand.UserLeaveAsync -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /organizations/{orgId}/auth-requests  [Api]  # OrganizationAuthRequestsController.UpdateManyAuthRequests -> UpdateOrganizationAuthRequestCommand.UpdateAsync -> IPushNotificationService.PushAuthRequestResponseAsync -> IPushNotificationService.PushAsync
+POST /organizations/{orgId}/auth-requests/deny  [Api]  # OrganizationAuthRequestsController.BulkDenyRequests -> AuthRequestService.UpdateAuthRequestAsync -> IPushNotificationService.PushAuthRequestResponseAsync -> IPushNotificationService.PushAsync
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]  # OrganizationAuthRequestsController.UpdateAuthRequest -> UpdateOrganizationAuthRequestCommand.UpdateAsync -> IPushNotificationService.PushAuthRequestResponseAsync -> IPushNotificationService.PushAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]  # OrganizationDomainController.Verify -> VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> ... -> SavePolicyCommand.PushPolicyUpdateToClients -> IPushNotificationService.PushAsync
+PUT /organizations/{orgId}/policies/{type}  [Api]  # PoliciesController.Put -> SavePolicyCommand.SaveAsync -> ... -> SavePolicyCommand.PushPolicyUpdateToClients -> IPushNotificationService.PushAsync
+PUT /organizations/{orgId}/policies/{type}/vnext  [Api]  # PoliciesController.PutVNext -> SavePolicyCommand.SaveAsync -> ... -> SavePolicyCommand.PushPolicyUpdateToClients -> IPushNotificationService.PushAsync
+DELETE /organizations/{orgId}/users  [Api]  # OrganizationUsersController.BulkRemove -> RemoveOrganizationUserCommand.RemoveUsersAsync -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /organizations/{orgId}/users/confirm  [Api]  # OrganizationUsersController.BulkConfirm -> ConfirmOrganizationUserCommand.ConfirmUsersAsync -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+DELETE /organizations/{orgId}/users/delete-account  [Api]  # OrganizationUsersController.BulkDeleteAccount -> DeleteClaimedOrganizationUserAccountCommand.DeleteManyUsersAsync -> ... -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /organizations/{orgId}/users/delete-account  [Api]  # OrganizationUsersController.PostBulkDeleteAccount -> OrganizationUsersController.BulkDeleteAccount -> ... -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /organizations/{orgId}/users/remove  [Api]  # OrganizationUsersController.PostBulkRemove -> OrganizationUsersController.BulkRemove -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+PATCH /organizations/{orgId}/users/restore  [Api]  # OrganizationUsersController.PatchBulkRestoreAsync -> OrganizationUsersController.BulkRestoreAsync -> ... -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+PUT /organizations/{orgId}/users/restore  [Api]  # OrganizationUsersController.BulkRestoreAsync -> RestoreOrganizationUserCommand.RestoreUsersAsync -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+PATCH /organizations/{orgId}/users/revoke  [Api]  # OrganizationUsersController.PatchBulkRevokeAsync -> OrganizationUsersController.BulkRevokeAsync -> ... -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+PUT /organizations/{orgId}/users/revoke  [Api]  # OrganizationUsersController.BulkRevokeAsync -> RevokeOrganizationUserCommand.RevokeUsersAsync -> ... -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+PUT /organizations/{orgId}/users/revoke-self  [Api]  # OrganizationUsersController.RevokeSelfAsync -> SelfRevokeOrganizationUserCommand.SelfRevokeUserAsync -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+DELETE /organizations/{orgId}/users/{id}  [Api]  # OrganizationUsersController.Remove -> RemoveOrganizationUserCommand.RemoveUserAsync -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]  # OrganizationUsersController.AutomaticallyConfirmOrganizationUserAsync -> AutomaticallyConfirmOrganizationUserCommand.AutomaticallyConfirmOrganizationUserAsync -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]  # OrganizationUsersController.Confirm -> ConfirmOrganizationUserCommand.ConfirmUserAsync -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]  # OrganizationUsersController.DeleteAccount -> DeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync -> ... -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]  # OrganizationUsersController.PostDeleteAccount -> OrganizationUsersController.DeleteAccount -> ... -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]  # OrganizationUsersController.PutRecoverAccount -> AdminRecoverAccountCommand.RecoverAccountAsync -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+POST /organizations/{orgId}/users/{id}/remove  [Api]  # OrganizationUsersController.PostRemove -> OrganizationUsersController.Remove -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]  # OrganizationUsersController.PutResetPassword -> OrganizationUsersController.PutRecoverAccount -> ... -> IPushNotificationService.PushLogOutAsync -> IPushNotificationService.PushAsync
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]  # OrganizationUsersController.PatchRestoreAsync -> OrganizationUsersController.RestoreAsync -> ... -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]  # OrganizationUsersController.RestoreAsync -> RestoreOrganizationUserCommand.RestoreUserAsync -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]  # OrganizationUsersController.RestoreAsync_vNext -> RestoreOrganizationUserCommand.RestoreUserAsync -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]  # OrganizationUsersController.Accept -> AcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync -> ... -> PushAutoConfirmNotificationCommand.PushAsync -> IPushNotificationService.PushAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]  # OrganizationUsersController.AcceptInit -> InitPendingOrganizationCommand.InitPendingOrganizationAsync -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]  # OrganizationUsersController.PutResetPasswordEnrollment -> AcceptOrgUserCommand.AcceptOrgUserByOrgIdAsync -> ... -> PushAutoConfirmNotificationCommand.PushAsync -> IPushNotificationService.PushAsync
+DELETE /public/members/{id}  [Api]  # MembersController.Remove -> RemoveOrganizationUserCommand.RemoveUserAsync -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /public/members/{id}/restore  [Api]  # MembersController.Restore -> RestoreOrganizationUserCommand.RestoreUserAsync -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+POST /public/members/{id}/revoke  [Api]  # MembersController.Revoke -> RevokeOrganizationUserCommand.RevokeUsersAsync -> ... -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+PUT /public/policies/{type}  [Api]  # PoliciesController.Put -> SavePolicyCommand.SaveAsync -> ... -> SavePolicyCommand.PushPolicyUpdateToClients -> IPushNotificationService.PushAsync
+PUT /push/add-organization  [Api]  # PushController.AddOrganizationAsync -> RelayPushRegistrationService.AddUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /push/delete  [Api]  # PushController.DeleteAsync -> RelayPushRegistrationService.DeleteRegistrationAsync -> BaseIdentityClientService.SendAsync
+PUT /push/delete-organization  [Api]  # PushController.DeleteOrganizationAsync -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+POST /push/register  [Api]  # PushController.RegisterAsync -> RelayPushRegistrationService.CreateOrUpdateRegistrationAsync
+POST /sends  [Api]  # SendsController.Post -> NonAnonymousSendCommand.SaveSendAsync -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+POST /sends/access  [Api]  # SendsController.AccessUsingAuth -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+POST /sends/access/file/{fileId}  [Api]  # SendsController.GetSendFileDownloadDataUsingAuth -> NonAnonymousSendCommand.GetSendFileDownloadUrlAsync -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+POST /sends/access/{id}  [Api]  # SendsController.Access -> SendAuthorizationService.AccessAsync -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+POST /sends/file/v2  [Api]  # SendsController.PostFile -> NonAnonymousSendCommand.SaveFileSendAsync -> ... -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+POST /sends/file/validate/azure  [Api]  # SendsController.AzureValidateFile -> NonAnonymousSendCommand.ConfirmFileSize -> ... -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]  # SendsController.GetSendFileDownloadData -> AnonymousSendCommand.GetSendFileDownloadUrlAsync -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+DELETE /sends/{id}  [Api]  # SendsController.Delete -> NonAnonymousSendCommand.DeleteSendAsync -> IPushNotificationService.PushSyncSendDeleteAsync -> IPushNotificationService.PushAsync
+PUT /sends/{id}  [Api]  # SendsController.Put -> NonAnonymousSendCommand.SaveSendAsync -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+POST /sends/{id}/file/{fileId}  [Api]  # SendsController.PostFileForExistingSend -> NonAnonymousSendCommand.UploadFileToExistingSendAsync -> ... -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+PUT /sends/{id}/remove-auth  [Api]  # SendsController.PutRemoveAuth -> NonAnonymousSendCommand.SaveSendAsync -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+PUT /sends/{id}/remove-password  [Api]  # SendsController.PutRemovePassword -> SendsController.PutRemoveAuth -> ... -> IPushNotificationService.PushSyncSendUpdateAsync -> IPushNotificationService.PushAsync
+POST /settings/domains  [Api]  # SettingsController.PostDomains -> SettingsController.PutDomains -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+PUT /settings/domains  [Api]  # SettingsController.PutDomains -> UserService.SaveUserAsync -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /tasks/{orgId:guid}/bulk-create  [Api]  # SecurityTaskController.BulkCreateTasks -> CreateManyTaskNotificationsCommand.CreateAsync -> IPushNotificationService.PushRefreshSecurityTasksAsync -> IPushNotificationService.PushAsync
+PATCH /tasks/{taskId:guid}/complete  [Api]  # SecurityTaskController.Complete -> MarkTaskAsCompletedCommand.CompleteAsync -> ... -> IPushNotificationService.PushRefreshSecurityTasksAsync -> IPushNotificationService.PushAsync
+DELETE /two-factor/authenticator  [Api]  # TwoFactorController.DisableAuthenticator -> UserService.DisableTwoFactorProviderAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /two-factor/authenticator  [Api]  # TwoFactorController.PostAuthenticator -> TwoFactorController.PutAuthenticator -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+PUT /two-factor/authenticator  [Api]  # TwoFactorController.PutAuthenticator -> UserService.UpdateTwoFactorProviderAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /two-factor/disable  [Api]  # TwoFactorController.PostDisable -> TwoFactorController.PutDisable -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+PUT /two-factor/disable  [Api]  # TwoFactorController.PutDisable -> UserService.DisableTwoFactorProviderAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /two-factor/duo  [Api]  # TwoFactorController.PostDuo -> TwoFactorController.PutDuo -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+PUT /two-factor/duo  [Api]  # TwoFactorController.PutDuo -> UserService.UpdateTwoFactorProviderAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /two-factor/email  [Api]  # TwoFactorController.PostEmail -> TwoFactorController.PutEmail -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+PUT /two-factor/email  [Api]  # TwoFactorController.PutEmail -> UserService.UpdateTwoFactorProviderAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /two-factor/get-webauthn-challenge  [Api]  # TwoFactorController.GetWebAuthnChallenge -> StartTwoFactorWebAuthnRegistrationCommand.StartTwoFactorWebAuthnRegistrationAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+DELETE /two-factor/webauthn  [Api]  # TwoFactorController.DeleteWebAuthn -> DeleteTwoFactorWebAuthnCredentialCommand.DeleteTwoFactorWebAuthnCredentialAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /two-factor/webauthn  [Api]  # TwoFactorController.PostWebAuthn -> TwoFactorController.PutWebAuthn -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+PUT /two-factor/webauthn  [Api]  # TwoFactorController.PutWebAuthn -> CompleteTwoFactorWebAuthnRegistrationCommand.CompleteTwoFactorWebAuthnRegistrationAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /two-factor/yubikey  [Api]  # TwoFactorController.PostYubiKey -> TwoFactorController.PutYubiKey -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+PUT /two-factor/yubikey  [Api]  # TwoFactorController.PutYubiKey -> UserService.UpdateTwoFactorProviderAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync
+POST /stripe/recovery/events/process  [Billing]  # RecoveryController.ProcessEventsAsync -> StripeEventProcessor.ProcessEventAsync -> ... -> PushNotificationAdapter.NotifyEnabledChangedAsync -> IPushNotificationService.PushAsync
+POST /stripe/webhook  [Billing]  # StripeController.PostWebhook -> StripeEventProcessor.ProcessEventAsync -> ... -> PushNotificationAdapter.NotifyEnabledChangedAsync -> IPushNotificationService.PushAsync
+DELETE /v2/{organizationId}/users/{id}  [Scim]  # UsersController.Delete -> RemoveOrganizationUserCommand.RemoveUserAsync -> ... -> RelayPushRegistrationService.DeleteUserRegistrationOrganizationAsync -> BaseIdentityClientService.SendAsync
+PATCH /v2/{organizationId}/users/{id}  [Scim]  # UsersController.Patch -> PatchUserCommand.PatchUserAsync -> ... -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]  # UsersController.Put -> RestoreOrganizationUserCommand.RestoreUserAsync -> IPushNotificationService.PushSyncOrgKeysAsync -> IPushNotificationService.PushAsync
+GET /Account/ExternalCallback  [Sso]  # AccountController.ExternalCallback -> AccountController.CreateUserAndOrgUserConditionallyAsync -> ... -> IPushNotificationService.PushSyncSettingsAsync -> IPushNotificationService.PushAsync

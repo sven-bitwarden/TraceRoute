@@ -1,0 +1,6 @@
+# confidence: high — the only reader of the new setting is DeadLetterCleanupHostedService (EventsProcessor), registered with AddHostedService in EventsProcessor Startup; grepped at SHA
+# Changed members: DeadLetterCleanupHostedService.ExecuteAsync (uses the configured interval), new SweepInterval helper and MaxSweepInterval, _sweepInterval (removed);
+#   GlobalSettings.EventLoggingSettings.AzureServiceBusSettings.DeadLetterSweepInterval (new, virtual) + DefaultDeadLetterSweepInterval (new static). README is docs only.
+# The new settings are read only by DeadLetterCleanupHostedService.SweepInterval (settings binding itself is not a call path; no other host reads them).
+
+entry DeadLetterCleanupHostedService.ExecuteAsync  [hosted service]

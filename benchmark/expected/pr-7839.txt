@@ -1,0 +1,23 @@
+# confidence: high — two DI services changed (ctor + one method each) plus one call site; every consumer of IAcceptOrganizationMembershipValidator,
+#   IPushAutoConfirmNotificationCommand and IAcceptOrgUserCommand was grepped at SHA
+# Changed members: AcceptOrganizationMembershipValidator primary ctor (+IPolicyQuery) + ValidateAsync (AutoConfirmPolicyEnabled from IPolicyQuery),
+#   AcceptOrgUserCommand.AcceptOrgUserAsync (PushAsync now unconditional), PushAutoConfirmNotificationCommand ctor (+IApplicationCacheService, IPolicyQuery)
+#   + PushAsync (ability/policy/role gates). IPushAutoConfirmNotificationCommand: doc comment only.
+# Consumers: AcceptOrgUserCommand (all public Accept* methods funnel into AcceptOrgUserAsync -> ValidateMembershipAsync -> validator, then PushAsync)
+#   and AcceptOrganizationInviteLinkCommand.AcceptAsync (validator + PushAsync).
+
+# --- AcceptOrgUserCommand ---
+# OrganizationUsersController.Accept -> AcceptOrgUserByEmailTokenAsync -> AcceptOrgUserAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# OrganizationUsersController.PutResetPasswordEnrollment -> AcceptOrgUserByOrgIdAsync -> AcceptOrgUserAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# AccountsController.PostSetPasswordAsync -> FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync / SetInitialMasterPasswordCommandV1.SetInitialMasterPasswordAsync -> AcceptOrgUserAsync
+POST /accounts/set-password  [Api]
+# AccountsKeyManagementController.PostSetKeyConnectorKeyAsync -> SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync / UserService.SetKeyConnectorKeyAsync -> AcceptOrgUserByOrgSsoIdAsync
+POST /accounts/set-key-connector-key  [Api]
+
+# --- AcceptOrganizationInviteLinkCommand ---
+# OrganizationUsersController.AcceptInviteLink -> AcceptOrganizationInviteLinkCommand.AcceptAsync -> validator.ValidateAsync, PushAsync
+POST /organizations/users/invite-link/accept  [Api]
+
+# Not listed: services that only inject IAcceptOrgUserCommand (e.g. UserService) without reaching an Accept* call are a transitive DI-resolution concern, not a call path.

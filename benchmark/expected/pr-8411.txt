@@ -1,0 +1,21 @@
+# confidence: medium — almost everything changed is PAM persistence that nothing calls yet at this commit (the PAM lease/request handlers are NotImplementedException scaffolds); the one route listed is reached only through a changed table, which is a judgement call
+# Changed members (non-test, non-migration): Pam.Domain AccessLease.Status -> Action (+ IsLive), AccessRequest.Status/ResolvedDate -> Action/ActionDate (+ IsWindowOpen),
+#   AccessLeaseAction/AccessRequestAction/AccessStatusDerivation (new), AccessRequestDetails, IAccessLeaseRepository/IAccessRequestRepository (signatures);
+#   Dapper + EF AccessLeaseRepository/AccessRequestRepository (most methods), EF AccessRequestMapperProfile ctor (Status ignored), EF DatabaseContext.OnModelCreating (indexes);
+#   AccessLeaseStatus/AccessRequestStatus/AccessLeaseExtendOutcome: doc comments only (no value changes);
+#   SQL: 18 Pam stored procedures + tables AccessLease and AccessRequest (Status -> Action, ResolvedDate -> ActionDate, indexes).
+#
+# Dead at this commit (git grep at SHA): IAccessLeaseRepository / IAccessRequestRepository are only registered (Dapper/EF service collection extensions);
+#   no command, handler, job or controller resolves them. AccessRequestDetails is used only by the repositories and the EF mapper profile.
+#   The PAM response models (AccessLeaseResponseModel, AccessRequestDetailsResponseModel) only use the AccessLeaseStatus/AccessRequestStatus enums, whose values did not change,
+#   and their handlers (LeaseEndpointsHandler, AccessRequestEndpointsHandler, CipherLeaseEndpointsHandler) throw NotImplementedException.
+#   So every changed Pam stored procedure (only named by the dead repositories) reaches nothing. Repository constructors did not change.
+# Not traced: DatabaseContext.OnModelCreating (index config, EF runtime only) and AccessRequestMapperProfile (AutoMapper config, only maps for the dead EF AccessRequestRepository).
+# Not listed: EF OrganizationRepository.DeleteAsync (ExecuteUpdate/ExecuteDelete on AccessRequests/AccessLeases by OrganizationId/ExtensionOfLeaseId) and
+#   EF AccessRuleRepository.DeleteAsync (dbContext.AccessRequests, RuleId) touch the changed entities but no changed member.
+
+# --- via SQL (changed table only): AccessRule_DeleteById (unchanged) runs UPDATE [dbo].[AccessRequest] SET [RuleId] = NULL; the AccessRequest table changed.
+#   Dapper Repository<AccessRule, Guid>.DeleteAsync -> [dbo].[AccessRule_DeleteById] <- DeleteAccessRuleCommand.DeleteAsync <- AccessRuleEndpointsHandler.Delete
+#   It doesn't touch the renamed columns, so this is the over-approximate path; no other SQL outside src/Sql/dbo/Pam references the two tables.
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # via SQL (table)
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]

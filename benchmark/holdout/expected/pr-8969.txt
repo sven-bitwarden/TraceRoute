@@ -1,0 +1,111 @@
+# confidence: medium — the direct paths are clear (audit emitter, audit trail read, extension write, auto-approval); the width comes from the AccessAuditEventEmitter
+#   constructor change: it is injected into ~30 PAM commands and both PAM sweep services, which every PAM endpoint handler resolves. All injection sites, handlers
+#   and mappings enumerated by git grep at 0db6e88067.
+# Changed members: AccessAuditEventEmitter ctor (+ ICurrentContext), EmitAsync, WithRequestSource (new); IAccessAuditEventEmitter (doc);
+#   AccessAuditEventResponseModel ctor + IpAddress/DeviceType (new); AccessAuditEvent / AccessAuditEventData (new IpAddress/DeviceType);
+#   AccessCondition.Kind (new abstract) + HumanApprovalCondition/IpAllowlistCondition.Kind overrides ([JsonIgnore]); GoverningRule.AutomatedConditionKind (new);
+#   SubmitAccessRequestCommand.ApproveAutomaticallyAsync and RequestLeaseExtensionCommand.ExtendAsync (set ConditionKind);
+#   Dapper AccessAuditEventRepository.CreateAsync, AccessRequestRepository.CreateApprovedExtensionAsync; EF AccessAuditEventRepository.CreateAsync /
+#   GetPageByOrganizationIdAsync, EF AccessRequestRepository.WriteExtensionAsync (private, <- CreateApprovedExtensionAsync); EF model AccessAuditEvent (2 columns);
+#   SQL: AccessAuditEvent table (2 columns), AccessAuditEvent_Create, AccessAuditEvent_ReadPageByOrganizationId, AccessRequest_CreateApprovedExtension.
+#   AccessDecision change is doc only; Pam.Domain.csproj + packages.lock.json only add the Clients reference; Migrator/EF migrations mirror the SQL.
+# excluded: AccessCondition.Kind is read only by GoverningRule.AutomatedConditionKind; it is get-only and [JsonIgnore], so the condition JSON contract that
+#   GoverningRuleResolver/AccessRuleValidator deserialize (and CipherLeaseGate, used by the vault controllers, consumes) is unchanged. Not followed further.
+# excluded: AccessAuditEvent_ReadItemsByOrganizationId selects explicit columns, so the new table columns don't reach it via SQL.
+
+# --- Audit trail (group /organizations/{orgId:guid}/audit)
+# GetTrail -> ListAccessAuditTrailQuery -> GetPageByOrganizationIdAsync (EF changed; Dapper # via SQL ReadPageByOrganizationId) -> AccessAuditEventResponseModel (serialization)
+minimal-api GET /organizations/{orgId:guid}/audit  [Api]
+# GetItems -> ListAccessAuditItemsQuery -> EF GetItemsByOrganizationIdAsync queries the EF AccessAuditEvent model, which gained two mapped columns (EF model only;
+#   the query projects other columns, so this is the weakest line here)
+minimal-api GET /organizations/{orgId:guid}/audit/items  [Api]
+entry AuditEndpoints.MapAuditEndpoints  [minimal API]
+
+# --- Leases: Revoke -> RevokeAccessLeaseCommand -> EmitAsync; Extend -> RequestLeaseExtensionCommand.ExtendAsync (changed) -> CreateApprovedExtensionAsync
+#   (Dapper # via SQL AccessRequest_CreateApprovedExtension; EF WriteExtensionAsync) + EmitAsync (-> AccessAuditEvent_Create # via SQL)
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+minimal-api POST /leases/{id:guid}/extend  [Api]
+# via constructor (LeaseEndpointsHandler resolves Revoke/RequestLeaseExtension commands -> AccessAuditEventEmitter ctor changed)
+minimal-api GET /leases/active  [Api]
+minimal-api GET /leases/mine  [Api]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+
+# --- Cipher leases: Submit -> SubmitAccessRequestCommand (ApproveAutomaticallyAsync changed, AutomatedConditionKind) -> EmitAsync
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+# via constructor (CipherLeaseEndpointsHandler resolves SubmitAccessRequestCommand)
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+
+# --- Access requests: Decide / Activate / Cancel commands -> EmitAsync
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+# via constructor (AccessRequestEndpointsHandler resolves those commands)
+minimal-api GET /access-requests/inbox  [Api]
+minimal-api GET /access-requests/approved  [Api]
+minimal-api GET /access-requests/history  [Api]
+minimal-api GET /access-requests/mine  [Api]
+minimal-api GET /access-requests/{id:guid}  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+
+# --- Access rules: Create / Update / Delete commands -> EmitAsync
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+# via constructor
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+
+# --- Access connectors (admin): Register / SetStatus / Delete / Assign / Unassign commands -> EmitAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/disable  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments/{targetSystemId:guid}  [Api]
+# via constructor
+minimal-api GET /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+entry AccessConnectorEndpoints.MapAccessConnectorEndpoints  [minimal API]
+
+# --- Target systems: Register / SetStatus / Update / Delete commands -> EmitAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/disable  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+# via constructor
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+entry TargetSystemEndpoints.MapTargetSystemEndpoints  [minimal API]
+
+# --- Rotation configs: Create / Update / Pause / Resume / Trigger (-> OfferRotationCommand) / RecordManual / Delete -> EmitAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/pause  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+# via constructor
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+
+# --- Connector-facing surface (group /access-connectors)
+# ClaimRotationJobCommand -> EmitAsync; GET jobs via constructor (RotationJobEndpointsHandler resolves the claim command)
+minimal-api POST /access-connectors/rotation/jobs/{id:guid}/claim  [Api]
+minimal-api GET /access-connectors/rotation/jobs  [Api]
+entry RotationJobEndpoints.MapRotationJobEndpoints  [minimal API]
+# ReportRotationSucceeded / ReportRotationFailed commands -> EmitAsync
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/success  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/failure  [Api]
+entry RotationAttemptEndpoints.MapRotationAttemptEndpoints  [minimal API]
+# Api RotationAttemptCipherEndpoints.PutCipherAsync -> SubmitCipherUpdateCommand.SubmitAsync -> EmitAsync (GET {id}/cipher resolves only GetRotationCipherQuery: not affected)
+minimal-api PUT /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+entry RotationAttemptCipherEndpoints.MapRotationAttemptCipherEndpoints  [minimal API]
+
+# --- Quartz jobs (scheduled by Api JobsHostedService): sweep services emit directly and via HandleAccessGrantEndedCommand / OfferRotationCommand
+entry PamLeaseExpirySweepJob.ExecuteJobAsync  [Quartz job]
+entry PamRotationSweepJob.ExecuteJobAsync  [Quartz job]

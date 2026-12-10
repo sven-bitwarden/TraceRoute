@@ -1,0 +1,19 @@
+# confidence: high — all C# changes are in util/Seeder and util/SeederUtility; callers enumerated by grep at SHA (no src/ host references Seeder)
+# Changed members: OrganizationSeeder.Create (id parameter removed; always CombGuid.Generate()), FixedOrganizationIdGuard (deleted), SeedPresetOrganization.Id (removed; preset JSON binding),
+#   PresetLoader.RegisterRecipe (UseOrganization/CreateOrganization calls), RecipeBuilderExtensions.UseOrganization / CreateOrganization (id parameter removed),
+#   RecipeOrchestrator.Execute(presetName, ...) (EnsureAvailable call removed), CreateOrganizationStep (ctor, FromFixture, FromParams, Execute);
+#   SeederUtility: PresetCommand.RunOrganizationPreset (passes result.OwnerEmail), ConsoleOutput.PrintSsoWiring (param rename, text).
+# Non-code: dev/.env.example, dev/authsources.php.example, presets.md, local-sso.json, preset.schema.json (preset data/schema; read by PresetLoader at runtime via the preset CLI), README.
+
+# --- SeederUtility CLI
+# PresetCommand.Execute -> RunOrganizationPreset -> OrganizationRecipe.Seed(preset) -> RecipeOrchestrator.Execute(preset) -> PresetLoader.RegisterRecipe
+#   -> UseOrganization/CreateOrganization -> CreateOrganizationStep.Execute -> OrganizationSeeder.Create; then ConsoleOutput.PrintSsoWiring.
+#   RunIndividualPreset -> IndividualUserRecipe.Seed(preset) -> RecipeOrchestrator.Execute(preset) (changed method)
+entry PresetCommand.Execute  [CLI]
+# OrganizationCommand.Execute -> OrganizationRecipe.Seed(options) -> RecipeOrchestrator.Execute(OrganizationVaultOptions) -> RecipeBuilderExtensions.CreateOrganization -> CreateOrganizationStep
+entry OrganizationCommand.Execute  [CLI]
+# IndividualCommand -> RecipeOrchestrator.Execute(IndividualUserOptions) creates no organization; not reached.
+
+# --- SeederApi: SeedController (POST) -> SceneExecutor -> SingleOrganizationScene.SeedAsync -> OrganizationSeeder.Create (changed signature/body)
+POST /seed  [SeederApi]  # dev-only
+# OrganizationWithUsersRecipe also calls OrganizationSeeder.Create but has no non-test callers (dead).

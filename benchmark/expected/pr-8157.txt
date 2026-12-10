@@ -1,0 +1,30 @@
+# confidence: high — one controller changed (ctor + new action); the only other behaviour change, EF FolderRepository.DeleteAsync override, has a single caller (CipherService.DeleteFolderAsync, called only from FoldersController)
+# Changed members: FoldersController ctor (new IDeleteManyFoldersCommand, GlobalSettings deps) + DeleteMany (new action), FolderBulkDeleteRequestModel (new),
+# DeleteManyFoldersCommand/IDeleteManyFoldersCommand (new), VaultServiceCollectionExtensions.AddVaultServices (new TryAddScoped registration),
+# IFolderRepository.GetByIdAsync (nullability annotation only) + DeleteManyAsync (new), Dapper FolderRepository.DeleteManyAsync (new, Folder_DeleteByIds),
+# EF FolderRepository.DeleteAsync (new override, now unfiles ciphers + bumps revision date) + DeleteManyAsync (new), Folder_DeleteByIds.sql (new proc).
+
+# --- FoldersController: constructor changed, so every action (constructor) ---
+GET /folders/{id}  [Api]
+GET /folders  [Api]
+POST /folders  [Api]
+PUT /folders/{id}  [Api]
+POST /folders/{id}  [Api]
+# Delete/PostDelete/DeleteAll -> ICipherService.DeleteFolderAsync -> IFolderRepository.DeleteAsync (EF override is new) — also direct, not only via ctor
+DELETE /folders/{id}  [Api]
+POST /folders/{id}/delete  [Api]
+DELETE /folders/all  [Api]
+# New action: DeleteMany (binds FolderBulkDeleteRequestModel) -> IDeleteManyFoldersCommand.DeleteManyAsync -> IFolderRepository.DeleteManyAsync
+#   (Dapper: [dbo].[Folder_DeleteByIds] via SQL; EF: new DeleteManyAsync)
+DELETE /folders  [Api]
+
+# --- DI registration: AddVaultServices is called from SharedWeb AddBaseServices, which every one of these hosts calls in ConfigureServices ---
+entry Startup.ConfigureServices  [startup, Api]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Identity]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Admin]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Billing]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Sso]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Scim]  # AddBaseServices
+
+# No other callers: IFolderRepository.DeleteAsync is only called from CipherService.DeleteFolderAsync (ImportCiphersCommand, RotateUserAccountKeysCommand,
+# SyncController, FolderRotationValidator and Seeder UserFolderScene use IFolderRepository but never delete).
