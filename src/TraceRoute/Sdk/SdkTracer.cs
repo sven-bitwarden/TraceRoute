@@ -95,8 +95,8 @@ public sealed class SdkTracer(RustWorkspace workspace)
     /// <summary>Walks from <paramref name="starts"/> to every export above them, recording dead ends.</summary>
     public void Trace(string change, string? file, IReadOnlyCollection<string> starts)
     {
-        var parent = starts.ToDictionary(s => s, _ => (string?)null, StringComparer.Ordinal);
-        var queue = new Queue<string>(starts);
+        var parent = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var queue = new Queue<string>(starts.Where(s => parent.TryAdd(s, null)));
         var deadEnds = new List<string>();
         var reached = false;
         while (queue.TryDequeue(out var symbol))
