@@ -200,6 +200,7 @@ Times are warm: a cold base commit takes 50-150 s to index, then about 1 s.
 | 2026-12-10 | Dispatch through dyn, generic code with one impl, and blanket adapters, without the self type; methods of `#[wasm_export]` impls; added `dyn` impls ([per PR](results/2026-12-10-sdk-tuning-00a8a63.tsv)) | 989/9/2337 | 30% | 99% | 7 | 2 s |
 | 2026-12-10 | Same, **holdout**, totals only ([per PR](results/2026-12-10-sdk-holdout-00a8a63.tsv)) | 746/13/540 | 58% | 98% | 1 | 2 s |
 
-The silent-miss count went up from 4 to 10 at b1b50a7 because the Cargo rules stopped widening: those PRs had been
-"found" by the whole-binding `*` from a lock-file refresh. The holdout's first run (b1b50a7, mixed with a rebuild during
+The silent-miss count went up from 4 to 10 at b1b50a7 because 3 PRs (#1194, #1204, #1614) stopped widening. Each had
+an item-level macro call that was `untraced`, and those are now traced from the items they define or ignored. Their
+misses were already there. The holdout's first run (b1b50a7, mixed with a rebuild during
 the run) scored 746/13/866; only its totals were read.
