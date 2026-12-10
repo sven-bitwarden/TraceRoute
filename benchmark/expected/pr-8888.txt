@@ -1,0 +1,14 @@
+# confidence: high — few callers, all grep-verified at 24ea9fe16a; Dapper/SQL path reaches the same ingress
+# PR 8888: changed EF members SetAccessRuleAssociationsAsync, GetGatingFlippedCollectionIdsAsync,
+# AccessRuleRepository.DeleteAsync/ReplaceAsync, DatabaseContextExtensions.UserBumpAccountRevisionDateByCollectionIdsAsync
+
+# Controller routes
+POST /organizations/{orgId}/collections/bulk-access  [Api]
+POST /seed  [SeederApi]  # dev-only
+
+# Minimal API routes (PAM, mapped in src/Api/Startup.cs under #if !OSS)
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+
+# Non-HTTP entry points: none

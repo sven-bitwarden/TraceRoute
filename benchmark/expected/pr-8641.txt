@@ -1,0 +1,30 @@
+# confidence: high — small, closed fan-out; every caller of IRestartSubscriptionCommand, IGetOrganizationRestartQuery, IPreviewOrganizationPlanChangeCommand and BillingAddressResolver grepped at 1685bc49a5
+# Changed members: RestartSubscriptionCommand ctor (IPricingClient -> IGetOrganizationRestartQuery) + RestartOrganizationSubscription body (plan/item resolution moved out);
+#   GetOrganizationRestartQuery / IGetOrganizationRestartQuery (new), OrganizationRestart / OrganizationRestartItem (new records);
+#   PreviewOrganizationPlanChangeCommand.Run (now uses BillingAddressResolver; private ResolveBillingAddress/ValidateRequestTaxId/ResolveTaxIds removed);
+#   BillingAddressResolver (new static helper), PreviewOrganizationRestartCommand / Handler / Request (new);
+#   OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints (new MapPost "restart/preview");
+#   SubscriptionsOrganizationServiceCollectionExtensions.AddOrganizationSubscriptions (+2 registrations); Core Billing AddBillingOperations (+1 registration).
+#   README only docs.
+
+# --- Api controller: OrganizationBillingVNextController.RestartSubscriptionAsync -> IRestartSubscriptionCommand.Run -> GetOrganizationRestartQuery.Run
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+# (the controller's other actions only resolve RestartSubscriptionCommand through constructor injection; they never call it, so not listed)
+
+# --- Api minimal APIs (group "/organizations/{organizationId:guid}/billing/subscription" from Api Startup.MapSubscriptionEndpoints)
+# new: PreviewOrganizationRestartHandler.HandleAsync -> PreviewOrganizationRestartCommand.Run -> BillingAddressResolver + GetOrganizationRestartQuery.Run
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/restart/preview  [Api]
+# PreviewOrganizationPlanChangeHandler.HandleAsync -> PreviewOrganizationPlanChangeCommand.Run -> BillingAddressResolver.ResolveAddress/ValidateTaxId/ResolveTaxIds
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/plan-change/preview  [Api]
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+
+# --- Startup: DI registrations added
+# AddOrganizationSubscriptions (PreviewOrganizationRestartHandler/Command) is called only from Api Startup.ConfigureServices;
+# AddBillingOperations (IGetOrganizationRestartQuery) is called from Api, Admin, Billing, Identity, Scim, Sso Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+# SeederUtility's ServiceCollectionExtension.AddStripeBilling also calls AddBillingOperations, but nothing in the seeder resolves the new query; not listed.

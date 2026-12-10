@@ -1,0 +1,31 @@
+# confidence: high — there is one short call chain (Sso SsoAuthenticationMiddleware.Invoke -> Saml2OptionsExtensions.CouldHandleAsync -> new CouldHandleWithOaepGateAsync/CouldHandleLegacyAsync -> EnsureAcceptedKeyTransportAlgorithms, NoopCookieManager), and no controller action calls any changed member.
+# Changed members: Saml2OptionsExtensions.CouldHandleAsync (modified), CouldHandleLegacyAsync (new, the old body), CouldHandleWithOaepGateAsync (new);
+#   Saml2EncryptedAssertionInspector.EnsureAcceptedKeyTransportAlgorithms, KeyTransportAlgorithmNotAcceptedMessage, _dsigNamespace and private helpers (new);
+#   NoopCookieManager (new class; CouldHandleWithOaepGateAsync creates it and passes it to Sustainsys ToHttpRequestData, so Sustainsys code calls its methods);
+#   FeatureFlagKeys.PM42283_Rsa15Deprecation (new const, read only by CouldHandleAsync).
+# Only caller: bitwarden_license/src/Sso/Utilities/SsoAuthenticationMiddleware.cs Invoke, registered in Sso Startup.Configure as
+#   UseIdentityServer(new IdentityServerMiddlewareOptions { AuthenticationMiddleware = app => app.UseMiddleware<SsoAuthenticationMiddleware>() }).
+#   Startup itself did not change.
+
+# --- Sso middleware (runs on every Sso request; the new logic runs only under the SAML ModulePath /saml2/{scheme})
+entry SsoAuthenticationMiddleware.Invoke  [middleware]
+
+# --- Not controller routes (no line format fits):
+# The endpoints that matter most are the Sustainsys.Saml2 handler endpoints under /saml2/{scheme}: /saml2/{scheme}/Acs (the assertion consumer,
+#   where the OAEP gate actually applies), /saml2/{scheme}/SignIn, /saml2/{scheme}/Logout, and handler metadata. Saml2Handler serves them
+#   from inside SsoAuthenticationMiddleware.Invoke after CouldHandleAsync returns true.
+
+# removed after comparison: benchmark convention, so middleware is one entry and not every route in the host; none of these actions call the change
+# GET /saml2/{scheme}  [Sso]  # MetadataController.ViewAsync; it is under ModulePath, but only the middleware reaches the change, not the action
+# GET /Account/PreValidate  [Sso]
+# GET /Account/Login  [Sso]
+# GET /Account/ExternalChallenge  [Sso]
+# GET /Account/ExternalCallback  [Sso]
+# GET /Account/Logout  [Sso]
+# ANY /Account/IsNativeClient  [Sso]
+# ANY /Error  [Sso]
+# ANY /Home/Error  [Sso]
+# GET /alive  [Sso]
+# GET /now  [Sso]
+# minimal-api GET /version  [Sso]
+# entry Startup.Configure  [minimal API]

@@ -1,0 +1,3 @@
+# confidence: high — pure removal; DeviceService.UpdateDevicesTrustAsync and UpdateDevicesTrustRequestModel had exactly one caller/binder (DevicesController.PostUpdateTrust) at SHA^
+# Removed endpoint (existed before the change); reaches removed IDeviceService/DeviceService.UpdateDevicesTrustAsync
+POST /devices/update-trust  [Api]

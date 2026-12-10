@@ -1,0 +1,22 @@
+# confidence: high — new Teams channel endpoint plus a validation step inside the two configuration commands, each with one controller caller; DI registration moved between startup paths
+# Changed members: TeamsIntegrationController.GetChannelsAsync (new) + TeamsChannelResponseModel (new); ITeamsService/TeamsService/NoopTeamsService.GetStandardChannelsAsync (new);
+#   TeamsChannelListResponse/TeamsChannel/TeamsIntegrationConfiguration (new data types); TeamsChannelValidation.EnsureStandardChannelAsync (new);
+#   Create/UpdateOrganizationIntegrationConfigurationCommand primary ctor (+ ITeamsService) + CreateAsync/UpdateAsync;
+#   OrganizationIntegrationConfigurationValidator.ValidateConfiguration (Teams case) + IsTeamsConfigurationValid (new);
+#   EventIntegrationsServiceCollectionExtensions.AddEventIntegrationsCommandsQueries (now calls AddTeamsService) and AddTeamsService (new already-registered guard);
+#   Api Startup.ConfigureServices (AddTeamsService call removed). README is docs only.
+
+# --- New action: TeamsIntegrationController.GetChannelsAsync -> ITeamsService.GetStandardChannelsAsync, TeamsChannelResponseModel
+GET /organizations/{organizationId:guid}/integrations/{integrationId:guid}/teams/channels  [Api]
+
+# --- OrganizationIntegrationConfigurationController.CreateAsync/UpdateAsync -> I{Create,Update}OrganizationIntegrationConfigurationCommand (ctor + method changed)
+#     -> IOrganizationIntegrationConfigurationValidator.ValidateConfiguration (Teams case) and TeamsChannelValidation.EnsureStandardChannelAsync -> GetStandardChannelsAsync
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations  [Api]
+PUT /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations/{configurationId:guid}  [Api]
+
+# --- DI registration (startup)
+# Api: Startup.ConfigureServices changed directly, and calls AddEventIntegrationsCommandsQueries (now registers the Teams service)
+entry Startup.ConfigureServices  [startup, Api]
+# AddTeamsService (changed guard) <- AddEventIntegrationServices <- AddRabbitMqListeners (Events Startup) / AddAzureServiceBusListeners (EventsProcessor Startup)
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]

@@ -1,0 +1,26 @@
+# confidence: high — InvoicePreviewBuilder is reached only through IInvoicePreviewService, whose five consumers are all handlers of the Api subscription minimal APIs; grepped at a0058fb5a9
+# Changed members: InvoicePreviewBuilder.Build(Invoice, ...) and Build(Subscription, ...) (new PrivilegedControls section, new duplicate-reference message),
+#   InvoicePreviewBuilder.DuplicateReference / BuildPrivilegedControlsItems (new private), InvoicePreview.PrivilegedControls (new response property),
+#   PrivilegedControlsInvoiceItems (new response model), PurchasableReferences.ProductsByReference (new pam-seat entry; read by IsKnown/ProductOf,
+#   also used by DiscountMapper.Partition, called only from the builder), StripeConstants.PurchasableReferences.PrivilegedControlsSeat (new const).
+# Path: InvoicePreviewService.GetInvoicePreviewAsync (both overloads) -> InvoicePreviewBuilder.Build; response model InvoicePreview is returned
+#   (directly, or nested in SubscriptionPreview.InvoicePreview) by every route below, so they are also reached via serialization.
+
+# --- Api minimal APIs (groups from Api Startup.MapSubscriptionEndpoints)
+# GetOrganizationSubscriptionPreviewHandler -> IGetSubscriptionPreviewQuery.Run -> GetInvoicePreviewAsync (options or subscription overload)
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
+# PreviewOrganizationPlanChangeHandler -> IPreviewOrganizationPlanChangeCommand.Run -> GetInvoicePreviewAsync
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/plan-change/preview  [Api]
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+# PreviewOrganizationSubscriptionPurchaseHandler -> IPreviewOrganizationSubscriptionPurchaseQuery.Run -> GetInvoicePreviewAsync
+minimal-api POST /organizations/billing/subscription/purchase/preview  [Api]
+entry OrganizationSubscriptionPurchaseEndpointsExtensions.MapOrganizationSubscriptionPurchaseEndpoints  [minimal API]
+# GetAccountSubscriptionPreviewHandler -> IGetSubscriptionPreviewQuery.Run
+minimal-api GET /account/billing/subscription/preview  [Api]
+# GetAccountSubscriptionUpgradePreviewHandler -> IGetSubscriptionUpgradePreviewQuery.Run -> GetInvoicePreviewAsync
+minimal-api GET /account/billing/subscription/upgrade/preview  [Api]
+# GetAccountSubscriptionPurchasePreviewHandler -> IGetSubscriptionPurchasePreviewQuery.Run -> GetInvoicePreviewAsync
+minimal-api GET /account/billing/subscription/purchase/preview  [Api]
+entry UserSubscriptionEndpointsExtensions.MapUserSubscriptionEndpoints  [minimal API]
+
+# No controller routes: no controller, job or other host references IInvoicePreviewService, InvoicePreview or SubscriptionPreview.

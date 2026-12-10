@@ -1,0 +1,4 @@
+# confidence: high — adds one action and its new response model; nothing else uses the model
+# Changed members: OrganizationDomainController.GetAllMini (new action), OrganizationDomainMiniResponseModel (new, only constructed by GetAllMini)
+GET /organizations/{orgId}/domain/mini  [Api]
+# note: a request to this path previously matched GET /organizations/{orgId}/domain/{id} (id = "mini"); that action's code is unchanged, so it is not listed

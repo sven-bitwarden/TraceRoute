@@ -1,0 +1,12 @@
+# confidence: high — all changes are in the Seeder library; scenes are only run by SeederApi's SceneExecutor (keyed IScene resolved by name from POST /seed)
+# Changed members: OrganizationAccessRuleScene (new IScene), AccessRuleSeeder.Create (new; only caller the new scene),
+#   SeederRepositoryGuardExtensions.GetDistinctCollectionIdsOrThrowAsync (now delegates to new GetDistinctCollectionsOrThrowAsync),
+#   GetDistinctCollectionsOrThrowAsync / ThrowIfCollectionsGovernedByAccessRule / CollectionsNotInOrganizationMessage (new),
+#   ThrowIfCollectionsNotInOrganizationAsync (message via helper, same text). Docs (regression.md, SeederApi README) are not code.
+# Callers at SHA: GetDistinctCollectionIdsOrThrowAsync <- Organization{BankAccount,Card,DriversLicense,Identity,Login,Passport,SecureNote}CipherScene.SeedAsync;
+#   ThrowIfCollectionsNotInOrganizationAsync <- OrganizationGroupScene.SeedAsync; new scene <- AddScenes assembly scan (keyed by type name).
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> GetKeyedService<IScene>(templateName).SeedAsync (any scene).
+
+POST /seed  [SeederApi]
+# AddScenes (assembly scan registers the new scene) runs from SeederApi Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, SeederApi]

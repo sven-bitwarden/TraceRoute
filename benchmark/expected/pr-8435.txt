@@ -1,0 +1,18 @@
+# confidence: high — self-contained minimal-API library change; the only mapper is UserSubscriptionEndpointsExtensions.MapUserSubscriptionEndpoints, called only from Api Startup.MapSubscriptionEndpoints
+# Changed members: Api Startup.MapSubscriptionEndpoints (group prefix /account/billing/subscription/premium -> /account/billing/subscription);
+#   UserSubscriptionEndpointsExtensions.MapUserSubscriptionEndpoints (POST upgrade/invoice/preview removed; GET upgrade/preview and GET preview added; no-store filter on the group);
+#   UserSubscriptionEndpointsHandler (deleted) -> GetAccountSubscriptionUpgradePreviewHandler + GetAccountSubscriptionPreviewHandler (new);
+#   PreviewPremiumUpgradeCommand renamed GetSubscriptionUpgradePreviewQuery (Run, ResolveBillingAddress); PreviewPremiumUpgradeRequest deleted -> GetSubscriptionUpgradePreviewRequest (new);
+#   SubscriptionsUserServiceCollectionExtensions.AddUserSubscriptions (DI registrations).
+
+# Removed route (as of SHA^): UserSubscriptionEndpointsHandler.PreviewPremiumUpgradeAsync -> PreviewPremiumUpgradeCommand.Run
+minimal-api POST /account/billing/subscription/premium/upgrade/invoice/preview  [Api]
+# New: GetAccountSubscriptionUpgradePreviewHandler.HandleAsync -> GetSubscriptionUpgradePreviewQuery.Run
+minimal-api GET /account/billing/subscription/upgrade/preview  [Api]
+# New: GetAccountSubscriptionPreviewHandler.HandleAsync -> IGetSubscriptionPreviewQuery.Run
+minimal-api GET /account/billing/subscription/preview  [Api]
+entry UserSubscriptionEndpointsExtensions.MapUserSubscriptionEndpoints  [minimal API]
+
+# Startup.MapSubscriptionEndpoints is called from ConfigureServices (AddOpenApiEndpointDataSource) and Configure (UseEndpoints); AddUserSubscriptions from ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.Configure  [startup, Api]

@@ -1,0 +1,19 @@
+# confidence: high — tiny change, every changed identifier grepped at 810db837a6; no controller or minimal API reaches any changed C# member
+# PR 9020 (810db837a6): reverse Premium trial flag + User columns. Expected: ZERO HTTP routes.
+#
+# Changed non-test C# members: ReversePremiumTrialGroup enum members, FeatureFlagKeys.PM35254_ReversePremiumTrial (unreferenced),
+# User.ReversePremiumTrialGroup / .ReversePremiumTrialEndDate, UserEntityTypeConfiguration.Configure,
+# UserBulkRow.From + 2 props, EF migrations (Up/Down/BuildTargetModel) and DatabaseContextModelSnapshot.BuildModel x3 providers.
+#
+# Reached by ordinary calls: User.* props / UserBulkRow.* -> UserBulkRow.From <- BulkCommitter.BulkInsertUnprotectedUsers
+#   <- BulkCommitter.Commit <- RecipeExecutor.ExecuteAsync <- RecipeOrchestrator.BuildAndExecuteAsync <- RecipeOrchestrator.ExecuteAsync
+#   <- IndividualUserRecipe/OrganizationRecipe.SeedAsync <- SeederUtility CommandDotNet commands (lambdas in ExecuteAsync):
+entry IndividualCommand.ExecuteAsync  [CLI]
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]
+#
+# Deliberately NOT listed (reflection only, no call/DI/inheritance edge):
+#   - Admin DatabaseMigrationHostedService.StartAsync -> IDbMigrator -> Database.Migrate() -> migration Up (EF reflection; self-hosted only)
+#   - DatabaseContext.OnModelCreating -> ApplyConfigurationsFromAssembly -> UserEntityTypeConfiguration.Configure (EF reflection, every EF host)
+#   - Dapper/AutoMapper reflection over User props; User_Create/User_Update/UserView SQL changes (non-C#)
+# SeederApi POST /seed does NOT reach UserBulkRow.From (Scenes don't use recipes/BulkCommitter).

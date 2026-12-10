@@ -1,0 +1,13 @@
+# confidence: high — change confined to OrganizationUsersController + its response DTO in Api; helper is private and only these two actions call it / build the DTO (git grep at 375104eee0)
+# PR 9028 (375104eee0): account-recovery details now report IsMemberOfOtherOrganizations instead of IsSoleOwnerOfOtherOrganization
+#
+# Core routes (bodies changed; reach GetMembersOfOtherOrganizationsAsync / IsMemberOfOtherOrganizations / removed GetSoleOwnersOfOtherOrganizationsAsync)
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
+POST /organizations/{orgId}/users/account-recovery-details  [Api]
+#
+# Not listed (constructor-only reach): OrganizationUsersController..ctor lost its IHasConfirmedOwnersExceptQuery
+# parameter, so all 36 actions of OrganizationUsersController technically reach the change; the other 34 routes
+# (e.g. GET /organizations/{orgId}/users/{id}, POST .../invite, PUT .../{id}/recover-account,
+# POST /organizations/users/invite-link/accept, ...) are behaviourally unaffected and are excluded from scoring.
+#
+# No minimal API routes and no non-HTTP entry points.

@@ -1,0 +1,91 @@
+# confidence: medium — mechanical type swap (Bit.Core IFeatureService -> Bitwarden.Server.Sdk.Features.IFeatureService) in constructors; every type's users enumerated by grep at SHA.
+#   Token providers are the judgement call: UserManager<User> (and UserService, which derives from it) resolves every registered token provider in its
+#   own constructor, so strictly any route resolving IUserService constructs them. Listed here are only the routes that use the email providers
+#   (generate/verify/CanGenerate via UserManager with their provider names); the "all IUserService routes" over-approximation is left out.
+# Changed members: Api AccountsController ctor + _featureService field; EmailTokenProvider ctor (featureService.IsEnabled(Otp6Digits) now via SDK service);
+#   EmailTwoFactorTokenProvider ctor; RegisterUserCommand ctor + _featureService; BaseRequestValidator<T> ctor + _featureService property;
+#   CustomTokenRequestValidator, ResourceOwnerPasswordValidator, WebAuthnGrantValidator ctors.
+
+# --- Api AccountsController: ctor changed (dependency type), so every action (ctor) ---
+POST /accounts/password-hint  [Api]
+POST /accounts/email-token  [Api]
+POST /accounts/email  [Api]
+POST /accounts/verify-email  [Api]
+POST /accounts/verify-email-token  [Api]
+POST /accounts/password  [Api]
+POST /accounts/set-password  [Api]
+POST /accounts/verify-password  [Api]
+POST /accounts/kdf  [Api]
+POST /accounts/security-stamp  [Api]
+GET /accounts/profile  [Api]
+GET /accounts/organizations  [Api]
+PUT /accounts/profile  [Api]
+POST /accounts/profile  [Api]
+PUT /accounts/avatar  [Api]
+POST /accounts/avatar  [Api]
+GET /accounts/revision-date  [Api]
+POST /accounts/keys  [Api]
+GET /accounts/keys  [Api]
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover  [Api]
+POST /accounts/delete-recover-token  [Api]
+DELETE /accounts/sso/{organizationId}  [Api]
+GET /accounts/sso/user-identifier  [Api]
+POST /accounts/api-key  [Api]
+POST /accounts/rotate-api-key  [Api]
+PUT /accounts/update-temp-password  [Api]
+PUT /accounts/update-tde-offboarding-password  [Api]
+POST /accounts/request-otp  [Api]
+POST /accounts/verify-otp  [Api]
+POST /accounts/resend-new-device-otp  [Api]
+PUT /accounts/verify-devices  [Api]
+POST /accounts/verify-devices  [Api]
+
+# --- Identity: BaseRequestValidator<T> ctor/_featureService + the three derived validators' ctors (IdentityServer, /connect/token) ---
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+# (email 2FA at login: TwoFactorAuthenticationValidator -> UserManager.GetValidTwoFactorProvidersAsync / GenerateTwoFactorTokenAsync / VerifyTwoFactorTokenAsync("Custom_Email") -> EmailTwoFactorTokenProvider; same entries)
+
+# --- RegisterUserCommand ctor: every user of IRegisterUserCommand (ctor) ---
+# Identity AccountsController.PostRegisterFinish -> IRegisterUserCommand.*
+POST /accounts/register/finish  [Identity]
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> RegisterSSOAutoProvisionedUserAsync (conventional route)
+GET /Account/ExternalCallback  [Sso]
+
+# --- EmailTwoFactorTokenProvider ("Custom_Email") ctor, framework callback via UserManager (ctor) ---
+# TwoFactorController.SendEmailSetup -> ITwoFactorEmailService.SendTwoFactorSetupEmailAsync -> UserManager.GenerateTwoFactorTokenAsync(Custom_Email)
+POST /two-factor/send-email  [Api]
+# SendEmailLoginAsync -> SendTwoFactorEmailAsync (also VerifySecretAsync)
+POST /two-factor/send-email-login  [Api]
+# PutEmail -> UserManager.VerifyTwoFactorTokenAsync(Custom_Email); PostEmail is an obsolete alias calling PutEmail
+PUT /two-factor/email  [Api]
+POST /two-factor/email  [Api]
+# (TwoFactorEmailService.VerifyTwoFactorTokenAsync has no production callers.)
+
+# --- EmailTokenProvider (TokenOptions.DefaultEmailProvider, also ChangeEmailTokenProvider) ctor, framework callback via UserManager (ctor) ---
+# Api AccountsController routes above already cover SendOTPAsync/VerifyOTPAsync, InitiateEmailChangeAsync/ChangeEmailAsync, SelfServiceChangeEmailCommand.
+# UserService.VerifySecretAsync -> VerifyOTPAsync -> UserManager.VerifyUserTokenAsync(DefaultEmailProvider); its callers outside Api AccountsController:
+#   TwoFactorController.ValidateUserBySecretAsync callers:
+POST /two-factor/get-authenticator  [Api]
+POST /two-factor/get-yubikey  [Api]
+POST /two-factor/get-duo  [Api]
+POST /organizations/{id}/two-factor/get-duo  [Api]
+POST /two-factor/get-webauthn  [Api]
+POST /two-factor/get-email  [Api]
+POST /two-factor/get-recover  [Api]
+#   WebAuthnController.VerifyUserAsync callers:
+POST /webauthn/attestation-options  [Api]
+POST /webauthn/assertion-options  [Api]
+POST /webauthn/{id}/delete  [Api]
+#   OrganizationsController Delete / ApiKey / RotateApiKey:
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/api-key  [Api]
+POST /organizations/{id}/rotate-api-key  [Api]
+#   OrganizationUsersController.PutResetPasswordEnrollment:
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+#   DevicesController.PostUpdateTrust:
+POST /devices/update-trust  [Api]
+#   CiphersController.PostPurge:
+POST /ciphers/purge  [Api]

@@ -1,0 +1,18 @@
+# confidence: high — purely additive PR: one new action, a new command/validator only reachable from it, and two DI registrations in AddOrganizationUserCommands
+# Changed members: OrganizationUsersController.BulkEnableSecretsManagerVNextAsync (new), OrganizationUsersController ctor (+1 stored dep only),
+# BulkEnableSecretsManagerCommand/Validator/Request/Errors (new types), OrganizationServiceCollectionExtensions.AddOrganizationUserCommands (+2 TryAddScoped).
+
+# New action (feature-flagged MembersTableV2; still counts)
+PUT /organizations/{orgId}/users/enable-secrets-manager/vnext  [Api]
+# BulkEnableSecretsManagerCommand/Validator/Request/error records are referenced only by this action (via IBulkEnableSecretsManagerCommand).
+# Controller ctor change only stores the new dependency -> other OrganizationUsersController routes not listed. No derived controllers.
+
+# (format updated after comparison: host moved into the bracket; same items)
+# Startup: DI registration changed in AddOrganizationUserCommands
+#   <- OrganizationServiceCollectionExtensions.AddOrganizationServices <- SharedWeb ServiceCollectionExtensions.AddBaseServices <- each host's Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

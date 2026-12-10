@@ -1,0 +1,9 @@
+# confidence: high — refactor confined to the invite-link accept flow; IAcceptOrganizationInviteLinkCommand and IAcceptInviteLinkMembershipValidator each have exactly one production consumer (grep at SHA)
+# Changed members: AcceptInviteLinkMembershipValidationRequest (properties replaced), new AcceptInviteLinkMembershipValidationResult,
+#   AcceptInviteLinkMembershipValidator (primary ctor deps changed, ValidateAsync rewritten to use IPreAccessEnforcerQuery/IInviteLinkValidationService/
+#   IJoinOrganizationPolicyValidationService, new ResolveExistingOrganizationUserAsync/ToAcceptValidationError, removed ValidatePoliciesAsync etc.),
+#   IAcceptInviteLinkMembershipValidator.ValidateAsync (return type), AcceptOrganizationInviteLinkCommand (primary ctor, AcceptAsync and private helpers).
+# Neither the confirm-invite-link command nor anything else uses the validator; only AcceptOrganizationInviteLinkCommand does.
+
+# OrganizationUsersController.AcceptInviteLink -> IAcceptOrganizationInviteLinkCommand.AcceptAsync -> IAcceptInviteLinkMembershipValidator.ValidateAsync
+POST /organizations/users/invite-link/accept  [Api]

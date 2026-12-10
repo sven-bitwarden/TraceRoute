@@ -1,0 +1,36 @@
+# confidence: medium — the controller changes are clear (both ExternalCallback actions); the scheme-provider and cookie-options changes are framework callbacks, so the Sso routes that resolve dynamic schemes are listed as an over-approximation
+# Changed members: Bit.Core.AuthenticationSchemes (removed, "bw.external") -> new Bit.Core.Auth.IdentityServer.AuthenticationSchemes
+#   (IdentityExternalCookie "bw.identity.external", SsoExternalCookie "bw.sso.external", IdentitySsoOidc "sso");
+#   Sso AccountController.ExternalCallback + new private GetEnabledSsoConfigAsync/EnsureExpectedAcrReturned/GetProviderUserId (replace
+#   FindUserFromExternalProviderAsync), CreateUserAndOrgUserConditionallyAsync/PreventOrgUserLoginIfStatusInvalidAsync (Guid organizationId),
+#   GetOrganizationByIdAsync (was GetOrganizationByProviderAsync) — all private helpers only called from ExternalCallback;
+#   Sso DynamicAuthenticationSchemeProvider.GetOidcAuthenticationScheme/GetSaml2AuthenticationScheme (SignInScheme); Sso Startup.ConfigureServices (cookie scheme);
+#   ConfigureOpenIdConnectDistributedOptions.PostConfigure (IPostConfigureOptions<CookieAuthenticationOptions>, registered by AddDistributedIdentityServices
+#   in Sso and Identity Startup); Identity SsoController.ExternalChallenge (literal -> const, same value), ExternalCallback, FindUserFromExternalProviderAsync
+#   (scheme check, Guid.TryParse); Identity Startup.ConfigureServices (cookie + OIDC SignInScheme).
+# ClaimsExtensions.HasSsoIdP: literal -> const with the same value, and it has no production callers at SHA (dead code).
+
+# --- Sso (conventional routing, MapDefaultControllerRoute)
+# Direct: external cookie scheme renamed, organization resolved up front, private helpers reworked
+GET /Account/ExternalCallback  [Sso]
+# DynamicAuthenticationSchemeProvider (registered IAuthenticationSchemeProvider) builds org OIDC/SAML schemes with the new SignInScheme on GetSchemeAsync:
+# ExternalChallenge -> Challenge(props, scheme) -> scheme provider (framework callback)
+GET /Account/ExternalChallenge  [Sso]
+# PreValidateAsync -> _schemeProvider.GetSchemeAsync(organization.Id)
+GET /Account/PreValidate  [Sso]
+# LogoutAsync -> GetLoggedOutDataAsync -> IAuthenticationHandlerProvider.GetHandlerAsync(idp) -> GetSchemeAsync (framework callback)
+GET /Account/Logout  [Sso]
+# MetadataController.ViewAsync -> _schemeProvider.GetSchemeAsync(scheme)
+GET /saml2/{scheme}  [Sso]
+# SsoAuthenticationMiddleware.Invoke -> GetRequestHandlerSchemesAsync -> loads every dynamic scheme; the OIDC/SAML handlers it runs sign in to SsoExternalCookie
+entry SsoAuthenticationMiddleware.Invoke  [middleware]
+entry Startup.ConfigureServices  [startup, Sso]
+
+# --- Identity (controller [Route("sso/[action]")])
+# Direct: reads/signs out IdentityExternalCookie, FindUserFromExternalProviderAsync now validates scheme and user id
+GET /sso/ExternalCallback  [Identity]
+# Direct line change (scheme literal -> AuthenticationSchemes.IdentitySsoOidc, same value); its Challenge runs the "sso" OIDC handler whose SignInScheme changed
+GET /sso/ExternalChallenge  [Identity]
+# AddCookie(IdentityExternalCookie) + AddOpenIdConnect(IdentitySsoOidc).SignInScheme; AddDistributedIdentityServices registers ConfigureOpenIdConnectDistributedOptions
+entry Startup.ConfigureServices  [startup, Identity]
+# Not a route line: the OIDC handler's remote callback (/signin-oidc) in Identity is served by ASP.NET's authentication middleware, which now signs in to IdentityExternalCookie.

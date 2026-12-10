@@ -1,0 +1,22 @@
+# confidence: high — exhaustive git grep of [BindOrganization]/[InjectCollection]/[InjectOrganizationUser] usages at a14a08bafc finds exactly the 10 parameters the PR description names
+# PR 8994: BindingSource overrides on three model-binder attributes. These routes are reached via attribute usage on an
+# action parameter (ASP.NET reads IBindingSourceMetadata.BindingSource), not via calls; TraceRoute doesn't model that yet.
+
+# [InjectCollection] — src/Api/AdminConsole/Controllers/CollectionsController.cs
+GET /organizations/{orgId}/collections/{id}  [Api]
+GET /organizations/{orgId}/collections/{id}/users  [Api]
+PUT /organizations/{orgId}/collections/{id}  [Api]
+DELETE /organizations/{orgId}/collections/{id}  [Api]
+
+# [BindOrganization] / [InjectOrganizationUser] — src/Api/AdminConsole/Controllers/OrganizationUsersController.cs
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+
+# Minimal API routes: none.
+# Non-HTTP entry points: none of the scored kinds. Also affected, not scored:
+#   Swagger middleware GET /specs/internal/swagger.json (src/Api/Startup.cs:356, dev/self-hosted only)
+#   build-time spec generation: dev/generate_openapi_files.ps1:21 (dotnet swagger tofile ... "internal" -> api.json), run by .github/workflows/build.yml:538

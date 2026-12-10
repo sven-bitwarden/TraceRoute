@@ -1,0 +1,15 @@
+# confidence: high — all changed code lives in util/Seeder's recipe pipeline (PresetLoader/PresetValidator, RecipeBuilderExtensions, RecipeOrchestrator, BulkCommitter, steps);
+#   the only production callers of that pipeline are OrganizationRecipe and IndividualUserRecipe, used only by SeederUtility CLI commands (git grep at SHA). SeederApi scenes do not use it.
+# Changed members: SeedPreset (+Policies, DefaultCollections, SeedPresetUsers.StatusMix/AdminCount, new records), PresetLoader (status mix, policies, default collections, personal distributions),
+#   PresetValidator (new Validate* helpers), RecipeBuilderExtensions.AddPolicies/AddDefaultCollections (new), WithGenerator(+region), AddUsers(+statusMix/adminCount),
+#   RecipeOrchestrator.Execute(options) split into RegisterRecipe, BulkCommitter.Commit (+Policies), SeederContext.Policies, SeederPhases const,
+#   CreateDefaultCollectionsStep/CreatePoliciesStep (new), CreateUsersStep (ctor, Execute), GeneratePersonalCiphersStep.Execute/ComputeUserCounts,
+#   InitGeneratorStep.FromDomain(+region), PersonalCipherDistributions.PendingMigration, SizeHistogram (new). Preset JSON fixtures/schema change.
+# No HTTP routes: SeederApi does not reference the Recipes/Pipeline code.
+
+# OrganizationRecipe.SeedAsync(options) -> RecipeOrchestrator.Execute -> RegisterRecipe (WithGenerator region, AddUsers) -> RecipeExecutor -> BulkCommitter.Commit
+entry OrganizationCommand.ExecuteAsync  [CLI]
+# OrganizationRecipe.SeedAsync(preset) -> PresetLoader.RegisterRecipe/PresetValidator -> new steps; IndividualUserRecipe.SeedAsync(preset) -> PresetLoader + BulkCommitter
+entry PresetCommand.ExecuteAsync  [CLI]
+# IndividualUserRecipe.SeedAsync(options) -> RecipeOrchestrator (WithGenerator) -> BulkCommitter.Commit
+entry IndividualCommand.ExecuteAsync  [CLI]

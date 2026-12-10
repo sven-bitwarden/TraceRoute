@@ -1,0 +1,16 @@
+# confidence: high — all changed code lives in Identity's BaseRequestValidator<T> / TwoFactorAuthenticationValidator, reached only from the three IdentityServer grant validators; no controller, job, or other host calls them
+# Changed members: BaseRequestValidator.ValidateAsync(T,ValidatedTokenRequest,ctx), ValidateTwoFactorAsync, BuildCustomResponse (remember-token issuance via IIssueTwoFactorRememberTokenCommand),
+#   ITwoFactorAuthenticationValidator/TwoFactorAuthenticationValidator.VerifyTwoFactorAsync (now returns TwoFactorVerificationResult; new Remember-token path),
+#   CustomValidatorRequestContext.RememberUpgradeRequired, new record TwoFactorVerificationResult, ctors of the 3 derived validators + TwoFactorAuthenticationValidator (dependency storage only)
+# All three reach the changed code through the inherited protected BaseRequestValidator<T>.ValidateAsync -> ValidateTwoFactorAsync -> VerifyTwoFactorAsync, and -> BuildSuccessResultAsync -> BuildCustomResponse.
+# HTTP surface for all three is IdentityServer's token endpoint: POST /connect/token  [Identity] (not a controller route)
+
+# IdentityServer grant validators (Identity host)
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+# grant_type=password
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+# only authorization_code (SSO) and client_credentials (user API key) grants fall through to the base ValidateAsync; others return early
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+# grant_type=webauthn (extension grant)
+# Format updated after comparison: entries now carry the host (Identity). Not added: CustomTokenRequestValidator/ResourceOwnerPasswordValidator/WebAuthnGrantValidator..ctor,
+#   because those constructors (and BaseRequestValidator's) only store dependencies, so DI construction is not an ingress path.

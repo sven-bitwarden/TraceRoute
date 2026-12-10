@@ -1,0 +1,6 @@
+# confidence: high — single action changed (new ProducesResponseType + response mapping) plus a new response model used only by that action
+# Changed members: AccountBillingVNextController.UpgradePremiumToOrganizationAsync (modified),
+#   UpgradePremiumToOrganizationResponseModel ctor + OrganizationId (new; only referenced by that action)
+
+# AccountBillingVNextController (Api) — [Route("account/billing/vnext")]
+POST /account/billing/vnext/upgrade  [Api]

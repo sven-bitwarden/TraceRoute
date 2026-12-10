@@ -1,0 +1,8 @@
+# confidence: high — one changed method (PreviewOrganizationRestartCommand.Run) with a single caller chain to one minimal-API route; InvoicePreview change is a doc comment only
+# Changed members: PreviewOrganizationRestartCommand.Run (tax-ID / customer handling, balance applied to preview). InvoicePreview: <summary> only.
+# Path: Api Startup.MapSubscriptionEndpoints -> MapGroup("/organizations/{organizationId:guid}/billing/subscription").MapOrganizationSubscriptionEndpoints
+#   -> MapPost("restart/preview") -> PreviewOrganizationRestartHandler.HandleAsync -> IPreviewOrganizationRestartCommand.Run (changed)
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/restart/preview  [Api]
+
+# Minimal-API mapping method
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]

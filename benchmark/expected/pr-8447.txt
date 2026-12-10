@@ -1,0 +1,7 @@
+# confidence: high — the command and validator are used only by OrganizationUsersController.ConfirmInviteLink; enumerated by grep at SHA
+# Changed members: ConfirmOrganizationInviteLinkCommand.ConfirmAsync (passes organization), ConfirmExistingMembershipAsync (Staged seat reservation),
+#   the new-membership path, ReserveSeatAsync (new private), TryExpandSeatsAsync (doc only);
+#   ConfirmOrganizationInviteLinkValidator seat check (now also for Staged memberships). IConfirmOrganizationInviteLinkValidator change is doc comment only.
+
+# OrganizationUsersController.ConfirmInviteLink -> IConfirmOrganizationInviteLinkCommand.ConfirmAsync -> IConfirmOrganizationInviteLinkValidator / ReserveSeatAsync
+POST /organizations/users/invite-link/confirm  [Api]

@@ -1,0 +1,12 @@
+# confidence: high — one changed file (CipherService); changed members SaveAsync, ValidateBulkCollectionAssignmentAsync, new private EnsureNoForeignDefaultCollectionsAsync; ICipherService has a single impl and only CiphersController calls these two methods
+# Changed members: CipherService.SaveAsync (new else-branch on create), CipherService.ValidateBulkCollectionAssignmentAsync (add now blocked too), CipherService.EnsureNoForeignDefaultCollectionsAsync (new, called only from SaveAsync)
+
+# ICipherService.SaveAsync (admin create / admin edit)
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}/admin  [Api]
+# PutAdmin saves an existing cipher, so the new create-only branch doesn't run there, but SaveAsync itself is changed
+POST /ciphers/{id}/admin  [Api]
+# PostPutAdmin (obsolete) delegates to PutAdmin
+
+# ICipherService.ValidateBulkCollectionAssignmentAsync
+POST /ciphers/bulk-collections  [Api]

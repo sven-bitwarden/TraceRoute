@@ -1,0 +1,16 @@
+# confidence: high — three small changes with short, fully enumerated call chains (RecoverAccountAuthorizationRequirement is only used at three AuthorizeAsync call sites; IOrganizationUserValidationService has one consumer)
+# Changed members: RecoverAccountAuthorizationHandler.AuthorizeMember (new Custom-target branch; reached from HandleRequirementAsync),
+#   Permissions.Includes (new), OrganizationUserValidationService.ValidateCustomPermissionsGrant (now uses Includes).
+
+# --- RecoverAccountAuthorizationHandler: IAuthorizationService.AuthorizeAsync(User, orgUser, new RecoverAccountAuthorizationRequirement())
+# OrganizationUsersController.GetAccountRecoveryDetails (filters users by the requirement)
+POST /organizations/{orgId}/users/account-recovery-details  [Api]
+# OrganizationUsersController.RecoverAccount
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# OrganizationUsersKeysController.PostV2UpgradesAsync
+POST /organizations/{orgId}/users/keys/v2-upgrades  [Api]
+
+# --- OrganizationUserValidationService.CanManageRoleChange -> ValidateCustomPermissionsGrant -> Permissions.Includes
+#     <- v2 UpdateOrganizationUserValidator.ValidateAsync <- v2 UpdateOrganizationUserCommand.UpdateUserAsync
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]

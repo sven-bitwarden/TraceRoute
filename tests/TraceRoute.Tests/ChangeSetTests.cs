@@ -1,0 +1,103 @@
+using TraceRoute.Changes;
+
+namespace TraceRoute.Tests;
+
+/// <summary>Drives a throwaway git repository, so these need git on PATH.</summary>
+public sealed class ChangeSetTests : IDisposable
+{
+    readonly string _repo = Directory.CreateTempSubdirectory("traceroute-").FullName;
+    readonly Git _git;
+
+    public ChangeSetTests()
+    {
+        _git = new Git(_repo);
+        _git.Run("init", "-q", "-b", "main");
+    }
+
+    public void Dispose() => Directory.Delete(_repo, recursive: true);
+
+    string Commit(string message)
+    {
+        _git.Run("add", "-A");
+        _git.Run("-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", message);
+        return _git.Run("rev-parse", "HEAD").Trim();
+    }
+
+    void Write(string path, string text)
+    {
+        var full = Path.Combine(_repo, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, text);
+    }
+
+    [Fact]
+    public void FromCommits_ReadsBothSides_AndSkipsNonCSharp()
+    {
+        Write("src/A.cs", "class A { }\n");
+        Write("README.md", "one\n");
+        var first = Commit("first");
+        Write("src/A.cs", "class A { void M() { } }\n");
+        Write("README.md", "two\n");
+        var second = Commit("second");
+
+        var changes = ChangeSet.FromCommits(first, second, _git);
+
+        var file = Assert.Single(changes.Files);
+        Assert.Equal(("class A { }\n", "class A { void M() { } }\n"), (file.OldText, file.NewText));
+        Assert.Equal(["README.md"], changes.Others);
+        Assert.Empty(changes.HeadOverlay); // the working tree already is the head commit
+        Assert.Equal([new FileVersion("src/A.cs", "class A { }\n")], changes.BaseOverlay);
+    }
+
+    [Fact]
+    public void FromDiff_UsesBlobs_WhenTheRepoHasThem()
+    {
+        Write("A.cs", "class A { }\n");
+        Commit("first");
+        Write("A.cs", "class A { int X; }\n");
+        var diff = _git.Run("diff");
+        _git.Run("checkout", "--", "A.cs"); // working tree back on the old side; the blobs still answer
+
+        var file = Assert.Single(ChangeSet.FromDiff(diff, _git, _repo).Files);
+
+        Assert.Equal(("class A { }\n", "class A { int X; }\n"), (file.OldText, file.NewText));
+    }
+
+    [Fact]
+    public void FromDiff_WithoutBlobs_ReplaysAgainstTheWorkingTree()
+    {
+        Write("A.cs", "class A\n{\n}\n");
+        Commit("first");
+        const string diff = """
+            --- a/A.cs
+            +++ b/A.cs
+            @@ -1,3 +1,4 @@
+             class A
+             {
+            +    int X;
+             }
+
+            """;
+
+        var file = Assert.Single(ChangeSet.FromDiff(diff, _git, _repo).Files);
+
+        Assert.Equal(("class A\n{\n}\n", "class A\n{\n    int X;\n}\n"), (file.OldText, file.NewText));
+    }
+
+    [Theory]
+    [InlineData("README.md", "documentation")]
+    [InlineData("docs/notes.txt", "documentation")]
+    [InlineData(".github/workflows/build.yml", "repository tooling")]
+    [InlineData(".github/CODEOWNERS", "repository tooling")]
+    [InlineData(".claude/skills/data/evals.json", "repository tooling")]
+    [InlineData(".gitignore", "repository tooling")]
+    [InlineData("test/Api.Test/packages.lock.json", "test code")]
+    [InlineData("bitwarden-server.slnx", "solution file")]
+    [InlineData("src/Core/MailTemplates/Mjml/emails/invite.mjml", "mail template source (the .hbs built from it ships)")]
+    [InlineData("src/Core/MailTemplates/Handlebars/Invite.html.hbs", null)]
+    [InlineData("src/Api/appsettings.json", null)]
+    [InlineData("src/Api/Api.csproj", null)]
+    [InlineData("src/Admin/Views/Home/Index.cshtml", null)]
+    public void NotShipped_OnlyCoversWhatCantChangeTheServer(string path, string? reason) =>
+        Assert.Equal(reason, ChangeSet.NotShipped(path));
+}

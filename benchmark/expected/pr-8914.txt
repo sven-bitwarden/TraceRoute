@@ -1,0 +1,14 @@
+# confidence: high — single removed minimal-API route wired only in Api (Startup.cs:226/324, #if !OSS); ctor-only routes medium
+# PR 8914 (5985791d2a): remove bypassable-ciphers endpoint. No controller routes are affected.
+
+# Minimal API (group prefix from PamEndpointsExtensions.cs:25)
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}/bypassable-ciphers  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]  # via handler ctor only
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # via handler ctor only
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]  # via handler ctor only
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # via handler ctor only
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # via handler ctor only
+
+# Startup wiring: AddPamServices (DI line removed) and MapAccessRuleEndpoints via MapPamEndpoints (route removed)
+entry Startup.ConfigureServices  [startup]
+entry Startup.Configure  [startup]

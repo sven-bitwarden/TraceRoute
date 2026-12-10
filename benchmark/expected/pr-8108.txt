@@ -1,0 +1,175 @@
+# confidence: medium — the C# change is small, but User_Create/User_Update now write the new column, so every path that creates or replaces a User counts (via SQL). I enumerated those by grep at SHA across ~40 sink methods; some deep or indirect callers may still be missing. UserView readers are deliberately left out (see below).
+# Changed members: User.UserKeyId (new property); IUserRepository.SetUserKeyId (new) + Dapper/EF SetUserKeyId (new, sproc User_SetUserKeyId);
+#   Dapper UserRepository.UpdateUserKeyAndEncryptedDataAsync (adds @UserKeyId for User_UpdateKeys); EF UserRepository.UpdateUserKeyAndEncryptedDataAsync + UpdateUserKeyAndEncryptedDataV2Async (copy UserKeyId).
+#   SQL: User table, UserView, User_Create, User_Update, User_UpdateKeys (new param/column), User_SetUserKeyId (new). Migrator scripts and EF migrations only mirror src/Sql.
+# excluded (dead): SetUserKeyId (Dapper+EF, and so User_SetUserKeyId) has no production callers; UpdateUserKeyAndEncryptedDataAsync (non-V2, Dapper User_UpdateKeys + EF) has no callers outside the repositories.
+# excluded (judgement): UserView now also selects UserKeyId, so every User_Read* sproc returns it into User.UserKeyId. Nothing outside the repositories reads that property,
+#   and no response serializes the User entity, so the only observable effect is the value making it back into User_Update. Those save paths are listed below.
+#   Pure read paths (practically every authenticated route, via GetUserByPrincipalAsync) are not enumerated.
+# Sinks (via SQL User_Create / User_Update, called through Dapper Repository<User,Guid>.CreateAsync/ReplaceAsync "[{Schema}].[{Table}_Create|_Update]" via UserRepository overrides,
+#   plus UpdateUserKeyAndEncryptedDataV2Async -> User_Update, and the EF V2 C# change):
+#   IUserRepository.CreateAsync <- UserStore.CreateAsync <- UserManager.CreateAsync <- UserService.CreateUserAsync <- RegisterUserCommand.*; SingleUserScene.SeedAsync
+#   IUserRepository.ReplaceAsync <- UserStore.UpdateAsync (UserManager.ConfirmEmailAsync / UpdateSecurityStampAsync / CheckPasswordAsync rehash), UserService.SaveUserAsync and ~30 direct callers
+
+# ---- Api: Accounts (Auth) ----
+# InitiateChangeEmailAsync -> CheckPasswordAndKeyConnector -> CheckPasswordAsync (rehash -> ReplaceAsync)
+POST /accounts/email-token  [Api]
+# SelfServiceChangeEmailCommand / UserService.ChangeEmailAsync -> ChangeEmailCommand / ReplaceAsync
+POST /accounts/email  [Api]
+# UserManager.ConfirmEmailAsync -> UserStore.UpdateAsync
+POST /accounts/verify-email-token  [Api]
+# UserService.ChangePasswordAsync / SelfServicePasswordChangeCommand -> MasterPasswordService.SaveUpdateExistingMasterPasswordAsync
+POST /accounts/password  [Api]
+# SetInitialMasterPasswordCommandV1.SetInitialMasterPasswordAsync
+POST /accounts/set-password  [Api]
+# CheckPasswordAsync (rehash)
+POST /accounts/verify-password  [Api]
+# ChangeKdfCommand -> MasterPasswordService.SaveUpdateExistingKdfConfigurationAsync
+POST /accounts/kdf  [Api]
+# UserService.RefreshSecurityStampAsync -> VerifySecretAsync + UpdateSecurityStampAsync + SaveUserAsync
+POST /accounts/security-stamp  [Api]
+# SaveUserAsync (POST variants are aliases)
+PUT /accounts/profile  [Api]
+POST /accounts/profile  [Api]
+PUT /accounts/avatar  [Api]
+POST /accounts/avatar  [Api]
+POST /accounts/keys  [Api]
+# VerifySecretAsync -> CheckPasswordAsync (rehash)
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/api-key  [Api]
+# + RotateUserApiKeyCommand / UserService.RotateApiKeyAsync
+POST /accounts/rotate-api-key  [Api]
+# ReplaceAdminSetTemporaryPasswordCommand / UserService.UpdateTempPasswordAsync
+PUT /accounts/update-temp-password  [Api]
+# TdeOffboardingPasswordCommand.UpdateTdeOffboardingPasswordAsync
+PUT /accounts/update-tde-offboarding-password  [Api]
+# VerifySecretAsync
+POST /accounts/resend-new-device-otp  [Api]
+# VerifySecretAsync + SaveUserAsync (POST is an alias)
+PUT /accounts/verify-devices  [Api]
+POST /accounts/verify-devices  [Api]
+# Billing AccountsController.PostLicenseAsync -> UserService.UpdateLicenseAsync -> SaveUserAsync
+POST /accounts/license  [Api]
+
+# ---- Api: Key management ----
+# RotateUserAccountKeysCommand.* -> UpdateUserKeyAndEncryptedDataV2Async (EF C# changed; Dapper -> User_Update via SQL); also CheckPasswordAsync
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+# UserService.SetKeyConnectorKeyAsync
+POST /accounts/set-key-connector-key  [Api]
+# ConvertUserToKeyConnectorCommand.ConvertAsync
+POST /accounts/convert-to-key-connector  [Api]
+POST /accounts/key-connector/enroll  [Api]
+
+# ---- Api: Two-factor (UpdateTwoFactorProviderAsync / DisableTwoFactorProviderAsync -> SaveUserAsync; get-* via ValidateUserBySecretAsync -> VerifySecretAsync) ----
+POST /two-factor/get-authenticator  [Api]
+PUT /two-factor/authenticator  [Api]
+POST /two-factor/authenticator  [Api]
+DELETE /two-factor/authenticator  [Api]
+POST /two-factor/get-yubikey  [Api]
+PUT /two-factor/yubikey  [Api]
+POST /two-factor/yubikey  [Api]
+DELETE /two-factor/yubikey  [Api]
+POST /two-factor/get-duo  [Api]
+PUT /two-factor/duo  [Api]
+POST /two-factor/duo  [Api]
+DELETE /two-factor/duo  [Api]
+# ValidateUserBySecretAsync only (the org duo PUT/DELETE save the organization, not the user)
+POST /organizations/{id}/two-factor/get-duo  [Api]
+POST /two-factor/get-webauthn  [Api]
+# Start/Complete/DeleteTwoFactorWebAuthn*Command -> UpdateTwoFactorProviderAsync
+POST /two-factor/get-webauthn-challenge  [Api]
+PUT /two-factor/webauthn  [Api]
+POST /two-factor/webauthn  [Api]
+DELETE /two-factor/webauthn  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+POST /two-factor/get-email  [Api]
+PUT /two-factor/email  [Api]
+POST /two-factor/email  [Api]
+DELETE /two-factor/email  [Api]
+POST /two-factor/send-email-login  [Api]
+POST /two-factor/get-recover  [Api]
+
+# ---- Api: other VerifySecretAsync -> CheckPasswordAsync (rehash -> ReplaceAsync) callers ----
+POST /webauthn/attestation-options  [Api]
+POST /webauthn/assertion-options  [Api]
+POST /webauthn/{id}/delete  [Api]
+POST /devices/update-trust  [Api]
+POST /ciphers/purge  [Api]
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/api-key  [Api]
+POST /organizations/{id}/rotate-api-key  [Api]
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+
+# ---- Api: organization users ----
+# AdminRecoverAccountCommand.RecoverAccountAsync -> ReplaceAsync, ResetUserTwoFactorCommand.ResetAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# AcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync -> ReplaceAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# InitPendingOrganizationCommand.InitPendingOrganizationAsync -> VerifyUserEmailAsync -> ReplaceAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# v2 UpdateOrganizationUserCommand.UpdateUserAsync -> TryApplyAccountChangesAsync -> ReplaceAsync / ChangeEmailCommand (Public MembersController.Put uses v1, not reached)
+PUT /organizations/{orgId}/users/{id}  [Api]
+
+# ---- Api: emergency access, settings ----
+# EmergencyAccessService.FinishRecoveryTakeoverAsync / PasswordAsync -> ReplaceAsync(grantor)
+POST /emergency-access/{id}/password  [Api]
+# SaveUserAsync (POST is an alias)
+PUT /settings/domains  [Api]
+POST /settings/domains  [Api]
+
+# ---- Api: billing vNext ----
+# UpdateBillingAddressCommand / UpdatePaymentMethodCommand -> SubscriberService.CreateStripeCustomer -> ReplaceAsync (user subscriber branch; static over-approximation for org/provider)
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]
+PUT /providers/{providerId:guid}/billing/vnext/payment-method  [Api]
+# CreatePremiumCheckoutSessionCommand -> CreateStripeCustomer
+POST /account/billing/vnext/premium/checkout  [Api]
+PUT /account/billing/vnext/payment-method  [Api]
+# CreatePremiumCloudHostedSubscriptionCommand / UpdatePremiumStorageCommand / UpgradePremiumToOrganizationCommand -> SaveUserAsync
+POST /account/billing/vnext/subscription  [Api]
+PUT /account/billing/vnext/subscription/storage  [Api]
+POST /account/billing/vnext/upgrade  [Api]
+# CreatePremiumSelfHostedSubscriptionCommand -> SaveUserAsync
+POST /account/billing/vnext/self-host/license  [Api]
+
+# ---- Api: Quartz job ----
+# LicensingService.ValidateUsersAsync -> ProcessUserValidationAsync -> DisablePremiumAsync -> ReplaceAsync / UserService.DisablePremiumAsync
+entry ValidateUsersJob.ExecuteJobAsync  [Quartz job]
+
+# ---- Identity ----
+# RegisterUserCommand.RegisterUserVia*Token -> UserService.CreateUserAsync -> UserManager.CreateAsync -> UserStore.CreateAsync -> User_Create (via SQL)
+POST /accounts/register/finish  [Identity]
+# BaseRequestValidator.ValidateAsync -> Reset/UpdateFailedAuthDetailsAsync -> ReplaceAsync; DeviceValidator.HandleNewDeviceVerificationAsync -> SaveUserAsync;
+# TwoFactorAuthenticationValidator.VerifyTwoFactorAsync -> RecoverTwoFactorAsync / WebAuthnTokenProvider.ValidateAsync -> SaveUserAsync; ResourceOwnerPasswordValidator -> CheckPasswordAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# LicensingService.ValidateUserPremiumAsync -> ProcessUserValidationAsync -> DisablePremiumAsync -> ReplaceAsync
+entry ProfileService.GetProfileDataAsync  [IdentityServer]
+# UserClientProvider.GetAsync -> ValidateUserPremiumAsync (same chain)
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer]
+
+# ---- Sso ----
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> RegisterSSOAutoProvisionedUserAsync (User_Create) / UpdateTwoFactorProviderAsync
+GET /Account/ExternalCallback  [Sso]
+
+# ---- Admin ----
+# UsersController.Edit (POST) -> IUserRepository.ReplaceAsync
+POST /Users/Edit  [Admin]
+
+# ---- Billing ----
+# StripeEventProcessor -> CheckoutSessionCompletedHandler (ReplaceAsync), PaymentSucceededHandler / SubscriptionUpdatedHandler (EnablePremiumAsync, DisablePremiumAsync,
+#   UpdatePremiumExpirationAsync -> ReplaceAsync), SubscriptionDeletedHandler (DisablePremiumAsync)
+POST /stripe/webhook  [Billing]
+# PremiumUserBillingService.Credit -> ReplaceAsync
+POST /paypal/ipn  [Billing]
+POST /bitpay/ipn  [Billing]
+
+# ---- SeederApi (dev-only) ----
+# SceneExecutor -> SingleUserScene.SeedAsync -> IUserRepository.CreateAsync (User_Create)
+POST /seed  [SeederApi]

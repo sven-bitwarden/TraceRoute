@@ -1,0 +1,4 @@
+# confidence: high — the PR adds one new action and touches nothing else in non-test code
+# Changed members: OrganizationSponsorshipsController.ResendOwnSponsorshipOffer (new action; calls existing, unchanged policy query, repositories and ISendSponsorshipOfferCommand)
+
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend-self  [Api]

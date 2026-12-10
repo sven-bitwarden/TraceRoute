@@ -1,0 +1,9 @@
+# confidence: high — small call graph; every hop verified with git grep at 26eab19722 and 26eab19722^
+POST /organizations/{orgId}/users/invite  [Api]
+POST /organizations/{orgId}/users/send-invite  [Api]
+POST /public/members  [Api]
+POST /public/organization/import  [Api]
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+POST /v2/{organizationId}/users  [Scim]
+POST /Providers/CreateOrganization  [Admin]

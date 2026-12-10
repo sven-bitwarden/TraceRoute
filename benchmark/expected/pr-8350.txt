@@ -1,0 +1,45 @@
+# confidence: high — deletion-only PR (186 deletions, 0 insertions): 22 [Obsolete] POST/PATCH alias actions removed; each only forwarded to its PUT/DELETE sibling, which is unchanged
+# Changed members (removed, as of SHA^): CollectionsController.PostPut/PostDelete/PostDeleteMany; GroupsController.PostPut/PostDelete/PostBulkDelete/PostDeleteUser;
+#   OrganizationDomainController.PostRemoveDomain; OrganizationUsersController.PostRemove/PostBulkRemove/PostDeleteAccount/PostBulkDeleteAccount/PatchRevokeAsync/PatchBulkRevokeAsync/PatchRestoreAsync/PatchBulkRestoreAsync;
+#   OrganizationsController.PostPut/PostDelete; ProviderOrganizationsController.PostDelete; ProviderUsersController.PostPut/PostDelete/PostBulkDelete; ProvidersController.PostPut/PostDelete.
+# The removed routes are the affected endpoints (now 404/405). The forwarded-to actions are untouched.
+
+# CollectionsController [Route("organizations/{orgId}/collections")]
+POST /organizations/{orgId}/collections/{id}  [Api]
+POST /organizations/{orgId}/collections/{id}/delete  [Api]
+POST /organizations/{orgId}/collections/delete  [Api]
+
+# GroupsController [Route("organizations/{orgId}/groups")]
+POST /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/groups/{id}/delete  [Api]
+POST /organizations/{orgId}/groups/delete  [Api]
+POST /organizations/{orgId}/groups/{id}/delete-user/{orgUserId}  [Api]
+
+# OrganizationDomainController [Route("organizations")]
+POST /organizations/{orgId}/domain/{id}/remove  [Api]
+
+# OrganizationUsersController [Route("organizations/{orgId}/users")]
+POST /organizations/{orgId}/users/{id}/remove  [Api]
+POST /organizations/{orgId}/users/remove  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+PATCH /organizations/{orgId}/users/revoke  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+
+# OrganizationsController (AdminConsole) [Route("organizations")]
+POST /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+
+# ProviderOrganizationsController [Route("providers/{providerId:guid}/organizations")]
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]
+
+# ProviderUsersController [Route("providers/{providerId:guid}/users")]
+POST /providers/{providerId:guid}/users/{id:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/delete  [Api]
+POST /providers/{providerId:guid}/users/delete  [Api]
+
+# ProvidersController [Route("providers")]
+POST /providers/{providerId:guid}  [Api]
+POST /providers/{providerId}/delete  [Api]

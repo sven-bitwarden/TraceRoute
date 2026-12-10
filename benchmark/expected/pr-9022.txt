@@ -1,0 +1,41 @@
+# confidence: high — small, closed fan-out: the tokenable is only minted by two commands (+ seeder query) and only read by Identity AccountsController and RegisterUserCommand; DI change is in SharedWeb AddTokenizers
+# Changed members: RegistrationEmailVerificationTokenable (JSON ctor no longer sets ExpirationDate, mint ctor now internal + RegistrationSource arg,
+#   Identifier/Name/Email/ReceiveMarketingEmails/EmailSent setters internal + [JsonInclude], new RegistrationSource property, GetTokenLifetime removed),
+#   new RegistrationEmailVerificationTokenableFactory.CreateToken, SendVerificationEmailForRegistrationCommand (ctor, GenerateToken, Run call sites),
+#   SendTrialInitiationEmailForRegistrationCommand (primary ctor, GenerateToken), GlobalSettings.RegistrationEmailVerificationTokenLifetimeMinutes,
+#   SharedWeb ServiceCollectionExtensions.AddTokenizers (new DI registration), util/Seeder UserEmailVerificationQuery (ctor, Execute, generateToken).
+
+# --- Identity: mint path (factory.CreateToken + tokenable mint ctor) ---
+POST /accounts/register/send-verification-email  [Identity]
+# Identity.Billing.Controller.AccountsController -> ISendTrialInitiationEmailForRegistrationCommand.Handle -> GenerateToken -> factory (PaidPlanTrial)
+POST /accounts/trial/send-verification-email  [Identity]
+
+# --- Identity: read path (TryUnprotect deserializes via changed [JsonConstructor] ctor and [JsonInclude] internal setters; getters read) ---
+# RegistrationEmailVerificationTokenable.ValidateToken -> TryUnprotect -> TokenIsValid (Identifier/Email)
+POST /accounts/register/verification-email-clicked  [Identity]
+# RegisterUserCommand.RegisterUserViaEmailVerificationToken / ...AndOpenOrgInvite -> ValidateRegistrationEmailVerificationTokenable (TryUnprotect), reads Name/EmailSent
+POST /accounts/register/finish  [Identity]
+
+# --- SeederApi (dev-only) ---
+# QueryController.Query -> QueryExecutor.Execute -> keyed IQuery resolved by runtime template name "UserEmailVerificationQuery" -> Execute -> generateToken -> factory
+POST /query  [SeederApi]  # dev-only
+
+# --- Startup: SharedWeb AddTokenizers gained AddSingleton<IRegistrationEmailVerificationTokenableFactory, ...> ---
+# Called via AddDefaultServices in these hosts; SeederApi calls AddTokenizers directly.
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+
+# Not listed:
+# - Command constructors (SendVerificationEmailForRegistrationCommand, SendTrialInitiationEmailForRegistrationCommand) only store
+#   dependencies; other Identity AccountsController routes reached only via DI construction are excluded.
+# - GlobalSettings.RegistrationEmailVerificationTokenLifetimeMinutes: only read by the factory (covered above). Config binding of
+#   GlobalSettings at startup in every host touches it reflectively; not counted as a startup change.
+# - RegistrationEmailVerificationTokenable.GetTokenLifetime (removed): had no callers outside the class itself at SHA^.
+# Checked after comparison, not added: the routes and IdentityServer validators that reach ExpiringTokenable.Valid -> abstract TokenIsValid()
+#   always call it on a different tokenable (SsoTokenable, OrgDeleteTokenable, OrgUserInviteTokenable, TwoFactor*Tokenable,
+#   WebAuthn*Tokenable, TwoFactorRememberTokenable, ...). No file in src/Api, Sso or Identity/IdentityServer references RegistrationEmailVerificationTokenable.

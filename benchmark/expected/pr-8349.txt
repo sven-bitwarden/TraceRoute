@@ -1,0 +1,14 @@
+# confidence: high — pure deletion; every removed type's users enumerated by grep at SHA^. The only live code was the conditional hosted-service registration in three Startups.
+# Changed (removed) members: ApplicationCacheHostedService (whole class), IApplicationCacheServiceBusMessaging, NoOpApplicationCacheMessaging,
+#   ServiceBusApplicationCacheMessaging, ApplicationCacheMessageType, GlobalSettings.ServiceBus + ServiceBusSettings,
+#   CoreHelpers.GetApplicationCacheServiceBusSubscriptionName; the AddHostedService<ApplicationCacheHostedService> blocks in Api/Events/Identity Startup.ConfigureServices.
+# IApplicationCacheServiceBusMessaging and both implementations had no production users at SHA^ (never registered, never injected): dead code, reaches nothing.
+# appsettings.json edits (Scim, Sso, Admin, Api, Billing, Identity, Notifications) only drop the globalSettings:serviceBus section; config only,
+#   and nothing reads it any more, so they add no entry of their own.
+
+# Startup registration of the hosted service (removed), gated on ServiceBus ConnectionString + ApplicationCacheTopicName
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, Identity]
+# The removed hosted service itself (StartAsync created the subscription and processed upsert/delete ability messages)
+entry ApplicationCacheHostedService.StartAsync  [hosted service]

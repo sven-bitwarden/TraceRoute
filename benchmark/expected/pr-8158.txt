@@ -1,0 +1,86 @@
+# confidence: medium — the C# change is narrow (key rotation), but the changed write procs (OrganizationUser_Create/_Update/_CreateWithCollections/_UpdateWithCollections/_UpdateMany) are behind generic repository methods called from ~25 sites; each was enumerated with git grep at SHA and walked to its entry points, but name-based grep may miss an oddly named receiver
+# Changed members: AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync (V2UpgradeToken = null);
+#   OrganizationUser.V2UpgradeToken (new entity property); RotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync + BaseRotateUserAccountKeysAsync (private);
+#   EF OrganizationUserRepository.UpdateForKeyRotation; SQL: table OrganizationUser (new column), procs OrganizationUser_Create, _Update, _CreateWithCollections,
+#   _UpdateWithCollections, _UpdateDataForKeyRotation, _UpdateMany. EF migrations and the Migrator script only mirror these.
+# Dapper methods naming the changed procs (src/Infrastructure.Dapper):
+#   Repository<OrganizationUser,Guid>.CreateAsync/ReplaceAsync/UpsertAsync ("[{Schema}].[{Table}_Create]"/"_Update", Table = OrganizationUser);
+#   OrganizationUserRepository.CreateAsync(obj, collections) (_CreateWithCollections -> EXEC _Create), ReplaceAsync(obj, collections) (_UpdateWithCollections -> EXEC _Update),
+#   ReplaceManyAsync + UpsertManyAsync (_UpdateMany), UpdateForKeyRotation (_UpdateDataForKeyRotation), BuildConfirmOwnerAction ("[dbo].[OrganizationUser_Update]").
+# excluded: the new table column is also read by every OrganizationUser read proc/view (SELECT *), but nothing reads OrganizationUser.V2UpgradeToken
+#   outside the rotation code and no action returns the entity, so reads are not listed. OrganizationUser_CreateMany / _CreateManyWithCollectionsAndGroups did not change.
+
+# --- Key rotation (C# change + UpdateForKeyRotation, EF changed and Dapper via SQL _UpdateDataForKeyRotation)
+# PasswordChangeAndRotateUserAccountKeysAsync (controller + command changed) -> BaseRotateUserAccountKeysAsync (changed)
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# RotateUserKeysAsync -> Master/Tde/KeyConnector RotateUserAccountKeysAsync -> BaseRotateUserAccountKeysAsync (changed) -> UpdateBaseUnlockMethods -> UpdateForKeyRotation
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# --- Everything below is # via SQL (OrganizationUser write procs) ---
+# OrganizationUsersController (Api)
+# Invite -> OrganizationService.InviteUsersAsync -> CreateAsync(orgUser, collections)  # via SQL
+POST /organizations/{orgId}/users/invite  [Api]
+# AcceptInit -> InitPendingOrganizationCommand.InitPendingOrganizationAsync -> BuildConfirmOwnerAction  # via SQL
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# Accept -> AcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync -> AcceptOrgUserAsync -> ReplaceAsync; also UpdateUserResetPasswordEnrollmentCommand -> ReplaceAsync  # via SQL
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# Confirm / BulkConfirm -> ConfirmOrganizationUserCommand.ConfirmUserAsync/ConfirmUsersAsync -> SaveChangesToDatabaseAsync -> ReplaceManyAsync  # via SQL
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+# Put -> UpdateOrganizationUserCommand (v1) or v2 UpdateOrganizationUserCommand .UpdateUserAsync -> ReplaceAsync(obj, collections)  # via SQL
+PUT /organizations/{orgId}/users/{id}  [Api]
+# PutResetPasswordEnrollment -> UpdateUserResetPasswordEnrollmentCommand -> ReplaceAsync; AcceptOrgUserByOrgIdAsync -> ReplaceAsync  # via SQL
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# BulkEnableSecretsManagerAsync / BulkEnablePamAsync -> ReplaceManyAsync  # via SQL
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+# AcceptInviteLink -> AcceptOrganizationInviteLinkCommand.AcceptAsync -> AcceptExistingInviteAsync (ReplaceAsync) / CreateNewMembershipAsync (CreateAsync), + UpdateUserResetPasswordEnrollmentAsync  # via SQL
+POST /organizations/users/invite-link/accept  [Api]
+# ConfirmInviteLink -> ConfirmOrganizationInviteLinkCommand.ConfirmAsync -> ConfirmExistingMembershipAsync (ReplaceAsync) / CreateConfirmedMembershipAsync (CreateAsync), + UpdateUserResetPasswordEnrollmentAsync  # via SQL
+POST /organizations/users/invite-link/confirm  [Api]
+
+# Public API
+# MembersController.Put -> UpdateOrganizationUserCommand.UpdateUserAsync -> ReplaceAsync(obj, collections)  # via SQL
+PUT /public/members/{id}  [Api]
+# OrganizationController.Import -> ImportOrganizationUsersAndGroupsCommand.ImportAsync -> UpdateExistingUsers (UpsertManyAsync) + OrganizationService.InviteUsersAsync (CreateAsync(obj, collections))  # via SQL
+POST /public/organization/import  [Api]
+
+# Organization sign-up / billing (Api)
+# OrganizationsController.Post / CreateWithoutPaymentAsync -> CloudOrganizationSignUpCommand.SignUpOrganizationAsync -> SignUpAsync -> CreateAsync  # via SQL
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# SelfHostedOrganizationLicensesController.CreateLicenseAsync -> SelfHostedOrganizationSignUpCommand.SignUpAsync -> CreateAsync  # via SQL
+POST /organizations/licenses/self-hosted  [Api]
+# Billing OrganizationsController.PostUpgrade / PostSubscribeSecretsManagerAsync -> TryGrantOwnerAccessToSecretsManagerAsync -> ReplaceAsync  # via SQL
+POST /organizations/{id:guid}/upgrade  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# AccountBillingVNextController.UpgradePremiumToOrganizationAsync -> UpgradePremiumToOrganizationCommand.Run -> SaveOrganizationAsync -> CreateAsync  # via SQL
+POST /account/billing/vnext/upgrade  [Api]
+# ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync -> CreateAsync(obj, collections)  # via SQL
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+
+# Account set-password / key connector (Api) -> AcceptOrgUserCommand.AcceptOrgUserAsync -> ReplaceAsync  # via SQL
+# set-password: FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1 -> AcceptOrgUserAsync
+POST /accounts/set-password  [Api]
+# set-key-connector-key: SetKeyConnectorKeyCommand / UserService.SetKeyConnectorKeyAsync -> AcceptOrgUserByOrgSsoIdAsync -> AcceptOrgUserAsync
+POST /accounts/set-key-connector-key  [Api]
+
+# --- Scim (via SQL)
+# PostUserCommand.PostUserAsync -> OrganizationService.InviteUserAsync -> InviteUsersAsync -> CreateAsync(obj, collections)
+POST /v2/{organizationId}/users  [Scim]
+# PatchUserCommand.PatchUserAsync -> HandleExternalIdOperationAsync -> ReplaceAsync
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# --- Sso (conventional routing; via SQL)
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> CreateAsync / ReplaceAsync
+GET /Account/ExternalCallback  [Sso]
+
+# --- Admin (conventional routing; via SQL)
+# ToolsController.PromoteAdmin (POST) -> ReplaceAsync
+POST /Tools/PromoteAdmin  [Admin]
+# ProvidersController.CreateOrganization (POST) -> ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync -> CreateAndInviteOwnerAsync -> CreateAsync
+POST /Providers/CreateOrganization  [Admin]
+
+# --- SeederApi (dev-only; via SQL): OrganizationUserScene / SingleOrganizationScene.SeedAsync -> CreateAsync, dispatched by SeedController
+POST /seed  [SeederApi]  # dev-only

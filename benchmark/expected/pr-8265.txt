@@ -1,0 +1,21 @@
+# confidence: high — one shared static helper (ApiHelpers.GetDateRange) and one model method; all callers enumerated by grep at SHA
+# Changed members: ApiHelpers.GetDateRange (partial range handling, message), ApiHelpers.ThirtyDaysBefore (new private),
+#   EventFilterRequestModel.ToDateRange (now delegates to GetDateRange). Public EventsController.List change is doc comment only.
+
+# Public API: EventsController.List -> EventFilterRequestModel.ToDateRange -> ApiHelpers.GetDateRange
+GET /public/events  [Api]
+
+# Api EventsController (Dirt): every action calls ApiHelpers.GetDateRange
+GET /events  [Api]
+GET /ciphers/{id}/events  [Api]
+GET /organizations/{id}/events  [Api]
+GET /organizations/{orgId:guid}/sends/{id:guid}/events  [Api]
+GET /organization/{orgId}/secrets/{id}/events  [Api]
+GET /organization/{orgId}/projects/{id}/events  [Api]
+GET /organization/{orgId}/service-account/{id}/events  [Api]
+GET /organizations/{orgId:guid}/users/{id:guid}/events  [Api]
+GET /providers/{providerId:guid}/events  [Api]
+GET /providers/{providerId:guid}/users/{id:guid}/events  [Api]
+
+# SecretsManagerEventsController.GetServiceAccountEventsAsync -> ApiHelpers.GetDateRange
+GET /sm/events/service-accounts/{serviceAccountId}  [Api]

@@ -1,0 +1,92 @@
+# confidence: medium — the changed PamValidationEndpointFilter is added by WithPamDefaults to every PAM minimal-API group, so (treated like an attribute on the endpoints) every PAM route is listed;
+#   the other code changes are narrow (cipher routes moved from the PAM library into Api, new audit kind names, response-model ctors). All PAM groups are mapped only by Api Startup (MapPamEndpoints).
+# Changed members (non-doc): PamValidationEndpointFilter.IsRequestModel (also matches Bit.Api.Vault.Models[.Request]); PamEndpointsExtensions.WithPamAccessConnectorMachineDefaults (private -> public);
+#   RotationAttemptEndpoints.MapRotationAttemptEndpoints (GET/PUT {id:guid}/cipher removed) + RotationAttemptEndpointsHandler.GetCipher/PutCipher (removed);
+#   new Api RotationAttemptCipherEndpoints (MapRotationAttemptCipherEndpoints, GetCipherAsync, PutCipherAsync — stubs that throw NotImplementedException);
+#   Api Startup.ConfigureServices (AddOpenApiEndpointDataSource) + Startup.Configure (MapPamRotationAttemptCipherEndpoints);
+#   AccessAuditEventKindNames.From / TryParse (new kinds + pre-rename aliases) -> AccessAuditEventResponseModel, AccessAuditTrailFilterRequestModel (audit routes);
+#   new ctors on ClaimableRotationJobResponseModel, PamRotationConfigResponseModel, PamRotationConfigDetailResponseModel, PamTargetSystemResponseModel, RotationClaimResponseModel
+#   (no `new` call sites; returned by RotationConfig/RotationJob/TargetSystem handlers -> serialization); PamRotationConfigHistory (new record);
+#   AccessAuditEventKind enum (new members); removed SubmitCipherUpdateRequestModel, RotationCipherResponseModel. Other PAM model files: doc comments only.
+
+# --- Rotation attempt cipher routes (removed from RotationAttemptEndpoints, re-added by Api RotationAttemptCipherEndpoints under the same group) ---
+minimal-api GET /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+minimal-api PUT /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+# rest of RotationAttemptEndpoints (mapper changed; validation filter)
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/success  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/failure  [Api]
+
+# --- Rotation jobs (ClaimableRotationJobResponseModel / RotationClaimResponseModel serialization; validation filter) ---
+minimal-api GET /access-connectors/rotation/jobs  [Api]
+minimal-api POST /access-connectors/rotation/jobs/{id:guid}/claim  [Api]
+
+# --- Rotation configs (PamRotationConfig[Detail]ResponseModel serialization; validation filter) ---
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+# validation filter only
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/pause  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+
+# --- Target systems (PamTargetSystemResponseModel serialization on GET/POST; validation filter) ---
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/disable  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+
+# --- Audit (AccessAuditEventKindNames.From via AccessAuditEventResponseModel, TryParse via AccessAuditTrailFilterRequestModel; validation filter) ---
+minimal-api GET /organizations/{orgId:guid}/audit  [Api]
+minimal-api GET /organizations/{orgId:guid}/audit/items  [Api]
+
+# --- Remaining PAM routes: validation filter only (endpoint filter on every PAM group) ---
+minimal-api GET /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/disable  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments/{targetSystemId:guid}  [Api]
+minimal-api GET /leases/active  [Api]
+minimal-api GET /leases/history  [Api]
+minimal-api GET /leases/mine  [Api]
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+minimal-api POST /leases/{id:guid}/extend  [Api]
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+minimal-api GET /access-requests/inbox  [Api]
+minimal-api GET /access-requests/history  [Api]
+minimal-api GET /access-requests/mine  [Api]
+minimal-api GET /access-requests/{id:guid}  [Api]
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}/bypassable-ciphers  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+
+# --- Minimal-API mapping methods and startup ---
+entry RotationAttemptCipherEndpoints.MapRotationAttemptCipherEndpoints  [minimal API]
+entry RotationAttemptEndpoints.MapRotationAttemptEndpoints  [minimal API]
+entry RotationJobEndpoints.MapRotationJobEndpoints  [minimal API]
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+entry TargetSystemEndpoints.MapTargetSystemEndpoints  [minimal API]
+entry AccessConnectorEndpoints.MapAccessConnectorEndpoints  [minimal API]
+entry AuditEndpoints.MapAuditEndpoints  [minimal API]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+# Api Startup: ConfigureServices adds the cipher routes' OpenAPI data source; Configure maps them (MapPamRotationAttemptCipherEndpoints)
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.Configure  [startup, Api]

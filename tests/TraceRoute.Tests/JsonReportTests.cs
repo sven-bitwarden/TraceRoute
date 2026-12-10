@@ -1,0 +1,100 @@
+using System.Text.Json;
+using TraceRoute.Analysis;
+using TraceRoute.Endpoints;
+using TraceRoute.Output;
+
+namespace TraceRoute.Tests;
+
+public class JsonReportTests
+{
+    static MemberChange Change(string display) => new(ChangeKind.Modified, display, null, null);
+
+    static RouteHit Hit(string verb, string template, string action) => new(new Route(verb, template, "Api"), action, []);
+
+    static Impact Traced(string display, string file, RouteHit[] routes, EntryHit[]? entries = null, Finding[]? untraced = null, Finding[]? ignored = null) =>
+        new(Change(display), file, routes, entries ?? [], untraced ?? [], ignored ?? []);
+
+    static JsonElement Write(ImpactReport report, params Remark[] untraced)
+    {
+        var output = new StringWriter();
+        JsonReport.Write(report, untraced, [new Remark("documentation", "README.md")], output);
+        return JsonDocument.Parse(output.ToString()).RootElement;
+    }
+
+    [Fact]
+    public void Endpoints_GroupEveryActionAndChangeBehindTheRoute()
+    {
+        var report = new ImpactReport(
+            [
+                Traced("Command.Run", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put"), Hit("POST", "/items", "ItemsController.Post")]),
+                Traced("Command.Check", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put"), Hit("PUT", "/items/{id}", "LegacyController.Put")]),
+            ],
+            0);
+
+        var json = Write(report);
+
+        Assert.Equal(
+            """[{"host":"Api","verb":"POST","template":"/items","actions":["ItemsController.Post"],"changes":["Command.Run"]},"""
+            + """{"host":"Api","verb":"PUT","template":"/items/{id}","actions":["ItemsController.Put","LegacyController.Put"],"changes":["Command.Check","Command.Run"]}]""",
+            JsonSerializer.Serialize(json.GetProperty("endpoints")));
+        Assert.Equal(0, json.GetProperty("untraced").GetArrayLength());
+    }
+
+    [Fact]
+    public void StartupIsHostWide_OtherEntryPointsAreListedApart()
+    {
+        var report = new ImpactReport(
+            [
+                Traced("Registrations.Add", "Core/Registrations.cs", [], [new EntryHit("Startup.ConfigureServices", "startup", "Admin", [])]),
+                Traced("Notifier.Notify", "Core/Notifier.cs", [], [new EntryHit("NightlyJob.Execute", "Quartz job", "Jobs", [])]),
+            ],
+            0);
+
+        var json = Write(report);
+
+        Assert.Equal(
+            """[{"host":"Admin","kind":"startup","name":"Startup.ConfigureServices","changes":["Registrations.Add"]}]""",
+            JsonSerializer.Serialize(json.GetProperty("hosts")));
+        Assert.Equal(
+            """[{"host":"Jobs","kind":"Quartz job","name":"NightlyJob.Execute","changes":["Notifier.Notify"]}]""",
+            JsonSerializer.Serialize(json.GetProperty("entryPoints")));
+    }
+
+    [Fact]
+    public void UntracedAndIgnored_ListEveryFindingOnce()
+    {
+        var report = new ImpactReport(
+            [
+                Traced("Command..ctor", "Core/Command.cs", [], untraced: [new("no callers in code", [])]),
+                Traced("Command..ctor", "Core/Command.cs", [], untraced: [new("no callers in code", [])]), // an overload
+                Traced("Command.Run", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put")],
+                    untraced: [new("named in a Razor view", ["Home.Index", "Worker.Loop"]), new("cut off at the maximum depth", [])],
+                    ignored: [new("nothing calls it", ["Command.Unused"])]),
+            ],
+            0);
+
+        var json = Write(report, new Remark("not C# or SQL", "src/Sql/dbo/Item_Update.sql"), new Remark("project failed to load: AppHost.csproj"));
+
+        Assert.Equal(
+            """[{"reason":"project failed to load: AppHost.csproj"},"""
+            + """{"reason":"no callers in code","file":"Core/Command.cs","member":"Command..ctor"},"""
+            + """{"reason":"cut off at the maximum depth","file":"Core/Command.cs","member":"Command.Run"},"""
+            + """{"reason":"named in a Razor view","file":"Core/Command.cs","member":"Command.Run","stopsAt":["Home.Index","Worker.Loop"]},"""
+            + """{"reason":"not C# or SQL","file":"src/Sql/dbo/Item_Update.sql"}]""",
+            JsonSerializer.Serialize(json.GetProperty("untraced")));
+        Assert.Equal(
+            """[{"reason":"nothing calls it","file":"Core/Command.cs","member":"Command.Run","stopsAt":["Command.Unused"]},"""
+            + """{"reason":"documentation","file":"README.md"}]""",
+            JsonSerializer.Serialize(json.GetProperty("ignored")));
+    }
+
+    [Fact]
+    public void NothingChanged_IsAnEmptyResultWithItsVersion()
+    {
+        var json = Write(new ImpactReport([], 0));
+
+        Assert.Equal(
+            """{"version":1,"endpoints":[],"hosts":[],"entryPoints":[],"untraced":[],"ignored":[{"reason":"documentation","file":"README.md"}]}""",
+            JsonSerializer.Serialize(json));
+    }
+}

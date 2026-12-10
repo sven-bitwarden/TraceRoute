@@ -1,0 +1,16 @@
+# confidence: high — small diff; every changed member (controller actions, private helpers, request-model Validate, command FinishProvisionAsync) reaches only these 2 routes; the command has exactly 2 callers
+# Changed members: AccountsController.PostSetPasswordAsync, AccountsController.SetInitialPasswordV1Async,
+#   SsoJitProvisionFinishController ctor + removed _featureService field, FinishJitProvisionForPasswordAsync,
+#   FinishJitProvisionForPasswordV1Async, SetInitialPasswordRequestModel.Validate,
+#   FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync.
+# SsoJitProvisionFinishPasswordRequestModel: comment-only changes, no member changed.
+
+# AccountsController (Api) — direct change; also SetInitialPasswordRequestModel.Validate runs on binding
+POST /accounts/set-password  [Api]
+
+# SsoJitProvisionFinishController (Api) — direct change; also reaches FinishSsoJitProvisionMasterPasswordCommand
+POST /sso-jit-provision-finish/password  [Api]
+# SsoJitProvisionFinishController ctor only drops IFeatureService (stores deps only) — key-connector and
+# trusted-device actions are not reached
+# checked after comparison: key-connector and trusted-device stay excluded. They reach the change only through the
+# primary-constructor parameter list (IFeatureService dropped), and that constructor only assigns fields.

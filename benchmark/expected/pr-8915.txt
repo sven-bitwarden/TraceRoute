@@ -1,0 +1,20 @@
+# confidence: high — the only changed C# behaviour is the EF AccessLeaseRepository.ExpireDueAsync body (and the Dapper sproc behind the unchanged Dapper override), whose sole caller chain is the PAM lease-expiry Quartz job
+#
+# Changed members (non-test, non-migration C#):
+#   - Infrastructure.EntityFramework AccessLeaseRepository.ExpireDueAsync (body rewritten; IAccessLeaseRepository.ExpireDueAsync doc-only)
+#   - Infrastructure.EntityFramework DatabaseContext.PamLeaseExpirySweeps DbSet (removed) and OnModelCreating (indexes changed, journal mapping removed)
+#   - Infrastructure.EntityFramework Pam.Models.PamLeaseExpirySweep class (removed; AccessLeaseId/SweptDate properties)
+#   - Pam.Domain AccessLease.SweptDate (added)
+#   - SQL: PamLeaseExpirySweep_CreateManyDue sproc rewritten (called by the unchanged Dapper AccessLeaseRepository.ExpireDueAsync)
+#
+# Quartz jobs
+# IAccessLeaseRepository.ExpireDueAsync <- PamLeaseExpirySweepService.SweepAsync (via IPamLeaseExpirySweepService) <- PamLeaseExpirySweepJob.ExecuteJobAsync
+# Job is scheduled only by src/Api/Jobs/JobsHostedService (registration unchanged, so no startup entry)
+entry PamLeaseExpirySweepJob.ExecuteJobAsync  [Quartz job]
+#
+# Not listed:
+# - DatabaseContext.PamLeaseExpirySweeps / EF PamLeaseExpirySweep class: only referenced (at SHA^) by EF ExpireDueAsync and DatabaseContext itself.
+# - DatabaseContext.OnModelCreating: invoked only by the EF runtime when the model is built, no code callers; not traced to every EF-backed route.
+# - AccessLease.SweptDate: no code reads it outside EF ExpireDueAsync and the DatabaseContext index config. AccessLease is a domain entity,
+#   not a request/response model; AccessLeaseResponseModel and other PAM response models copy named fields and don't expose SweptDate,
+#   so no route is reached via serialization. Dapper lease writes use explicit sproc parameters, not the entity.

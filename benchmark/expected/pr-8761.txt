@@ -1,0 +1,11 @@
+# confidence: high — two small services, each with a single controller caller; all users of IInviteLinkValidationService / IGetOrganizationInviteValidator / IGetOrganizationInviteQuery enumerated by grep at SHA
+# Changed members: GetOrganizationInviteQuery.GetInviteAsync, GetOrganizationInviteValidator (new primary ctor deps; Validate -> ValidateAsync),
+# IGetOrganizationInviteValidator.ValidateAsync, IInviteLinkValidationService/InviteLinkValidationService.ValidateSeatAvailabilityAsync (new),
+# InviteLinkValidationService primary ctor (new IOrganizationRepository dependency).
+
+# OrganizationUsersController.GetInvite -> IGetOrganizationInviteQuery.GetInviteAsync -> IGetOrganizationInviteValidator.ValidateAsync -> ValidateSeatAvailabilityAsync / ValidateJoinRequirementsAsync
+POST /organizations/users/invite-link/invite  [Api]
+
+# ctor only: InviteLinkValidationService ctor changed; it is also used by ConfirmOrganizationInviteLinkValidator (ValidateJoinRequirementsAsync)
+# OrganizationUsersController.ConfirmInviteLink -> IConfirmOrganizationInviteLinkCommand.ConfirmAsync -> IConfirmOrganizationInviteLinkValidator -> IInviteLinkValidationService
+POST /organizations/users/invite-link/confirm  [Api]

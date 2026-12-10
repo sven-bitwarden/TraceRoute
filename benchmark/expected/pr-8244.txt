@@ -1,0 +1,32 @@
+# confidence: high — five small member changes, each with a short, fully grepped caller set at SHA (all in Api)
+# Changed members: OrganizationUserUpdateRequestModel.ToOrganizationUser; OrganizationUserResponseModel both ctors (inherited by OrganizationUserDetailsResponseModel,
+#   OrganizationUserUserDetailsResponseModel); ProfileOrganizationResponseModel ctor; Public MemberUpdateRequestModel.ToOrganizationUser (virtual);
+#   OrganizationUser.UpdateOrganizationUser (Core entity, only caller is v2 UpdateOrganizationUserCommand.UpdateUserAsync).
+# excluded: MemberCreateRequestModel overrides ToOrganizationUser (throws), so POST /public/members never runs the changed base method.
+# excluded: PaymentResponseModel.UserProfile (ProfileResponseModel) is never assigned; PostStorage/PostUpgrade/PostSeat never construct ProfileOrganizationResponseModel.
+# excluded: AccountsController PutProfile/PostProfile/PutAvatar/PostAvatar build ProfileResponseModel with null organization lists, so the changed ctor never runs.
+
+# --- OrganizationUsersController (Api)
+# Put: binds OrganizationUserUpdateRequestModel; flag on -> v2 IUpdateOrganizationUserCommand.UpdateUserAsync -> OrganizationUser.UpdateOrganizationUser;
+#   flag off -> model.ToOrganizationUser (changed)
+PUT /organizations/{orgId}/users/{id}  [Api]
+# Get: new OrganizationUserDetailsResponseModel -> base OrganizationUserResponseModel ctor
+GET /organizations/{orgId}/users/{id}  [Api]
+# GetAll: GetResultListResponseModel -> new OrganizationUserUserDetailsResponseModel -> base ctor
+GET /organizations/{orgId}/users  [Api]
+
+# --- Public API MembersController.Put: binds MemberUpdateRequestModel, calls model.ToOrganizationUser (changed)
+PUT /public/members/{id}  [Api]
+
+# --- ProfileOrganizationResponseModel ctor
+# AdminConsole OrganizationsController.GetUser
+GET /organizations  [Api]
+# AccountsController.GetOrganizations (direct) and GetProfile (ProfileResponseModel ctor -> new ProfileOrganizationResponseModel)
+GET /accounts/organizations  [Api]
+GET /accounts/profile  [Api]
+# SyncController.Get -> SyncResponseModel ctor -> ProfileResponseModel ctor -> new ProfileOrganizationResponseModel
+GET /sync  [Api]
+# Billing OrganizationsController: GetProfileOrganizationResponseModelAsync -> new ProfileOrganizationResponseModel
+POST /organizations/{id}/sm-subscription  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]

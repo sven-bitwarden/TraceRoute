@@ -1,0 +1,34 @@
+# confidence: medium — C# side is namespace/using moves only (no behaviour change); the real change is Admin view resolution: the Providers views moved from
+#   /AdminConsole/Views/Providers/ to /Providers/Views/ and Admin Startup.ConfigureServices added ViewLocationFormats "/Providers/Views/{0}.cshtml" (+ new _ViewImports/_ViewStart).
+#   Listed: every Admin action that renders one of the moved views (incl. partials Admins, Organizations, _ViewInformation, _ProviderScripts, _ProviderOrganizationScripts).
+# Changed members: namespaces of Admin ProvidersController / ProviderOrganizationsController / Providers models, Api Provider* controllers / request / response models
+#   (Bit.Api.AdminConsole.* -> Bit.Api.Providers.*), doc cref in ProfileOrganizationResponseModel, usings in ProfileResponseModel; Admin Startup.ConfigureServices.
+# Api: no behaviour change. Namespace-based conventions (ApiExplorerGroupConvention, PublicApiControllersModelConvention) test ".Public." only; neither old nor new namespace has it.
+#   Swagger operation ids use controller/action route values, not namespaces. JSON shapes unchanged. So no Api routes.
+# Admin ProviderOrganizationsController.DeleteAsync only redirects (no view); Cancel / ResendInvite / AddExistingOrganization POST / CreateOrganization POST / Delete / DeleteInitiation render no view.
+
+# --- Admin startup (view location added) ---
+entry Startup.ConfigureServices  [startup, Admin]
+
+# --- Admin ProvidersController actions that render moved views (Razor views) ---
+# Index.cshtml
+ANY /Providers/Index  [Admin]
+# Create.cshtml (parameterless GET action has no verb attribute; POST re-renders on invalid model)
+ANY /Providers/Create  [Admin]
+POST /Providers/Create  [Admin]
+# CreateMsp / CreateReseller / CreateBusinessUnit .cshtml (attribute routes; POSTs re-render on invalid model)
+GET /providers/create/msp  [Admin]
+POST /providers/create/msp  [Admin]
+GET /providers/create/reseller  [Admin]
+POST /providers/create/reseller  [Admin]
+GET /providers/create/business-unit  [Admin]
+POST /providers/create/business-unit  [Admin]
+# View.cshtml -> partials _ViewInformation, Admins, Organizations (-> _ProviderScripts, _ProviderOrganizationScripts)
+ANY /Providers/View  [Admin]
+# Edit.cshtml -> same partials; POST Edit re-renders Edit on validation errors
+ANY /Providers/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+# AddExistingOrganization.cshtml
+GET /Providers/AddExistingOrganization  [Admin]
+# CreateOrganization.cshtml
+GET /Providers/CreateOrganization  [Admin]

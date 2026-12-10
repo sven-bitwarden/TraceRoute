@@ -1,0 +1,8 @@
+# confidence: high — one Admin controller, its view model and its Razor view; nothing else references them
+# Changed members: SalesAssistedTrialController.Index() GET (default Product) and Index(model) POST (passes [model.Product]);
+#   SalesAssistedTrialInviteModel.Product (replaces Products) + Validate (new Families/SM rule); Views/SalesAssistedTrial/Index.cshtml (radio inputs).
+
+# GET renders Index.cshtml with the changed model
+GET /sales-assisted-trial  [Admin]
+# POST binds/validates SalesAssistedTrialInviteModel (model binding), calls the send command with the single product, re-renders Index.cshtml on errors
+POST /sales-assisted-trial  [Admin]

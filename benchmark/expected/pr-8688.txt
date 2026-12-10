@@ -1,0 +1,10 @@
+# confidence: high — all changes are in util/Seeder scenes and their guard extensions; scenes are only resolved (keyed by class name) and run by SeederApi SceneExecutor, called only from SeedController.SeedAsync
+# Changed members: SeederRepositoryGuardExtensions (ThrowIfProjects/ServiceAccounts/Groups/OrganizationUsersNotInOrganizationAsync rewritten;
+#   new ThrowIfCollectionsNotInOrganizationAsync, GetDistinctCollectionIdsOrThrowAsync, ThrowIfUserNotConfirmedOrRevokedMemberOfOrganizationAsync,
+#   ThrowIfFolder(s)NotOwnedByUserAsync, ThrowIfAnyNotOwnedAsync, AllResolvedToOwner), new SeederAccessSelectionExtensions / SeederEnumerableExtensions,
+#   Organization*CipherScene / OrganizationCollectionScene / OrganizationGroupScene / User*CipherScene (primary ctors + SeedAsync paths).
+# Unchanged scenes also reach the rewritten guards (OrganizationAccessPolicyScene, OrganizationAccessTokenScene, OrganizationSecretScene), same entry.
+# No caller in src/, SeederUtility or DbSeederUtility; AddScenes registers scenes by reflection only (no constructor call at startup).
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene.SeedAsync -> changed scenes / guards
+POST /seed  [SeederApi]

@@ -1,0 +1,16 @@
+# confidence: high — changes are confined to three PAM access-rule commands, a new notifier, and one DI line; the only command consumer is AccessRuleEndpointsHandler (minimal API in Api)
+# Changed: CreateAccessRuleCommand.CreateAsync/ctor, UpdateAccessRuleCommand.UpdateAsync/ctor/GetCollectionsWhoseGatingChanged,
+#          DeleteAccessRuleCommand.DeleteAsync/ctor, RuleMemberSyncNotifier (new), ServiceCollectionExtensions.AddPamServices
+
+# PAM access rules (minimal API; group /organizations/{orgId:guid}/access-rules from PamEndpointsExtensions.MapPamEndpoints; non-OSS only)
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+# Put -> AccessRuleEndpointsHandler.Put -> IUpdateAccessRuleCommand.UpdateAsync -> RuleMemberSyncNotifier
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+# (declared in the Pam library project; the routes are served only by Api via Startup.Configure -> MapPamEndpoints. Member is unique, so no host tag)
+# GET "" and GET {id:guid} on the same group only construct the commands through the handler's DI (ctors only store deps) — not listed
+
+# Startup: AddPamServices gained the IRuleMemberSyncNotifier registration; called from Api Startup (#if !OSS)
+entry Startup.ConfigureServices  [startup, Api]
+# (format update: host named because Startup.ConfigureServices exists in every host; only Api's calls AddPamServices)

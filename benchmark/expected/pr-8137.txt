@@ -1,0 +1,43 @@
+# confidence: high — mechanical migration; AssemblyHelpers had 10 call sites at SHA^ (all enumerated by git grep), each in a controller action, a response model ctor or the Sso layout view
+# Changed members: AssemblyHelpers (deleted: static ctor, GetVersion, GetGitHash); InfoController.GetVersion removed in Api, Admin, Icons, Notifications, SeederApi
+#   (replaced by the SDK's MapVersionEndpoint minimal API added to each host's Startup.Configure); Admin HomeController ctor + Index;
+#   Api ConfigController ctor + GetConfigs; ConfigResponseModel (parameterless ctor removed, unused in prod; main ctor gains IBitwardenEnvironment);
+#   Sso Views/Shared/_Layout.cshtml (@inject IBitwardenEnvironment); SeederApi Program.Main (.UseBitwardenSdk()), SeederApi.csproj (Bitwarden.Server.Sdk).
+
+# --- Removed controller actions GET ~/version (as of SHA^), now served by minimal API MapVersionEndpoint ---
+GET /version  [Api]
+GET /version  [Admin]
+GET /version  [Icons]
+GET /version  [Notifications]
+GET /version  [SeederApi]
+minimal-api GET /version  [Api]
+minimal-api GET /version  [Admin]
+minimal-api GET /version  [Icons]
+minimal-api GET /version  [Notifications]
+minimal-api GET /version  [SeederApi]
+# MapVersionEndpoint() added in each host's Startup.Configure
+entry Startup.Configure  [startup, Api]
+entry Startup.Configure  [startup, Admin]
+entry Startup.Configure  [startup, Icons]
+entry Startup.Configure  [startup, Notifications]
+entry Startup.Configure  [startup, SeederApi]
+# SeederApi Program.Main gains .UseBitwardenSdk() (registers IBitwardenEnvironment)
+entry Program.Main  [startup, SeederApi]
+
+# --- Api ConfigController: ctor (new IBitwardenEnvironment dep) + GetConfigs -> ConfigResponseModel ctor (Version/GitHash) ---
+GET /config  [Api]
+
+# --- Admin HomeController (conventional routing, no verb attributes): ctor changed (all actions, via ctor); Index uses _bitwardenEnvironment.Version ---
+ANY /Home/Index  [Admin]
+ANY /Home/Error  [Admin]  # via ctor only
+ANY /Home/GetLatestVersion  [Admin]  # via ctor only
+ANY /Home/GetInstalledWebVersion  [Admin]  # via ctor only
+
+# --- Sso: _Layout.cshtml (via _ViewStart) renders around Shared/Redirect and Shared/Error views ---
+# AccountController.ExternalCallback -> View("Redirect") (native client path)
+GET /Account/ExternalCallback  [Sso]
+# AccountController.LogoutAsync -> View("Redirect")
+GET /Account/Logout  [Sso]
+# HomeController.Error -> View("Error")
+ANY /Error  [Sso]
+ANY /Home/Error  [Sso]

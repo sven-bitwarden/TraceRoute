@@ -1,0 +1,13 @@
+# confidence: high — four small changes, each with a short, fully enumerated caller chain; single implementations, no generics fan-out
+# Changed members: OrganizationUserV2UpgradeRequestModel.ToData (Api), OrganizationUserAccountRecoveryKeyUpdate.AccountRecoveryKeyContainedKeyId (new property),
+# RotateUserAccountKeysCommand.BaseRotateUserAccountKeysAsync (private), EF OrganizationUserKeyRepository.UpdateManyV2UpgradedAccountRecoveryKeysAsync
+
+# Key rotation: RotateUserAccountKeysCommand.BaseRotateUserAccountKeysAsync is called by all four public IRotateUserAccountKeysCommand methods
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# RotateUserKeysAsync switches over MasterPassword / Tde / KeyConnector rotate methods; all reach BaseRotateUserAccountKeysAsync
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# V2 upgrade: OrganizationUserV2UpgradesRequestModel.ToData -> OrganizationUserV2UpgradeRequestModel.ToData (sets new property),
+# then IApplyOrganizationUserV2UpgradesCommand.ApplyAsync -> IOrganizationUserKeyRepository.UpdateManyV2UpgradedAccountRecoveryKeysAsync (EF impl changed)
+# Dapper impl unchanged in C#, but serializes the update model (incl. new property) to JSON for the stored procedure
+POST /organizations/{orgId}/users/keys/v2-upgrades  [Api]

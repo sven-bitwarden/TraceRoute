@@ -1,0 +1,52 @@
+# confidence: medium — new minimal-API route plus a shared-group extraction are clear; the wider set comes from response-model serialization
+#   (PlanResponseModel gains a PrivilegedControls property, nested in OrganizationResponseModel / OrganizationSubscriptionResponseModel / PendingAnnualUpgradeResponseModel)
+#   and from two controller ctor changes. All producers of the response models enumerated by grep at SHA.
+# Changed members: OrganizationResponseModel ctor (new includePrivilegedControlsPlanFeatures), OrganizationSubscriptionResponseModel ctors + PamSeatMinimum (new);
+#   PlanResponseModel ctor (includePrivilegedControls) + PrivilegedControls property + PrivilegedControlsPlanFeaturesResponseModel (new);
+#   Billing OrganizationsController primary ctor (new SDK IFeatureService) + GetSubscription, IsOnPamSalesInitiatedTrial (removed private);
+#   PlansController primary ctor + Get; Api Startup.MapSubscriptionEndpoints (maps new group); BillingExtensions.IsOnPrivilegedControlsSalesInitiatedTrial /
+#   GetPrivilegedControlsSeatMinimum (new); Subscriptions.Organization: ChangePrivilegedControlsSeatsHandler, PrivilegedControlsSeatsRequest,
+#   OrganizationPrivilegedControlsEndpointsExtensions.MapOrganizationPrivilegedControlsEndpoints, OrganizationScopedEndpointGroup.MapOrganizationScopedGroup,
+#   IsOnPrivilegedControlsSalesInitiatedTrialQuery (all new); OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints (uses shared group);
+#   PrivilegedControlsSeatChangeSetFactory.CreateAsync (uses GetPrivilegedControlsSeatMinimum); AddOrganizationSubscriptions (2 new DI registrations).
+# PrivilegedControlsSeatChangeSetFactory.CreateAsync is also used by AddPrivilegedControlsToExistingSubscriptionCommand and AutoscalePrivilegedControlsSeatsCommand,
+#   but neither command has a production consumer at SHA (registered only): dead, reaches nothing more.
+
+# --- Minimal APIs (Api Startup.Configure -> MapSubscriptionEndpoints) ---
+# new: PUT handler -> ChangePrivilegedControlsSeatsHandler.HandleAsync -> IsOnPrivilegedControlsSalesInitiatedTrialQuery.Run + ChangePrivilegedControlsSeatsCommand.Run -> factory.CreateAsync
+minimal-api PUT /organizations/{organizationId:guid}/billing/subscription/privileged-controls  [Api]
+entry OrganizationPrivilegedControlsEndpointsExtensions.MapOrganizationPrivilegedControlsEndpoints  [minimal API]
+# MapOrganizationSubscriptionEndpoints now builds its group via MapOrganizationScopedGroup (same chain, extracted)
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/plan-change/preview  [Api]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/restart/preview  [Api]
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+entry Startup.Configure  [startup, Api]
+# DI: AddOrganizationSubscriptions registers the new handler and query
+entry Startup.ConfigureServices  [startup, Api]
+
+# --- Billing OrganizationsController: GetSubscription changed; primary ctor changed, so every action (ctor) ---
+GET /organizations/{id:guid}/subscription  [Api]
+GET /organizations/{id:guid}/license  [Api]
+POST /organizations/{id:guid}/upgrade  [Api]
+POST /organizations/{id}/sm-subscription  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+POST /organizations/{id:guid}/seat  [Api]
+POST /organizations/{id}/cancel  [Api]
+POST /organizations/{id:guid}/reinstate  [Api]
+
+# --- PlansController: Get changed (PlanResponseModel with includePrivilegedControls); primary ctor changed ---
+GET /plans  [Api]
+# ctor only
+GET /plans/premium  [Api]
+
+# --- serialization: actions returning OrganizationResponseModel (ctor changed; nested PlanResponseModel gains PrivilegedControls) ---
+# AdminConsole OrganizationsController
+GET /organizations/{id}  [Api]
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+PUT /organizations/{organizationId:guid}  [Api]
+PUT /organizations/{id}/collection-management  [Api]
+# SelfHostedOrganizationLicensesController.CreateLicenseAsync (plan null -> PlanResponseModel(organization); still serializes the new property)
+POST /organizations/licenses/self-hosted  [Api]

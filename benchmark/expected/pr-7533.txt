@@ -1,0 +1,11 @@
+# confidence: high — single controller; all changes inside SecretVersionsController (ctor + four actions + new private helpers)
+# Changed members: SecretVersionsController ctor (new IEventService, SDK IFeatureService deps), GetVersionsBySecretIdAsync, GetByIdAsync,
+# GetManyByIdsAsync, RestoreVersionAsync (log Secret_Retrieved / Secret_Edited events), LogSecretsEventAsync / LogSecretEventAsync (new, private).
+
+# direct: actions changed to log events
+GET /secrets/{secretId}/versions  [Api]
+GET /secret-versions/{id}  [Api]
+POST /secret-versions/get-by-ids  [Api]
+PUT /secrets/{secretId}/versions/restore  [Api]
+# ctor only: BulkDeleteAsync body unchanged, but the controller's constructor gained dependencies
+POST /secret-versions/delete  [Api]

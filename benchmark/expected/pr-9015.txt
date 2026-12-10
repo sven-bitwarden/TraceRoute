@@ -1,0 +1,9 @@
+# confidence: high — changed C# is CancelAccessRequestCommand.CancelAsync and EF AccessRequestRepository.RetractableRequests (private; used only by EF CancelAsync/CancelWithDecisionAsync); the only caller of either is the command, whose only caller is the PAM revoke minimal-API handler
+# Changed members: CancelAccessRequestCommand.CancelAsync (guard reorder, 400 -> 409 for extensions);
+#   EF AccessRequestRepository.RetractableRequests -> AccessRequestRepository.CancelAsync / CancelWithDecisionAsync (EF)
+# SQL sprocs AccessRequest_UpdateCancelled(WithDecision) changed too (not C#; Dapper callers unchanged) — same route anyway.
+
+# PAM access-requests (Api host, non-OSS builds only, behind FeatureFlagKeys.Pam)
+# AccessRequestEndpointsHandler.Revoke -> ICancelAccessRequestCommand.CancelAsync -> IAccessRequestRepository.CancelAsync / CancelWithDecisionAsync
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]

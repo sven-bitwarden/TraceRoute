@@ -1,0 +1,512 @@
+# confidence: medium — the direct changes are small, but two SQL views and two EF view queries feed IOrganizationUserRepository.GetManyDetailsByUserAsync/GetManyConfirmedAcceptedDetailsByUserAsync/GetDetailsByUserAsync
+#   and IProviderUserRepository.GetManyOrganizationDetailsByUserAsync, which sit under CurrentContext's org-permission checks (OrganizationOwner/Admin/User, Manage*, Access*, Edit/ViewSubscription,
+#   ProviderUserForOrgAsync, ProviderIdForOrg, OrganizationMembershipAsync), EventService (GetProviderIdAsync, LogUserEventAsync, LogSendEventAsync), the OrganizationAuthorization library
+#   (OrganizationRequirementHandler for every [Authorize<IOrganizationRequirement>]) and ~20 authorization handlers. The fan-out was enumerated with a name+receiver-type call graph over the
+#   source at SHA (extracted with git archive), stopping at controller actions/entry points, then reviewed by hand (false hits via Claims.* constants and nameof removed). Expect some noise in both directions.
+# Changed members: BaseProfileOrganizationResponseModel ctor + OrganizationKeyId (response of ProfileOrganizationResponseModel / ProfileProviderOrganizationResponseModel, nested in ProfileResponseModel,
+#   SyncResponseModel, PaymentResponseModel.UserProfile); IProfileOrganizationDetails/OrganizationUserOrganizationDetails/ProviderUserOrganizationDetails.OrganizationKeyId (new);
+#   EF OrganizationUserOrganizationDetailsViewQuery.Run / ProviderUserOrganizationDetailsViewQuery.Run (+ OrganizationKeyId projection);
+#   src/Sql views OrganizationUserOrganizationDetailsView / ProviderUserProviderOrganizationDetailsView (+ O.OrganizationKeyId) -> procs OrganizationUserOrganizationDetails_ReadByUserIdStatus,
+#   _ReadAcceptedConfirmedByUserId, _ReadByUserIdStatusOrganizationId, ProviderUserProviderOrganizationDetails_ReadByUserIdStatus (Dapper repo methods above; # via SQL);
+#   Organization.GetOrganizationKeyId (new, used only by SetOrganizationKeyIdCommand); OrganizationOwnerOrAdminRequirement (moved from Api to new OrganizationKeys library, namespace change);
+#   new OrganizationKeys library: SetOrganizationKeyIdCommand, SetOrganizationKeyIdHandler, SetOrganizationKeyIdRequest, RequestValidationEndpointFilter, OrganizationKeysEndpointsExtensions,
+#   OrganizationKeysServiceCollectionExtensions; Api Startup.ConfigureServices/Configure/MapOrganizationKeysEndpoints; OrganizationUsersKeysController (using change only).
+
+# --- New minimal API (OrganizationKeysEndpointsExtensions.MapOrganizationKeysEndpoints, prefix /organizations/{orgId:guid}/keys from Api Startup.MapOrganizationKeysEndpoints) ---
+minimal-api POST /organizations/{orgId:guid}/keys/organization-key-id  [Api]
+entry OrganizationKeysEndpointsExtensions.MapOrganizationKeysEndpoints  [minimal API]
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.Configure  [startup, Api]
+
+# --- Directly returning the changed response models (also reached via the repo methods) ---
+# GET /sync, GET /accounts/profile, GET /accounts/organizations, GET /organizations, POST /organizations/{id}/sm-subscription, /subscription, /subscribe-secrets-manager are in the list below.
+# PUT/POST /accounts/profile and /accounts/avatar return ProfileResponseModel with null org collections (serialization of the nested type only).
+# PaymentResponseModel (POST /organizations/{id}/storage, /upgrade, /seat) nests ProfileResponseModel (always null); those routes are in the list anyway.
+# OrganizationOwnerOrAdminRequirement (attribute): GET /organizations/{orgId}/users/keys/pending-v2-upgrades, POST .../v2-upgrades (in the list).
+
+# --- Minimal API routes reaching the changed repo methods (Api; PAM is mapped in non-OSS builds only) ---
+# Group-level RequireAuthorization(OrganizationBillingRequirement) via OrganizationScopedEndpointGroup -> OrganizationRequirementHandler -> provider-org lookup; handlers also log org events
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/plan-change/preview  [Api]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/restart/preview  [Api]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/privileged-controls/purchase  [Api]
+minimal-api PUT /organizations/{organizationId:guid}/billing/subscription/privileged-controls  [Api]
+minimal-api DELETE /organizations/{organizationId:guid}/billing/subscription/privileged-controls  [Api]
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+entry OrganizationPrivilegedControlsEndpointsExtensions.MapOrganizationPrivilegedControlsEndpoints  [minimal API]
+# PAM access rules: group RequireAuthorization(MemberRequirement), writes ManageAccessRulesRequirement; Post/Put/Delete also log PAM events (EventService.GetProviderIdAsync)
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}/bypassable-ciphers  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+# PAM audit: group RequireAuthorization(AccessAuditTrailRequirement)
+minimal-api GET /organizations/{orgId:guid}/audit  [Api]
+minimal-api GET /organizations/{orgId:guid}/audit/items  [Api]
+entry AuditEndpoints.MapAuditEndpoints  [minimal API]
+# PAM access-connector admin surface: group RequireAuthorization(ManageAccessConnectorRequirement) (PamEndpointsExtensions.WithPamAccessConnectorAdminDefaults); handlers also log events
+minimal-api GET /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/disable  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments/{targetSystemId:guid}  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/disable  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/pause  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+entry AccessConnectorEndpoints.MapAccessConnectorEndpoints  [minimal API]
+entry TargetSystemEndpoints.MapTargetSystemEndpoints  [minimal API]
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+# PAM handlers reaching CurrentContext permission checks / EventService.LogPamAccessEventAsync
+minimal-api GET /access-requests/inbox  [Api]
+minimal-api GET /access-requests/history  [Api]
+minimal-api GET /access-requests/{id:guid}  [Api]
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+minimal-api GET /leases/active  [Api]
+minimal-api GET /leases/history  [Api]
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+minimal-api POST /leases/{id:guid}/extend  [Api]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+minimal-api POST /access-connectors/rotation/jobs/{id:guid}/claim  [Api]
+entry RotationJobEndpoints.MapRotationJobEndpoints  [minimal API]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/success  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/failure  [Api]
+entry RotationAttemptEndpoints.MapRotationAttemptEndpoints  [minimal API]
+minimal-api PUT /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+entry RotationAttemptCipherEndpoints.MapRotationAttemptCipherEndpoints  [minimal API]
+
+# --- Non-HTTP entry points ---
+# Identity token issuance: BaseRequestValidator (LogUserEventAsync, TwoFactorAuthenticationValidator.RequiresTwoFactorAsync -> OrganizationMembershipAsync; UserDecryptionOptionsBuilder -> ProviderUserForOrgAsync)
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# ProfileService.GetProfileDataAsync / DynamicClientStore -> UserClientProvider.GetAsync -> CurrentContext.OrganizationMembershipAsync
+entry ProfileService.GetProfileDataAsync  [IdentityServer]
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer]
+# WebAuthn two-factor token provider (framework-called by UserManager) -> UserService.UpdateTwoFactorProviderAsync -> EventService.LogUserEventAsync
+entry WebAuthnTokenProvider.GenerateAsync  [token provider]
+entry WebAuthnTokenProvider.ValidateAsync  [token provider]
+# Quartz jobs logging org/send events or running org permission checks
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+entry PamLeaseExpirySweepJob.ExecuteJobAsync  [Quartz job]
+entry PamRotationSweepJob.ExecuteJobAsync  [Quartz job]
+# Dead (no production callers): UserService.AdminResetPasswordAsync, GroupService.DeleteAsync, AutoscalePrivilegedControlsSeatsCommand.Run, CurrentContext.EditPaymentMethods/AccessMembersTab.
+# Not listed: CurrentContextMiddleware.Invoke (only a false name match on Claims.OrganizationOwner).
+
+# --- Api controller routes ---
+DELETE /accounts  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync <- UserService.DeleteAsync
+DELETE /accounts/sso/{organizationId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- OrganizationService.DeleteSsoUserAsync
+DELETE /ciphers  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCipherEventsAsync <- CipherService.DeleteManyAsync
+DELETE /ciphers/admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditAllCiphersAsync <- CiphersController.CanDeleteOrRestoreCipherAsAdminAsync
+DELETE /ciphers/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCipherEventAsync <- CipherService.DeleteAsync
+DELETE /ciphers/{id}/admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditAllCiphersAsync <- CiphersController.CanDeleteOrRestoreCipherAsAdminAsync
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCipherEventAsync <- CipherService.DeleteAttachmentAsync
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditAllCiphersAsync <- CiphersController.CanDeleteOrRestoreCipherAsAdminAsync
+DELETE /organization/sponsorship/self-hosted/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+DELETE /organization/sponsorship/sponsored/{sponsoredOrgId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+DELETE /organization/sponsorship/{organizationId}  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+DELETE /organization/sponsorship/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+DELETE /organizations/connections/{organizationConnectionId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationConnectionsController.HasPermissionAsync
+DELETE /organizations/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+DELETE /organizations/{id}/two-factor/duo  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.ManagePolicies
+DELETE /organizations/{orgId}/collections  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCollectionEventsAsync <- DeleteCollectionCommand.DeleteManyAsync
+DELETE /organizations/{orgId}/collections/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCollectionEventAsync <- DeleteCollectionCommand.DeleteAsync
+DELETE /organizations/{orgId}/domain/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ManageSso <- OrganizationDomainController.ValidateOrganizationAccessAsync
+DELETE /organizations/{orgId}/groups  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogGroupEventsAsync <- DeleteGroupCommand.DeleteManyAsync
+DELETE /organizations/{orgId}/groups/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogGroupEventAsync <- DeleteGroupCommand.DeleteAsync
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- GroupService.DeleteUserAsync
+DELETE /organizations/{orgId}/invite-link  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationEventAsync <- DeleteOrganizationInviteLinkCommand.DeleteAsync
+DELETE /organizations/{orgId}/users  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationUser <- RemoveOrganizationUserCommand.RemoveUsersAsync
+DELETE /organizations/{orgId}/users/delete-account  [Api]  # GetManyOrganizationDetailsByUserAsync .. DeleteClaimedOrganizationUserAccountValidator.ValidateAsync <- DeleteClaimedOrganizationUserAccountCommand.DeleteManyUsersAsync
+DELETE /organizations/{orgId}/users/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. RemoveOrganizationUserCommand.RepositoryRemoveUserAsync <- RemoveOrganizationUserCommand.RemoveUserAsync
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]  # GetManyOrganizationDetailsByUserAsync .. DeleteClaimedOrganizationUserAccountCommand.DeleteManyUsersAsync <- DeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync
+DELETE /organizations/{organizationId:guid}/integrations/{integrationId:guid}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationIntegrationController.HasPermission
+DELETE /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations/{configurationId:guid}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationIntegrationConfigurationController.HasPermission
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationService.ReplaceAndUpdateCacheAsync <- RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider
+DELETE /public/members/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. RemoveOrganizationUserCommand.RepositoryRemoveUserAsync <- RemoveOrganizationUserCommand.RemoveUserAsync
+DELETE /reports/organizations/{organizationId}/{reportId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationReportsController.AuthorizeAsync <- OrganizationReportsController.GetAuthorizedReportAsync
+DELETE /reports/password-health-report-application  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- ReportsController.AuthorizeAsync
+DELETE /sends/{id}  [Api]  # GetManyDetailsByUserAsync .. NonAnonymousSendCommand.LogSendDeletedEventAsync <- NonAnonymousSendCommand.DeleteSendAsync
+DELETE /two-factor/authenticator  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- UserService.DisableTwoFactorProviderAsync
+DELETE /two-factor/duo  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- UserService.DisableTwoFactorProviderAsync
+DELETE /two-factor/email  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- UserService.DisableTwoFactorProviderAsync
+DELETE /two-factor/webauthn  [Api]  # GetManyDetailsByUserAsync .. UserService.UpdateTwoFactorProviderAsync <- DeleteTwoFactorWebAuthnCredentialCommand.DeleteTwoFactorWebAuthnCredentialAsync
+DELETE /two-factor/webauthn/all  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- UserService.DisableTwoFactorProviderAsync
+DELETE /two-factor/yubikey  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- UserService.DisableTwoFactorProviderAsync
+GET /account/billing/vnext/discounts  [Api]  # GetTierEligibilityAsync .. SubscriptionDiscountService.GetEligibleDiscountsAsync <- GetApplicableDiscountsQuery.Run
+GET /accounts/key-management/key-rotation-data  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync <- KeyRotationDataQuery.Run
+GET /accounts/organizations  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync
+GET /accounts/profile  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync
+GET /ciphers/organization-details  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CiphersController.CanAccessAllCiphersAsync
+GET /ciphers/organization-details/assigned  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CiphersController.CanAccessOrganizationCiphersAsync
+GET /ciphers/organization-details/logins  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CiphersController.CanAccessAllCiphersAsync
+GET /ciphers/{id}/attachment/{attachmentId}/admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditCiphersAsync <- CiphersController.CanEditCipherAsAdminAsync
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditCiphersAsync <- CiphersController.CanEditCipherAsAdminAsync
+GET /ciphers/{id}/events  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.AccessEventLogs
+GET /organization/sponsorship/self-hosted/{orgId}/sponsored  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organization/sponsorship/{sponsoringOrgId}/sponsored  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+GET /organization/sponsorship/{sponsoringOrgId}/sync-status  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+GET /organization/{orgId}/projects/{id}/events  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessEventLogs <- EventsController.ValidateOrganization
+GET /organization/{orgId}/secrets/{id}/events  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.AccessEventLogs
+GET /organization/{orgId}/service-account/{id}/events  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.AccessEventLogs
+GET /organizations  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync
+GET /organizations/connections/{organizationId}/{type}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationConnectionsController.HasPermissionAsync
+GET /organizations/{id:guid}/license  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+GET /organizations/{id:guid}/sso  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.ManageSso
+GET /organizations/{id:guid}/subscription  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.ViewSubscription
+GET /organizations/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+GET /organizations/{id}/access-policies/projects/potential-grantees  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- AccessClientQuery.GetAccessClientAsync
+GET /organizations/{id}/access-policies/service-accounts/potential-grantees  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- AccessClientQuery.GetAccessClientAsync
+GET /organizations/{id}/api-key-information/{type?}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationsController.HasApiKeyAccessAsync
+GET /organizations/{id}/events  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.AccessEventLogs
+GET /organizations/{id}/two-factor  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+GET /organizations/{orgId:guid}/sends/{id:guid}/events  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.AccessEventLogs
+GET /organizations/{orgId:guid}/users/{id:guid}/events  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.AccessEventLogs
+GET /organizations/{orgId}/auth-requests  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ManageResetPassword <- OrganizationAuthRequestsController.ValidateAdminRequest
+GET /organizations/{orgId}/collections  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/collections/access  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.GetProviderUserOrganizations <- CurrentContext.ProviderUserForOrgAsync
+GET /organizations/{orgId}/collections/details  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.GetProviderUserOrganizations <- CurrentContext.ProviderUserForOrgAsync
+GET /organizations/{orgId}/collections/{id}  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/collections/{id}/details  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/collections/{id}/users  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/domain  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.ManagePolicies
+GET /organizations/{orgId}/domain/mini  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.ManageSso
+GET /organizations/{orgId}/domain/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ManageSso <- OrganizationDomainController.ValidateOrganizationAccessAsync
+GET /organizations/{orgId}/groups  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/groups/details  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/groups/{id}  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/groups/{id}/details  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/groups/{id}/users  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/invite-link  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/policies  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.ManagePolicies
+GET /organizations/{orgId}/policies/{type}  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/private-key  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/users  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/users/keys/pending-v2-upgrades  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/users/mini-details  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/users/pending-auto-confirm  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/users/{id}  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{organizationId:guid}/billing  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.EditSubscription <- CurrentContext.ViewBillingHistory
+GET /organizations/{organizationId:guid}/billing/history  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.EditSubscription <- CurrentContext.ViewBillingHistory
+GET /organizations/{organizationId:guid}/billing/invoices  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.EditSubscription <- CurrentContext.ViewBillingHistory
+GET /organizations/{organizationId:guid}/billing/transactions  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.EditSubscription <- CurrentContext.ViewBillingHistory
+GET /organizations/{organizationId:guid}/billing/vnext/address  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{organizationId:guid}/billing/vnext/credit  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{organizationId:guid}/billing/vnext/metadata  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{organizationId:guid}/billing/vnext/self-host/metadata  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]  # GetManyOrganizationDetailsByUserAsync .. GetOrganizationWarningsQuery.GetInactiveSubscriptionWarningAsync <- GetOrganizationWarningsQuery.Run
+GET /organizations/{organizationId:guid}/integrations  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationIntegrationController.HasPermission
+GET /organizations/{organizationId:guid}/integrations/slack/redirect  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+GET /organizations/{organizationId:guid}/integrations/teams/redirect  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+GET /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationIntegrationConfigurationController.HasPermission
+GET /organizations/{organizationId:guid}/integrations/{integrationId:guid}/teams/channels  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+GET /organizations/{organizationId}/export  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /organizations/{organizationId}/projects  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+GET /organizations/{organizationId}/secrets  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+GET /organizations/{organizationId}/secrets/sync  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- AccessClientQuery.GetAccessClientAsync
+GET /organizations/{organizationId}/service-accounts  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+GET /organizations/{organizationId}/sm-counts  [Api]  # GetManyOrganizationDetailsByUserAsync .. AccessClientQuery.GetAccessClientAsync <- CountsController.GetAccessClientAsync
+GET /projects/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+GET /projects/{id}/access-policies/people  [Api]  # GetManyOrganizationDetailsByUserAsync .. AccessClientQuery.GetAccessClientAsync <- AccessPoliciesController.CheckUserHasWriteAccessToProjectAsync
+GET /projects/{projectId}/secrets  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+GET /projects/{projectId}/sm-counts  [Api]  # GetManyOrganizationDetailsByUserAsync .. AccessClientQuery.GetAccessClientAsync <- CountsController.GetAccessClientAsync
+GET /reports/member-access/{orgId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.AccessReports
+GET /reports/member-cipher-details/{orgId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- ReportsController.AuthorizeAsync
+GET /reports/organizations/{organizationId}/data/application/{reportId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- OrganizationReportsController.AuthorizeAsync
+GET /reports/organizations/{organizationId}/data/summary  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- OrganizationReportsController.AuthorizeAsync
+GET /reports/organizations/{organizationId}/data/summary/{reportId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- OrganizationReportsController.AuthorizeAsync
+GET /reports/organizations/{organizationId}/latest  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- OrganizationReportsController.AuthorizeAsync
+GET /reports/organizations/{organizationId}/{reportId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationReportsController.AuthorizeAsync <- OrganizationReportsController.GetAuthorizedReportAsync
+GET /reports/organizations/{organizationId}/{reportId}/file/download  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationReportsController.AuthorizeAsync <- OrganizationReportsController.GetAuthorizedReportAsync
+GET /reports/organizations/{organizationId}/{reportId}/file/renew  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationReportsController.AuthorizeAsync <- OrganizationReportsController.GetAuthorizedReportAsync
+GET /reports/password-health-report-applications/{orgId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- ReportsController.AuthorizeAsync
+GET /secret-versions/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- SecretVersionsController.GetAccessContextAsync
+GET /secrets/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+GET /secrets/{organizationId}/trash  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+GET /secrets/{secretId}/access-policies  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /secrets/{secretId}/versions  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- SecretVersionsController.GetAccessContextAsync
+GET /service-accounts/{id}  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /service-accounts/{id}/access-policies/people  [Api]  # GetManyOrganizationDetailsByUserAsync .. AccessClientQuery.GetAccessClientAsync <- AccessPoliciesController.CheckUserHasWriteAccessToServiceAccountAsync
+GET /service-accounts/{id}/access-tokens  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /service-accounts/{serviceAccountId}/sm-counts  [Api]  # GetManyOrganizationDetailsByUserAsync .. AccessClientQuery.GetAccessClientAsync <- CountsController.GetAccessClientAsync
+GET /sm/events/service-accounts/{serviceAccountId}  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+GET /sm/{organizationId}/export  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+GET /sync  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync
+PATCH /reports/organizations/{organizationId}/data/application/{reportId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- OrganizationReportsController.AuthorizeAsync
+PATCH /reports/organizations/{organizationId}/data/summary/{reportId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- OrganizationReportsController.AuthorizeAsync
+PATCH /reports/organizations/{organizationId}/{reportId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- OrganizationReportsController.AuthorizeAsync
+POST /account/billing/vnext/subscription  [Api]  # GetManyDetailsByUserAsync .. CreatePremiumCloudHostedSubscriptionCommand.CreateCustomerAsync <- CreatePremiumCloudHostedSubscriptionCommand.Run
+POST /accounts/avatar  [Api]  # response model (obsolete alias -> PutAvatar)
+POST /accounts/convert-to-key-connector  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- ConvertUserToKeyConnectorCommand.ConvertAsync
+POST /accounts/delete  [Api]  # GetManyDetailsByUserAsync .. UserService.DeleteAsync <- AccountsController.Delete
+POST /accounts/delete-recover-token  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync <- UserService.DeleteAsync
+POST /accounts/key-connector/enroll  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- ConvertUserToKeyConnectorCommand.ConvertAsync
+POST /accounts/key-management/regenerate-keys  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- RegenerateUserAsymmetricKeysCommand.RegenerateKeysAsync
+POST /accounts/password  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- UserService.ChangePasswordAsync
+POST /accounts/profile  [Api]  # response model (obsolete alias -> PutProfile)
+POST /accounts/set-key-connector-key  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync
+POST /accounts/set-password  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync
+POST /auth-requests  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- AuthRequestService.CreateAuthRequestAsync
+POST /auth-requests/admin-request  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- AuthRequestService.CreateAuthRequestAsync
+POST /ciphers  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+POST /ciphers/admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CiphersController.CanEditAllCiphersAsync
+POST /ciphers/attachment/validate/azure  [Api]  # GetManyOrganizationDetailsByUserAsync .. CipherService.DeleteAttachmentAsync <- CipherService.ValidateCipherAttachmentFile
+POST /ciphers/bulk-collections  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CiphersController.CanEditAllCiphersAsync
+POST /ciphers/create  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+POST /ciphers/delete  [Api]  # GetManyOrganizationDetailsByUserAsync .. CipherService.DeleteManyAsync <- CiphersController.DeleteMany
+POST /ciphers/delete-admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanDeleteOrRestoreCipherAsAdminAsync <- CiphersController.DeleteManyAdmin
+POST /ciphers/import-organization  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- ImportCiphersCommand.ImportIntoOrganizationalVaultAsync
+POST /ciphers/purge  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CiphersController.CanPurgeOrganizationVaultAsync
+POST /ciphers/share  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationUser <- CiphersController.PutShareMany
+POST /ciphers/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CipherService.SaveDetailsAsync <- CiphersController.Put
+POST /ciphers/{id}/admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditCipherAsAdminAsync <- CiphersController.PutAdmin
+POST /ciphers/{id}/attachment  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCipherEventAsync <- CipherService.CreateAttachmentAsync
+POST /ciphers/{id}/attachment-admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditCiphersAsync <- CiphersController.CanEditCipherAsAdminAsync
+POST /ciphers/{id}/attachment/v2  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditCiphersAsync <- CiphersController.CanEditCipherAsAdminAsync
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditCiphersAsync <- CiphersController.CanEditCipherAsAdminAsync
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]  # GetManyOrganizationDetailsByUserAsync .. CipherService.DeleteAttachmentAsync <- CiphersController.DeleteAttachment
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanDeleteOrRestoreCipherAsAdminAsync <- CiphersController.DeleteAttachmentAdmin
+POST /ciphers/{id}/attachment/{attachmentId}/share  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+POST /ciphers/{id}/collections  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationUser <- CiphersController.PutCollections
+POST /ciphers/{id}/collections-admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditItemsInCollections <- CiphersController.PutCollectionsAdmin
+POST /ciphers/{id}/collections_v2  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationUser <- CiphersController.PutCollections_vNext
+POST /ciphers/{id}/delete  [Api]  # GetManyOrganizationDetailsByUserAsync .. CipherService.DeleteAsync <- CiphersController.Delete
+POST /ciphers/{id}/delete-admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanDeleteOrRestoreCipherAsAdminAsync <- CiphersController.DeleteAdmin
+POST /ciphers/{id}/share  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationUser <- CiphersController.PutShare
+POST /devices  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync <- DeviceService.SaveAsync
+POST /devices/identifier/{identifier}/token  [Api]  # GetManyDetailsByUserAsync .. DeviceService.SaveAsync <- DevicesController.PutToken
+POST /devices/identifier/{identifier}/web-push-auth  [Api]  # GetManyDetailsByUserAsync .. DeviceService.SaveAsync <- DevicesController.PutWebPushAuth
+POST /devices/{identifier}/keys  [Api]  # GetManyDetailsByUserAsync .. DeviceService.SaveAsync <- DevicesController.PutKeys
+POST /devices/{id}  [Api]  # GetManyDetailsByUserAsync .. DeviceService.SaveAsync <- DevicesController.Put
+POST /emergency-access/{id}/password  [Api]  # GetManyOrganizationDetailsByUserAsync .. RemoveOrganizationUserCommand.RemoveUserAsync <- EmergencyAccessService.FinishRecoveryTakeoverAsync
+POST /organization/sponsorship/redeem  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]  # GetManyOrganizationDetailsByUserAsync .. CreateSponsorshipCommand.ValidateAdminInitiatedSponsorship <- CreateSponsorshipCommand.CreateSponsorshipAsync
+POST /organization/sponsorship/sponsored/{sponsoredOrgId}/remove  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationSponsorshipsController.RemoveSponsorship
+POST /organization/sponsorship/sync  [Api]  # GetManyOrganizationDetailsByUserAsync .. CloudSyncSponsorshipsCommand.RecordEvent <- CloudSyncSponsorshipsCommand.SyncOrganization
+POST /organization/sponsorship/{organizationId}/delete  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend-self  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]  # GetManyOrganizationDetailsByUserAsync .. CreateSponsorshipCommand.ValidateAdminInitiatedSponsorship <- CreateSponsorshipCommand.CreateSponsorshipAsync
+POST /organizations  [Api]  # GetTierEligibilityAsync .. OrganizationBillingService.Finalize <- CloudOrganizationSignUpCommand.SignUpOrganizationAsync
+POST /organizations/connections  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationConnectionsController.HasPermissionAsync
+POST /organizations/create-without-payment  [Api]  # GetTierEligibilityAsync .. OrganizationBillingService.Finalize <- CloudOrganizationSignUpCommand.SignUpOrganizationAsync
+POST /organizations/licenses/self-hosted/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+POST /organizations/users/invite-link/accept  [Api]  # GetManyOrganizationDetailsByUserAsync .. AcceptOrganizationInviteLinkCommand.PerformPostAcceptSideEffectsAsync <- AcceptOrganizationInviteLinkCommand.AcceptAsync
+POST /organizations/users/invite-link/confirm  [Api]  # GetManyOrganizationDetailsByUserAsync .. ConfirmOrganizationInviteLinkCommand.PerformPostConfirmSideEffectsAsync <- ConfirmOrganizationInviteLinkCommand.ConfirmAsync
+POST /organizations/{id:guid}/reinstate  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.EditSubscription
+POST /organizations/{id:guid}/seat  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.EditSubscription
+POST /organizations/{id:guid}/sso  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.ManageSso
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]  # GetDetailsByUserAsync .. IOrganizationUserRepository.GetDetailsByUserAsync <- OrganizationsController.GetProfileOrganizationResponseModelAsync
+POST /organizations/{id:guid}/subscription  [Api]  # GetDetailsByUserAsync .. IOrganizationUserRepository.GetDetailsByUserAsync <- OrganizationsController.GetProfileOrganizationResponseModelAsync
+POST /organizations/{id:guid}/upgrade  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.EditSubscription
+POST /organizations/{id}/api-key  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationsController.HasApiKeyAccessAsync
+POST /organizations/{id}/cancel  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.EditSubscription
+POST /organizations/{id}/keys  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ManageResetPassword <- OrganizationUpdateKeysCommand.UpdateOrganizationKeysAsync
+POST /organizations/{id}/leave  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+POST /organizations/{id}/rotate-api-key  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationsController.HasApiKeyAccessAsync
+POST /organizations/{id}/sm-subscription  [Api]  # GetDetailsByUserAsync .. IOrganizationUserRepository.GetDetailsByUserAsync <- OrganizationsController.GetProfileOrganizationResponseModelAsync
+POST /organizations/{id}/storage  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.EditSubscription
+POST /organizations/{id}/two-factor/duo  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ManagePolicies <- TwoFactorController.PutOrganizationDuo
+POST /organizations/{id}/two-factor/get-duo  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.ManagePolicies
+POST /organizations/{orgId}/auth-requests  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ManageResetPassword <- OrganizationAuthRequestsController.ValidateAdminRequest
+POST /organizations/{orgId}/auth-requests/deny  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ManageResetPassword <- OrganizationAuthRequestsController.ValidateAdminRequest
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ManageResetPassword <- OrganizationAuthRequestsController.ValidateAdminRequest
+POST /organizations/{orgId}/collections  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.GetProviderUserOrganizations <- CurrentContext.ProviderUserForOrgAsync
+POST /organizations/{orgId}/collections/bulk-access  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCollectionEventsAsync <- BulkAddCollectionAccessCommand.AddAccessAsync
+POST /organizations/{orgId}/domain  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ManageSso <- OrganizationDomainController.ValidateOrganizationAccessAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync
+POST /organizations/{orgId}/groups  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogGroupEventAsync <- CreateGroupCommand.CreateGroupAsync
+POST /organizations/{orgId}/invite-link  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationEventAsync <- CreateOrganizationInviteLinkCommand.CreateAsync
+POST /organizations/{orgId}/invite-link/refresh  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationEventAsync <- RefreshOrganizationInviteLinkCommand.RefreshAsync
+POST /organizations/{orgId}/users/account-recovery-details  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]  # GetManyOrganizationDetailsByUserAsync .. BulkAutomaticallyConfirmOrganizationUsersCommand.LogOrganizationUserConfirmedEventsAsync <- BulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync
+POST /organizations/{orgId}/users/confirm  [Api]  # GetManyOrganizationDetailsByUserAsync .. ConfirmOrganizationUserCommand.SaveChangesToDatabaseAsync <- ConfirmOrganizationUserCommand.ConfirmUsersAsync
+POST /organizations/{orgId}/users/invite  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationService.ValidateOrganizationUserUpdatePermissions <- OrganizationService.InviteUsersAsync
+POST /organizations/{orgId}/users/keys/v2-upgrades  [Api]  # GetManyOrganizationDetailsByUserAsync .. ApplyOrganizationUserV2UpgradesCommand.LogUnenrollmentsAsync <- ApplyOrganizationUserV2UpgradesCommand.ApplyAsync
+POST /organizations/{orgId}/users/public-keys  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organizations/{orgId}/users/reinvite  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+POST /organizations/{orgId}/users/send-invite  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventsAsync <- InviteStagedOrganizationUsersCommand.RunAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]  # GetManyOrganizationDetailsByUserAsync .. BulkAutomaticallyConfirmOrganizationUsersCommand.LogOrganizationUserConfirmedEventsAsync <- BulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]  # GetManyOrganizationDetailsByUserAsync .. ConfirmOrganizationUserCommand.SaveChangesToDatabaseAsync <- ConfirmOrganizationUserCommand.ConfirmUserAsync
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- UpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]  # GetManyOrganizationDetailsByUserAsync .. InitPendingOrganizationCommand.SendNotificationsAsync <- InitPendingOrganizationCommand.InitPendingOrganizationAsync
+POST /organizations/{organizationId:guid}/billing/change-frequency  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.EditSubscription
+POST /organizations/{organizationId:guid}/billing/setup-business-unit  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organizations/{organizationId:guid}/billing/vnext/credit/bitpay  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]  # GetManyOrganizationDetailsByUserAsync .. RestartSubscriptionCommand.RestartSubscriptionAsync <- RestartSubscriptionCommand.Run
+POST /organizations/{organizationId:guid}/integrations  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationIntegrationController.HasPermission
+POST /organizations/{organizationId:guid}/integrations/slack/complete  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+POST /organizations/{organizationId:guid}/integrations/teams/complete  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationIntegrationConfigurationController.HasPermission
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations/{configurationId:guid}/delete  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationIntegrationConfigurationController.HasPermission <- OrganizationIntegrationConfigurationController.DeleteAsync
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/delete  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationIntegrationController.HasPermission <- OrganizationIntegrationController.DeleteAsync
+POST /organizations/{organizationId}/projects  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organizations/{organizationId}/secrets  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /organizations/{organizationId}/service-accounts  [Api]  # GetManyOrganizationDetailsByUserAsync .. UpdateSecretsManagerSubscriptionCommand.FinalizeSubscriptionAdjustmentAsync <- UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+POST /projects/delete  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /providers/{providerId:guid}/clients  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationService.InviteUsersAsync <- ProviderService.CreateOrganizationAsync
+POST /providers/{providerId:guid}/clients/existing  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+POST /providers/{providerId:guid}/organizations  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationService.InviteUsersAsync <- ProviderService.CreateOrganizationAsync
+POST /providers/{providerId:guid}/organizations/add  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+POST /public/groups  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogGroupEventAsync <- CreateGroupCommand.CreateGroupAsync
+POST /public/members  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventsAsync <- InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync
+POST /public/members/{id}/restore  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- RestoreOrganizationUserCommand.RestoreUserAsync
+POST /public/members/{id}/revoke  [Api]  # GetManyOrganizationDetailsByUserAsync .. RevokeOrganizationUsersValidator.ValidateAsync <- RevokeOrganizationUserCommand.RevokeUsersAsync
+POST /public/organization/import  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventsAsync <- ImportOrganizationUsersAndGroupsCommand.ImportAsync
+POST /reports/organizations/{organizationId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- OrganizationReportsController.AuthorizeAsync
+POST /reports/organizations/{organizationId}/{reportId}/file  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationReportsController.AuthorizeAsync <- OrganizationReportsController.GetAuthorizedReportAsync
+POST /reports/password-health-report-applications  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.AccessReports <- ReportsController.AuthorizeAsync
+POST /request-access/request-sm-access  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+POST /secret-versions/delete  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- SecretVersionsController.GetAccessContextAsync
+POST /secret-versions/get-by-ids  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- SecretVersionsController.GetAccessContextAsync
+POST /secrets/delete  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /secrets/get-by-ids  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /secrets/{organizationId}/trash/empty  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+POST /secrets/{organizationId}/trash/restore  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+POST /sends  [Api]  # GetManyDetailsByUserAsync .. NonAnonymousSendCommand.LogSendCreatedEventAsync <- NonAnonymousSendCommand.SaveSendAsync
+POST /sends/access  [Api]  # GetManyDetailsByUserAsync .. CurrentContext.OrganizationMembershipAsync <- EventService.LogSendEventAsync
+POST /sends/access/file/{fileId}  [Api]  # GetManyDetailsByUserAsync .. CurrentContext.OrganizationMembershipAsync <- EventService.LogSendEventAsync
+POST /sends/file/v2  [Api]  # GetManyDetailsByUserAsync .. NonAnonymousSendCommand.SaveSendAsync <- NonAnonymousSendCommand.SaveFileSendAsync
+POST /sends/file/validate/azure  [Api]  # GetManyDetailsByUserAsync .. NonAnonymousSendCommand.SaveSendAsync <- NonAnonymousSendCommand.ConfirmFileSize
+POST /sends/{id}/file/{fileId}  [Api]  # GetManyDetailsByUserAsync .. NonAnonymousSendCommand.ConfirmFileSize <- NonAnonymousSendCommand.UploadFileToExistingSendAsync
+POST /service-accounts/delete  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /service-accounts/{id}/access-tokens  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /service-accounts/{id}/access-tokens/revoke  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+POST /sm/{organizationId}/import  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationAdmin
+POST /sso-jit-provision-finish/key-connector  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync
+POST /sso-jit-provision-finish/password  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync
+POST /sso-jit-provision-finish/trusted-device  [Api]  # GetManyDetailsByUserAsync .. DeviceService.SaveAsync <- FinishSsoJitProvisionTrustedDeviceCommand.FinishProvisionAsync
+POST /two-factor/authenticator  [Api]  # GetManyDetailsByUserAsync .. UserService.UpdateTwoFactorProviderAsync <- TwoFactorController.PutAuthenticator
+POST /two-factor/duo  [Api]  # GetManyDetailsByUserAsync .. UserService.UpdateTwoFactorProviderAsync <- TwoFactorController.PutDuo
+POST /two-factor/email  [Api]  # GetManyDetailsByUserAsync .. UserService.UpdateTwoFactorProviderAsync <- TwoFactorController.PutEmail
+POST /two-factor/get-webauthn-challenge  [Api]  # GetManyDetailsByUserAsync .. UserService.UpdateTwoFactorProviderAsync <- StartTwoFactorWebAuthnRegistrationCommand.StartTwoFactorWebAuthnRegistrationAsync
+POST /two-factor/webauthn  [Api]  # GetManyDetailsByUserAsync .. CompleteTwoFactorWebAuthnRegistrationCommand.CompleteTwoFactorWebAuthnRegistrationAsync <- TwoFactorController.PutWebAuthn
+POST /two-factor/yubikey  [Api]  # GetManyDetailsByUserAsync .. UserService.UpdateTwoFactorProviderAsync <- TwoFactorController.PutYubiKey
+PUT /accounts/avatar  [Api]  # response model: ProfileResponseModel (serialization; collections null)
+PUT /accounts/profile  [Api]  # response model: ProfileResponseModel nests ProfileOrganizationResponseModel (serialization; collections null)
+PUT /accounts/update-tde-offboarding-password  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync <- TdeOffboardingPasswordCommand.UpdateTdeOffboardingPasswordAsync
+PUT /accounts/update-temp-password  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- ReplaceAdminSetTemporaryPasswordCommand.ReplaceTemporaryPasswordAsync
+PUT /auth-requests/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- AuthRequestService.UpdateAuthRequestAsync
+PUT /ciphers/delete  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCipherEventsAsync <- CipherService.SoftDeleteManyAsync
+PUT /ciphers/delete-admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditAllCiphersAsync <- CiphersController.CanDeleteOrRestoreCipherAsAdminAsync
+PUT /ciphers/restore  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCipherEventsAsync <- CipherService.RestoreManyAsync
+PUT /ciphers/restore-admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditAllCiphersAsync <- CiphersController.CanDeleteOrRestoreCipherAsAdminAsync
+PUT /ciphers/share  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+PUT /ciphers/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCipherEventAsync <- CipherService.SaveDetailsAsync
+PUT /ciphers/{id}/admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditCiphersAsync <- CiphersController.CanEditCipherAsAdminAsync
+PUT /ciphers/{id}/collections  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+PUT /ciphers/{id}/collections-admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditAllCiphersAsync <- CiphersController.CanEditItemsInCollections
+PUT /ciphers/{id}/collections_v2  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+PUT /ciphers/{id}/delete  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCipherEventAsync <- CipherService.SoftDeleteAsync
+PUT /ciphers/{id}/delete-admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditAllCiphersAsync <- CiphersController.CanDeleteOrRestoreCipherAsAdminAsync
+PUT /ciphers/{id}/restore  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCipherEventAsync <- CipherService.RestoreAsync
+PUT /ciphers/{id}/restore-admin  [Api]  # GetManyOrganizationDetailsByUserAsync .. CiphersController.CanEditAllCiphersAsync <- CiphersController.CanDeleteOrRestoreCipherAsAdminAsync
+PUT /ciphers/{id}/share  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- CurrentContext.OrganizationUser
+PUT /devices/identifier/{identifier}/token  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync <- DeviceService.SaveAsync
+PUT /devices/identifier/{identifier}/web-push-auth  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync <- DeviceService.SaveAsync
+PUT /devices/{identifier}/keys  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync <- DeviceService.SaveAsync
+PUT /devices/{id}  [Api]  # GetManyDetailsByUserAsync .. IOrganizationUserRepository.GetManyDetailsByUserAsync <- DeviceService.SaveAsync
+PUT /organizations/connections/{organizationConnectionId}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationConnectionsController.HasPermissionAsync
+PUT /organizations/{id}/collection-management  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+PUT /organizations/{id}/two-factor/duo  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- CurrentContext.ManagePolicies
+PUT /organizations/{orgId}/collections/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.GetProviderUserOrganizations <- CurrentContext.ProviderUserForOrgAsync
+PUT /organizations/{orgId}/groups/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogGroupEventAsync <- UpdateGroupCommand.UpdateGroupAsync
+PUT /organizations/{orgId}/invite-link  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationEventAsync <- UpdateOrganizationInviteLinkCommand.UpdateAsync
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]  # GetManyOrganizationDetailsByUserAsync .. UpdateInviteSupportConfirmCommand.LogConfirmationSupportEventAsync <- UpdateInviteSupportConfirmCommand.UpdateAsync
+PUT /organizations/{orgId}/policies/{type}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- SavePolicyRequest.ToSavePolicyModelAsync
+PUT /organizations/{orgId}/users/enable-pam  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]  # GetManyOrganizationDetailsByUserAsync .. UpdateSecretsManagerSubscriptionCommand.FinalizeSubscriptionAdjustmentAsync <- UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+PUT /organizations/{orgId}/users/restore  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- RestoreOrganizationUserCommand.RestoreUsersAsync
+PUT /organizations/{orgId}/users/revoke  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+PUT /organizations/{orgId}/users/revoke-self  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- SelfRevokeOrganizationUserCommand.SelfRevokeUserAsync
+PUT /organizations/{orgId}/users/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- GetActingUserForOrganizationQuery.GetActingUserAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- AdminRecoverAccountCommand.RecoverAccountAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- RestoreOrganizationUserCommand.RestoreUserAsync
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- RestoreOrganizationUserCommand.RestoreUserAsync
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- UpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync
+PUT /organizations/{organizationId:guid}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.ProviderUserForOrgAsync <- CurrentContext.OrganizationOwner
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+PUT /organizations/{organizationId:guid}/integrations/{integrationId:guid}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationIntegrationController.HasPermission
+PUT /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations/{configurationId:guid}  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- OrganizationIntegrationConfigurationController.HasPermission
+PUT /projects/{id}  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+PUT /projects/{id}/access-policies/people  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+PUT /public/collections/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogCollectionEventAsync <- UpdateCollectionCommand.UpdateAsync
+PUT /public/groups/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogGroupEventAsync <- UpdateGroupCommand.UpdateGroupAsync
+PUT /public/members/{id}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- UpdateOrganizationUserCommand.UpdateUserAsync
+PUT /public/members/{id}/group-ids  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- UpdateOrganizationUserGroupsCommand.UpdateUserGroupsAsync
+PUT /public/organization/subscription  [Api]  # GetManyOrganizationDetailsByUserAsync .. OrganizationService.AdjustStorageAsync <- OrganizationController.UpdatePasswordManagerAsync
+PUT /public/policies/{type}  [Api]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogPolicyEventAsync <- SavePolicyCommand.SaveAsync
+PUT /secrets/{id}  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+PUT /secrets/{secretId}/versions/restore  [Api]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationAdmin <- SecretVersionsController.GetAccessContextAsync
+PUT /sends/{id}  [Api]  # GetManyDetailsByUserAsync .. NonAnonymousSendCommand.LogSendCreatedEventAsync <- NonAnonymousSendCommand.SaveSendAsync
+PUT /sends/{id}/remove-auth  [Api]  # GetManyDetailsByUserAsync .. NonAnonymousSendCommand.LogSendCreatedEventAsync <- NonAnonymousSendCommand.SaveSendAsync
+PUT /sends/{id}/remove-password  [Api]  # GetManyDetailsByUserAsync .. NonAnonymousSendCommand.SaveSendAsync <- SendsController.PutRemoveAuth
+PUT /service-accounts/{id}  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+PUT /service-accounts/{id}/access-policies/people  [Api]  # authz: [Authorize<org requirement>] or AuthorizeAsync(requirement) -> handler -> CurrentContext/OrganizationContext provider-org lookup
+PUT /two-factor/authenticator  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- UserService.UpdateTwoFactorProviderAsync
+PUT /two-factor/duo  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- UserService.UpdateTwoFactorProviderAsync
+PUT /two-factor/email  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- UserService.UpdateTwoFactorProviderAsync
+PUT /two-factor/webauthn  [Api]  # GetManyDetailsByUserAsync .. UserService.UpdateTwoFactorProviderAsync <- CompleteTwoFactorWebAuthnRegistrationCommand.CompleteTwoFactorWebAuthnRegistrationAsync
+PUT /two-factor/yubikey  [Api]  # GetManyDetailsByUserAsync .. EventService.LogUserEventAsync <- UserService.UpdateTwoFactorProviderAsync
+
+# --- Admin controller routes ---
+POST /Organizations/DeleteInitiation  [Admin]  # GetDetailsByUserAsync .. IOrganizationUserRepository.GetDetailsByUserAsync <- OrganizationInitiateDeleteCommand.InitiateDeleteAsync
+POST /Organizations/Edit  [Admin]  # GetManyOrganizationDetailsByUserAsync .. EventService.GetProviderIdAsync <- EventService.LogOrganizationEventAsync
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]  # GetManyOrganizationDetailsByUserAsync .. OrganizationService.ReplaceAndUpdateCacheAsync <- RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider
+POST /ProviderOrganizations/Delete  [Admin]  # GetManyOrganizationDetailsByUserAsync .. OrganizationService.ReplaceAndUpdateCacheAsync <- RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider
+POST /Providers/CreateOrganization  [Admin]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogOrganizationUserEventAsync <- ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync
+POST /organizations/billing/{organizationId:guid}/trial/extend  [Admin]  # GetManyOrganizationDetailsByUserAsync .. OrganizationService.UpdateExpirationDateAsync <- ExtendOrganizationTrialCommand.Run
+
+# --- Billing controller routes ---
+POST /stripe/webhook  [Billing]  # GetManyOrganizationDetailsByUserAsync .. SubscriptionUpdatedHandler.HandleAsync <- StripeEventProcessor.ProcessEventAsync
+
+# --- Events controller routes ---
+POST /collect  [Events]  # GetManyDetailsByUserAsync .. CurrentContext.OrganizationMembershipAsync <- EventService.LogUserEventAsync
+
+# --- Scim controller routes ---
+DELETE /v2/{organizationId}/groups/{id}  [Scim]  # GetManyOrganizationDetailsByUserAsync .. EventService.LogGroupEventAsync <- DeleteGroupCommand.DeleteGroupAsync
+DELETE /v2/{organizationId}/users/{id}  [Scim]  # GetManyOrganizationDetailsByUserAsync .. RemoveOrganizationUserCommand.RepositoryRemoveUserAsync <- RemoveOrganizationUserCommand.RemoveUserAsync
+PATCH /v2/{organizationId}/groups/{id}  [Scim]  # GetManyOrganizationDetailsByUserAsync .. PatchGroupCommand.HandleOperationAsync <- PatchGroupCommand.PatchGroupAsync
+PATCH /v2/{organizationId}/users/{id}  [Scim]  # GetManyOrganizationDetailsByUserAsync .. PatchUserCommand.HandleActiveOperationAsync <- PatchUserCommand.PatchUserAsync
+POST /v2/{organizationId}/groups  [Scim]  # GetManyOrganizationDetailsByUserAsync .. CreateGroupCommand.CreateGroupAsync <- PostGroupCommand.PostGroupAsync
+POST /v2/{organizationId}/users  [Scim]  # GetManyOrganizationDetailsByUserAsync .. PostUserCommand.InviteScimOrganizationUserAsync <- PostUserCommand.PostUserAsync
+PUT /v2/{organizationId}/groups/{id}  [Scim]  # GetManyOrganizationDetailsByUserAsync .. UpdateGroupCommand.UpdateGroupAsync <- PutGroupCommand.PutGroupAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]  # GetManyOrganizationDetailsByUserAsync .. CurrentContext.OrganizationOwner <- RestoreOrganizationUserCommand.RestoreUserAsync
+
+# --- Sso controller routes ---
+GET /Account/ExternalCallback  [Sso]  # GetManyDetailsByUserAsync .. UserService.UpdateTwoFactorProviderAsync <- AccountController.CreateUserAndOrgUserConditionallyAsync
+
+# --- SeederApi controller routes ---
+POST /seed  [SeederApi]  # GetTierEligibilityAsync .. OrganizationStripeBillingScene.SeedAsync <- SceneExecutor.ExecuteAsync

@@ -1,0 +1,24 @@
+# confidence: high — two Core command bodies changed (AcceptOrganizationInviteLinkCommand private helpers under AcceptAsync; AcceptOrgUserCommand.AcceptOrgUserAsync); all callers enumerated via grep, all end in Api controllers
+# Changed members: AcceptOrganizationInviteLinkCommand.AcceptExistingOrgUserAsync, .CreateNewMembershipAsync (private, reached via AcceptAsync);
+#   AcceptOrgUserCommand.AcceptOrgUserAsync (also called internally by AcceptOrgUserByEmailTokenAsync / ByOrgIdAsync / ByOrgSsoIdAsync)
+
+# IAcceptOrganizationInviteLinkCommand.AcceptAsync
+POST /organizations/users/invite-link/accept  [Api]
+
+# IAcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync -> AcceptOrgUserAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# IAcceptOrgUserCommand.AcceptOrgUserByOrgIdAsync -> AcceptOrgUserAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+
+# FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync and SetInitialMasterPasswordCommandV1.SetInitialMasterPasswordAsync -> AcceptOrgUserAsync
+POST /accounts/set-password  [Api]
+POST /sso-jit-provision-finish/password  [Api]
+
+# SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync and UserService.SetKeyConnectorKeyAsync (IUserService) -> AcceptOrgUserAsync
+POST /sso-jit-provision-finish/key-connector  [Api]
+POST /accounts/set-key-connector-key  [Api]
+
+# FinishSsoJitProvisionTrustedDeviceCommand.FinishProvisionAsync -> AcceptOrgUserByOrgIdAsync -> AcceptOrgUserAsync
+POST /sso-jit-provision-finish/trusted-device  [Api]
+
+# Note: AcceptOrgUserByOrgSsoIdAsync has no callers outside tests.

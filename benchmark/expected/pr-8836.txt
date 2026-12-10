@@ -1,0 +1,66 @@
+# confidence: high — change is confined to two Api controllers plus a static helper (PartialCipherSupport.IsSupportedBy) with exactly two call sites; intra-controller private-helper closure enumerated mechanically and spot-checked
+# Changed members: PartialCipherSupport.IsSupportedBy/_minimumVersion/MeetsMinimumVersion (Core),
+#   Constants.PamPartialCipherMinimumVersion, FeatureFlagKeys.PamBrowserPartialCiphers (new consts, used only here),
+#   CiphersController ctor/_featureService (ctor only stores) + ClientSupportsPartialCiphers property,
+#   SyncController.FilterCiphersUnsupportedByClient.
+# CiphersController.ClientSupportsPartialCiphers is reached via private helpers AuthorizeReadOrThrowAsync,
+#   AuthorizeAdminReadOrThrowAsync, AuthorizeWriteReturnOrThrowAsync, AuthorizeAdminWriteReturnOrThrowAsync,
+#   VisibleToClient, and the Build*ResponseAsync wrappers over them.
+
+# --- SyncController (Api) ---
+# Get -> FilterCiphersUnsupportedByClient -> PartialCipherSupport.IsSupportedBy
+GET /sync  [Api]
+
+# --- CiphersController (Api): single-cipher reads (AuthorizeReadOrThrowAsync / AuthorizeAdminReadOrThrowAsync) ---
+GET /ciphers/{id}  [Api]
+GET /ciphers/{id}/admin  [Api]
+GET /ciphers/{id}/details  [Api]
+GET /ciphers/{id}/full-details  [Api]
+# --- CiphersController: list reads (VisibleToClient) ---
+GET /ciphers  [Api]
+GET /ciphers/organization-details  [Api]
+GET /ciphers/organization-details/logins  [Api]
+GET /ciphers/organization-details/assigned  [Api]
+
+# --- CiphersController: write-returns (BuildWriteReturn*ResponseAsync / Authorize*WriteReturnOrThrowAsync) ---
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+PUT /ciphers/{id}/partial  [Api]
+POST /ciphers/{id}/partial  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+PUT /ciphers/{id}/archive  [Api]
+PUT /ciphers/{id}/unarchive  [Api]
+PUT /ciphers/{id}/restore  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+# attachments: v2 upload returns CipherResponse/CipherMiniResponse built via the write-return helpers
+POST /ciphers/{id}/attachment/v2  [Api]
+POST /ciphers/{id}/attachment  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+
+# --- CiphersController: bulk write-returns (VisibleToClient, BuildCipherResponsesAsync) ---
+PUT /ciphers/archive  [Api]
+PUT /ciphers/unarchive  [Api]
+PUT /ciphers/restore  [Api]
+PUT /ciphers/restore-admin  [Api]
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+
+# Not reached (no ClientSupportsPartialCiphers path): delete/delete-admin/bulk delete, move, purge,
+#   bulk-collections, attachment renew/get/download/share/azure-validate, PostFileForExistingAttachment.
+# CiphersController ctor change only stores IFeatureService; no ctor-only routes added.

@@ -1,0 +1,11 @@
+# confidence: high — one behavioural change site (Saml2OptionsExtensions.CouldHandleAsync), whose only caller is SsoAuthenticationMiddleware.Invoke (git grep at SHA); the rest is file moves and new helpers called only from it
+# Changed members: Saml2OptionsExtensions.CouldHandleAsync (WantAssertionsSigned branch now flag-gated: PM42982 on -> Saml2AssertionSignatureVerifier.EnsureAssertionsSigned);
+#   Saml2AssertionSignatureVerifier (new: EnsureAssertionsSigned, IsAuthnResponse, GetAssertionElements, IsSignedByIdentityProvider, HasErrorStatus);
+#   Saml2EncryptedAssertionDecryptor (new: static DecryptMethod reflection, TryDecryptAssertion); Saml2ResponseTypes (new consts); FeatureFlagKeys.PM42982_WantAssertionsSigned (new const);
+#   Saml2EncryptedAssertionInspector (doc comments only); Saml2AssertionMetrics (moved, unchanged).
+# SamlClaimTypes, SamlNameIdFormats, SamlPropertyKeys, Saml2KeyTransportEncryptionAlgorithms moved verbatim into Saml2Constants.cs (same namespace, same values):
+#   no behaviour change, so their users (Sso AccountController, DynamicAuthenticationSchemeProvider, Saml2EncryptedAssertionInspector) are not listed.
+
+# SsoAuthenticationMiddleware.Invoke -> Saml2Options.CouldHandleAsync -> EnsureAssertionsSigned -> IsSignedByIdentityProvider -> Saml2EncryptedAssertionDecryptor.TryDecryptAssertion
+# Runs on every Sso request; the changed code only on SAML ACS posts under /saml2/{scheme} when the org wants signed assertions (Sustainsys handler endpoints, not controller routes).
+entry SsoAuthenticationMiddleware.Invoke  [middleware]

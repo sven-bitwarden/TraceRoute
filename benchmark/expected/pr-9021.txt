@@ -1,0 +1,145 @@
+# confidence: medium — fan-out traced by hand through IHasPremiumAccessQuery, UserService.CanAccessPremium/HasPremiumFromOrganization, TwoFactorIsEnabledQuery (all overloads), the Duo/Yubico token providers via UserManager, and the startup DI change; a few policy-save callers were excluded because they pass a fixed non-TwoFactor policy type, and the authenticator verify route was excluded because the provider is picked by name
+# Changed: HasPremiumAccessQuery.HasPremiumAccessAsync (both overloads) + new private helpers, UserService.CanAccessPremium, EF UserRepository.GetPremiumAccessByIdsAsync (also reached via GetPremiumAccessAsync -> HasPremiumFromOrganizationAsync), UserPremiumAccess.ReversePremiumTrialEndDate, ServiceCollectionExtensions.AddPremiumQueries. HasPremiumAccessQuery ctor only stores deps. Constants/IUserService/IHasPremiumAccessQuery changes are doc-only.
+
+# --- Sends: IHasPremiumAccessQuery.HasPremiumAccessAsync(Guid) called directly by SendsController ---
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+# PostFile also reaches UserService.CanAccessPremium via NonAnonymousSendCommand.SaveFileSendAsync -> SendValidationService.StorageRemainingForSendAsync
+PUT /sends/{id}  [Api]
+
+# --- Cipher attachments: CipherService.ValidateCipherEditForAttachmentAsync -> StorageBytesRemainingForCipherAsync -> UserService.CanAccessPremium ---
+POST /ciphers/{id}/attachment/v2  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+
+# --- Emergency access: EmergencyAccessService.InviteAsync / SaveAsync -> UserService.CanAccessPremium ---
+PUT /emergency-access/{id}  [Api]
+POST /emergency-access/invite  [Api]
+
+# --- Profile / sync: TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync(user) and UserService.HasPremiumFromOrganization (-> HasPremiumFromOrganizationAsync -> changed EF GetPremiumAccessByIdsAsync) ---
+GET /accounts/profile  [Api]
+PUT /accounts/profile  [Api]
+PUT /accounts/avatar  [Api]
+GET /sync  [Api]
+
+# --- Admin portal: TwoFactorIsEnabledQuery (bulk ids and single user); conventional routing, no verb attribute ---
+ANY /Users/Index  [Admin]
+ANY /Users/View  [Admin]
+ANY /Users/Edit  [Admin]
+# only the unattributed GET-style Edit(Guid) calls the query; the [HttpPost] Edit overload does not
+
+# --- Startup: AddBillingOperations -> AddPremiumQueries (added TryAddSingleton(TimeProvider.System)) ---
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+
+# S2: two-factor / Identity subtree (fork result)
+
+# TwoFactorController (Api) - [Route("two-factor")]
+# ValidateUserHasPremiumAsync -> IUserService.CanAccessPremium
+PUT /two-factor/yubikey  [Api]
+# also via ValidateYubiKeyAsync -> UserManager.VerifyTwoFactorTokenAsync(YubiKey) -> YubicoOtpTokenProvider.ValidateAsync -> CanAccessPremium
+PUT /two-factor/duo  [Api]
+# UserService.DisableTwoFactorProviderAsync -> ITwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync(user) -> HasPremiumAccessAsync
+DELETE /two-factor/authenticator  [Api]
+DELETE /two-factor/yubikey  [Api]
+DELETE /two-factor/duo  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+DELETE /two-factor/email  [Api]
+# StartTwoFactorWebAuthnRegistrationCommand -> IHasPremiumAccessQuery.HasPremiumAccessAsync
+POST /two-factor/get-webauthn-challenge  [Api]
+# CompleteTwoFactorWebAuthnRegistrationCommand -> IHasPremiumAccessQuery.HasPremiumAccessAsync
+PUT /two-factor/webauthn  [Api]
+
+# Identity host: IdentityServer token validators (all -> BaseRequestValidator<T>.ValidateAsync -> ValidateTwoFactorAsync
+# -> ITwoFactorAuthenticationValidator.RequiresTwoFactorAsync / BuildTwoFactorResultAsync / VerifyTwoFactorAsync)
+#   RequiresTwoFactorAsync -> UserManager.GetTwoFactorEnabledAsync -> UserStore.GetTwoFactorEnabledAsync -> TwoFactorIsEnabledQuery
+#                          -> UserManager.GetValidTwoFactorProvidersAsync -> Duo/Yubico CanGenerateTwoFactorTokenAsync -> CanAccessPremium
+#   BuildTwoFactorResultAsync -> GetEnabledTwoFactorProvidersAsync -> CanAccessPremium; GenerateTwoFactorTokenAsync -> DuoUniversalTokenProvider.GenerateAsync
+#   VerifyTwoFactorAsync -> UserManager.VerifyTwoFactorTokenAsync -> Duo/Yubico ValidateAsync -> CanAccessPremium
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+# WebAuthn grant: RequiresTwoFactorAsync is called but returns early for grant_type=webauthn (statically reached, runtime no-op)
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+
+# Not reached / excluded:
+# - PUT /two-factor/authenticator: VerifyTwoFactorTokenAsync with Authenticator provider (AuthenticatorTokenProvider, unchanged path).
+# - UserManager.GetTwoFactorEnabledAsync has no other code callers; SignInManager is only used in Admin with IdentityUser
+#   (different type argument), so UserStore (User) is not reached via framework sign-in.
+# - Sso host does not register Identity's validators (its DiscoveryResponseGenerator takes its own IResourceOwnerPasswordValidator).
+
+# S1: AdminConsole / Dirt callers of ITwoFactorIsEnabledQuery (-> IHasPremiumAccessQuery.HasPremiumAccessAsync)
+
+# --- Public API MembersController (direct TwoFactorIsEnabledAsync)
+GET /public/members/{id}  [Api]
+GET /public/members  [Api]
+PUT /public/members/{id}  [Api]
+# Restore -> IRestoreOrganizationUserCommand.RestoreUserAsync(orgUser, EventSystemUser) -> RepositoryRestoreUserAsync -> TwoFactorIsEnabledAsync
+POST /public/members/{id}/restore  [Api]
+
+# --- MemberAccessReportQuery.GetMemberAccessReportsAsync
+GET /reports/member-access/{orgId}  [Api]
+
+# --- OrganizationUserUserDetailsQuery.Get / GetAccountRecoveryEnrolledUsers
+GET /organizations/{orgId}/users/report-details  [Api]
+GET /organizations/{orgId}/users  [Api]
+
+# --- ConfirmOrganizationUserCommand.ConfirmUserAsync / ConfirmUsersAsync -> SaveChangesToDatabaseAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+
+# --- BulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync -> Validator.ValidateManyAsync -> FetchBulkDataAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+
+# --- RestoreOrganizationUserCommand (v1): RestoreUserAsync (both overloads) / RestoreUsersAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+# Scim: Put -> RestoreUserAsync(orgUser, EventSystemUser.SCIM); Patch -> PatchUserCommand.HandleActiveOperationAsync -> RestoreUserAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# --- InitPendingOrganizationCommand -> InitPendingOrganizationValidator.ValidateAsync -> ValidatePoliciesAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+
+# --- AcceptOrgUserCommand.AcceptOrgUserAsync -> ValidateMembershipAsync -> AcceptOrganizationMembershipValidator.ValidateAsync
+# (ByEmailToken / ByOrgId / AcceptOrgUserAsync all funnel into AcceptOrgUserAsync)
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# AccountsController.PostSetPasswordAsync -> FinishSsoJitProvisionMasterPasswordCommand or SetInitialMasterPasswordCommandV1 -> AcceptOrgUserAsync
+POST /accounts/set-password  [Api]
+# SsoJitProvisionFinishController: FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1 / SetKeyConnectorKeyCommand / UserService.SetKeyConnectorKeyAsync / FinishSsoJitProvisionTrustedDeviceCommand
+POST /sso-jit-provision-finish/password  [Api]
+POST /sso-jit-provision-finish/key-connector  [Api]
+POST /sso-jit-provision-finish/trusted-device  [Api]
+# AccountsKeyManagementController.PostSetKeyConnectorKeyAsync -> SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync or UserService.SetKeyConnectorKeyAsync -> AcceptOrgUserAsync
+POST /accounts/set-key-connector-key  [Api]
+
+# --- JoinOrganizationPolicyValidationService.ValidateTwoFactorAuthenticationPolicyAsync
+# <- InviteLinkValidationService.ValidateJoinRequirementsAsync <- AcceptInviteLinkMembershipValidator / ConfirmOrganizationInviteLinkValidator / GetOrganizationInviteValidator
+# <- AcceptOrganizationInviteLinkCommand.AcceptAsync / ConfirmOrganizationInviteLinkCommand.ConfirmAsync / GetOrganizationInviteQuery.GetInviteAsync
+# (absolute action templates override the controller's [Route])
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+POST /organizations/users/invite-link/invite  [Api]
+
+# --- TwoFactorAuthenticationPolicyEventHandler.ExecutePreUpsertSideEffectAsync -> RevokeNonCompliantUsersAsync
+# dispatched as IOnPolicyPreUpdateEvent by SavePolicyCommand.SaveAsync (via IPolicyEventHandlerFactory, keyed on policy type)
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]
+# Also statically reach SavePolicyCommand.SaveAsync, but always with a fixed non-TwoFactor policy type, so the
+# TwoFactorAuthentication handler can never run on these paths (excluded):
+#   POST /organizations/{orgId}/domain/{id}/verify  [Api]   (VerifyOrganizationDomainCommand -> SingleOrg policy)
+#   entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]   (OrganizationDomainService -> SystemVerifyOrganizationDomainAsync -> SingleOrg)
+#   POST /organizations/{id:guid}/sso  [Api]   (SsoConfigService.SaveAsync -> SingleOrg/ResetPassword/RequireSso)
+
+# Comparison note (no item added or removed): TraceRoute also lists POST /organizations/{id:guid}/sso, POST /organizations/{orgId}/domain/{id}/verify
+# and ValidateOrganizationDomainJob.ExecuteJobAsync. Re-verified and kept them excluded: SavePolicyCommand picks the pre-update handler with
+# policyEventHandlerFactory.GetHandler<IOnPolicyPreUpdateEvent>(policyRequest.PolicyUpdate.Type), and these callers only ever pass
+# SingleOrg / ResetPassword / RequireSso, so TwoFactorAuthenticationPolicyEventHandler never runs on these paths.

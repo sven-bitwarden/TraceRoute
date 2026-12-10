@@ -1,0 +1,31 @@
+# confidence: high — small, closed fan-out: EF DetailsQuery + PamRotationConfigDetails.LastJobFailed reach only IPamRotationConfigRepository.GetDetailsByIdAsync / GetManyDetailsByOrganizationIdAsync (8 callers, all PAM minimal-API handlers in Api), plus the response-model ctor/property
+# Changed C# members: PamRotationConfigResponseModel ctor + LastJobFailed prop; EF PamRotationConfigRepository.DetailsQuery
+# (-> GetDetailsByIdAsync, GetManyDetailsByOrganizationIdAsync); PamRotationConfigDetails.LastJobFailed + From(...) (From has no non-test callers);
+# DatabaseContext.OnModelCreating (new index). Dapper side changed only via SQL view PamRotationConfigDetailsView (same interface methods).
+# excluded: DatabaseContext.OnModelCreating has no code callers (EF invokes it on model build; index config only matters to migrations)
+
+# Rotation configs (RotationConfigEndpoints, group /organizations/{orgId:guid}/access-connectors + /rotation/configs, mapped in Api Startup)
+# GetAll: repo GetManyDetailsByOrganizationIdAsync + new PamRotationConfigResponseModel (serializes LastJobFailed)
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+# Get/Post/Put: GetDetailAsync -> GetRotationConfigDetailsQuery.GetAsync -> GetDetailsByIdAsync; PamRotationConfigDetailResponseModel : PamRotationConfigResponseModel (base ctor)
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+# Put also via UpdateRotationConfigCommand.UpdateAsync -> GetDetailsByIdAsync
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+# ResumeRotationCommand.ResumeAsync -> GetDetailsByIdAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+# TriggerRotationCommand.TriggerAsync -> GetDetailsByIdAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+# RecordManualRotationCommand.RecordAsync -> GetDetailsByIdAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+# DeleteRotationConfigCommand.DeleteAsync -> GetDetailsByIdAsync
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+# not reached: POST .../configs/{id:guid}/pause (PauseRotationCommand and EnsureCanEditConfigCipherAsync use GetByIdAsync only)
+
+# Access connectors (AccessConnectorEndpoints)
+# AssignTarget -> AssignAccessConnectorToTargetCommand.AssignAsync -> GetManyDetailsByOrganizationIdAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+
+# Minimal-API mapping methods
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+entry AccessConnectorEndpoints.MapAccessConnectorEndpoints  [minimal API]

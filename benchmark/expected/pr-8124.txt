@@ -1,0 +1,47 @@
+# confidence: high — every changed request/response model and data class was traced by git grep at SHA to the actions that bind or return it; command changes have one caller each
+# Changed members: UpdateKeyRequestModel (deleted; no production users at SHA^: dead); UserKeyIdAttribute renamed KeyIdAttribute (no users at SHA^; now on the new properties below);
+#   AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync + ToBaseDataModelAsync (NewUserKeyId);
+#   MasterPasswordUnlockAndAuthenticationDataModel (+ContainedKeyId, ToUnlockData); RotateUserAccountKeysAndDataRequestModel / RotateUserKeysRequestModel (+NewUserKeyId);
+#   MasterPasswordUnlockDataRequestModel (+ContainedKeyId, ToData); MasterPasswordUnlockResponseModel (+ContainedKeyId); UserDecryptionResponseModel (+UserKeyId); SyncResponseModel ctor;
+#   SelfServicePasswordChangeCommand.ChangePasswordAsync and ChangeKdfCommand.ChangeKdfAsync (call ValidateKeyIdUnchangedForUser); User.GetUserKeyId/SetUserKeyId (new stubs; SetUserKeyId unused);
+#   MasterPasswordUnlockData (+ContainedKeyId, ValidateKeyIdUnchangedForUser, ValidateKeyIdMatchesNewUserKeyId, Equals/GetHashCode: no production callers of Equals found);
+#   BaseRotateUserAccountKeysData.NewUserKeyId; MasterPasswordRotateUserAccountKeysData / PasswordChangeAndRotateUserAccountKeysData validation;
+#   KeyConnectorKeysData.ContainedKeyId (new, never set or read: dead).
+
+# --- Key rotation (AccountsKeyManagementController [Route("accounts")]) ---
+# binds RotateUserAccountKeysAndDataRequestModel (NewUserKeyId, nested UnlockDataRequestModel -> MasterPasswordUnlockAndAuthenticationDataModel); action body changed;
+# -> IRotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync -> PasswordChangeAndRotateUserAccountKeysData validation -> ValidateKeyIdMatchesNewUserKeyId
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# binds RotateUserKeysRequestModel (NewUserKeyId, nested UnlockMethodRequestModel -> MasterPasswordUnlockDataRequestModel); ToBaseDataModelAsync changed;
+# -> MasterPasswordRotateUserAccountKeysAsync -> MasterPasswordRotateUserAccountKeysData validation -> ValidateKeyIdMatchesNewUserKeyId
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# --- Sync: SyncResponseModel ctor (User.GetUserKeyId; MasterPasswordUnlockResponseModel.ContainedKeyId; UserDecryptionResponseModel.UserKeyId) ---
+GET /sync  [Api]
+
+# --- Api AccountsController [Route("accounts")]: bind models nesting MasterPasswordUnlockDataRequestModel (model binding/validation + ToData) ---
+# PasswordRequestModel; also -> ISelfServicePasswordChangeCommand.ChangePasswordAsync -> ValidateKeyIdUnchangedForUser
+POST /accounts/password  [Api]
+# ChangeKdfRequestModel; also -> IChangeKdfCommand.ChangeKdfAsync -> ValidateKeyIdUnchangedForUser
+POST /accounts/kdf  [Api]
+# SetInitialPasswordRequestModel (model binding)
+POST /accounts/set-password  [Api]
+# UpdateTempPasswordRequestModel (model binding)
+PUT /accounts/update-temp-password  [Api]
+# UpdateTdeOffboardingPasswordRequestModel (model binding)
+PUT /accounts/update-tde-offboarding-password  [Api]
+
+# --- Other Api actions binding models that nest MasterPasswordUnlockDataRequestModel (model binding) ---
+# EmergencyAccessPasswordRequestModel
+POST /emergency-access/{id}/password  [Api]
+# OrganizationUserResetPasswordRequestModel
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+
+# --- Identity: RegisterFinishRequestModel nests MasterPasswordUnlockDataRequestModel (model binding) ---
+POST /accounts/register/finish  [Identity]
+
+# --- Identity token response: UserDecryptionOptions.MasterPasswordUnlock is a MasterPasswordUnlockResponseModel (serialization; new ContainedKeyId property, not set by UserDecryptionOptionsBuilder) ---
+# BaseRequestValidator.CreateUserDecryptionOptionsAsync -> UserDecryptionOptionsBuilder.BuildAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]

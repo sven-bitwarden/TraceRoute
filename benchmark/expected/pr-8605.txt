@@ -1,0 +1,37 @@
+# confidence: medium — the Notifications host is rewired end to end (Startup, auth, settings, hub, hosted services, controllers -> minimal APIs), so its entry points are clear but the "which routes" question is mostly the whole (small) host; the Core side is comment-only plus byte-identical file moves
+# Changed members (Notifications host): Startup.ConfigureServices/Configure (GlobalSettings -> NotificationsSettings/IBitwardenEnvironment, SDK auth,
+#   CORS, security headers, MVC + Quartz jobs removed, minimal APIs mapped), ConfigureJwtBearerOptions (new options setup, framework callback),
+#   NotificationsSettings (new), HubConnectionClaims.From (new), NotificationsHub ctor/OnConnectedAsync/OnDisconnectedAsync/GetGroups,
+#   AzureQueueHostedService ctor + StartAsync, HeartbeatHostedService ctor, SubjectUserIdProvider.GetUserId (claim name literal),
+#   InfoEndpoints.MapInfoEndpoints + SendEndpoint.MapSendEndpoint (new minimal APIs) replacing InfoController/SendController (removed),
+#   ConnectionCounter, Notifications JobsHostedService and LogConnectionCounterJob (removed), InboundNotification (doc comment only).
+# Core side: NotificationsApiPushEngine doc comment only; ClientType/DeviceType/DeviceTypes/NotificationTarget moved to new Clients and
+#   Push.Infrastructure projects with identical content (same namespaces), Core.csproj references them. No behaviour change outside Notifications.
+
+# --- Notifications minimal APIs (new) and the controller actions they replace (removed; routes as of SHA^)
+minimal-api POST /send  [Notifications]  # SendEndpoint.MapSendEndpoint (self-hosted only) -> HubHelpers.SendNotificationToHubAsync; "Internal" policy redefined in Startup
+minimal-api GET /alive  [Notifications]  # InfoEndpoints.GetNow
+minimal-api GET /now  [Notifications]
+POST /send  [Notifications]  # removed SendController.PostSendAsync
+GET /alive  [Notifications]  # removed InfoController.GetAlive
+GET /now  [Notifications]  # removed InfoController.GetAlive
+entry SendEndpoint.MapSendEndpoint  [minimal API]
+entry InfoEndpoints.MapInfoEndpoints  [minimal API]
+
+# --- SignalR hub /hub: OnConnectedAsync/OnDisconnectedAsync rewritten on HubConnectionClaims + NotificationsSettings; SubjectUserIdProvider (IUserIdProvider callback)
+entry NotificationsHub.OnConnectedAsync  [SignalR hub]
+entry NotificationsHub.OnDisconnectedAsync  [SignalR hub]
+
+# --- Hosted services
+entry AzureQueueHostedService.StartAsync  [hosted service]  # reads NotificationsSettings/IBitwardenEnvironment now
+entry HeartbeatHostedService.StartAsync  [hosted service]  # via constructor (GlobalSettings dependency dropped)
+# removed (as of SHA^): Notifications Quartz job and its scheduler
+entry LogConnectionCounterJob.ExecuteJobAsync  [Quartz job]
+entry JobsHostedService.StartAsync  [hosted service, Notifications]
+
+# --- Startup (settings/auth/authorization policies/CORS/SignalR backplane/security headers; ConfigureJwtBearerOptions is an options callback registered here)
+entry Startup.ConfigureServices  [startup, Notifications]
+entry Startup.Configure  [startup, Notifications]
+
+# Not listed: /anonymous-hub (AnonymousNotificationsHub unchanged; only the shared pipeline in Startup.Configure changed) and
+#   GET /version (SDK MapVersionEndpoint, unchanged; also only affected through Startup.Configure).

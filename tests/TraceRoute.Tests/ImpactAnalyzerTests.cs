@@ -1,0 +1,1281 @@
+using Microsoft.CodeAnalysis;
+using TraceRoute.Analysis;
+using TraceRoute.Changes;
+using TraceRoute.Endpoints;
+
+namespace TraceRoute.Tests;
+
+public class ImpactAnalyzerTests
+{
+    const string CommandBefore = """
+        namespace Core;
+
+        public interface IRestoreCommand { Task RestoreAsync(Guid id); }
+
+        public class RestoreCommand : IRestoreCommand
+        {
+            public Task RestoreAsync(Guid id) => ValidateAsync(id);
+            Task ValidateAsync(Guid id) => Task.CompletedTask;
+            public void Unused() { }
+        }
+        """;
+
+    const string Controller = """
+        using Core;
+        using Microsoft.AspNetCore.Mvc;
+
+        namespace Api;
+
+        [Route("organizations/{orgId}/users")]
+        public class UsersController(IRestoreCommand command) : ControllerBase
+        {
+            [HttpPut("{id}/restore")]
+            [HttpPatch("{id}/restore")]
+            public async Task RestoreAsync(Guid id)
+            {
+                Func<Task> run = () => command.RestoreAsync(id); // reached through a lambda
+                await run();
+            }
+
+            [HttpGet("{id}")]
+            public void Get(Guid id) { }
+        }
+        """;
+
+    const string CommandPath = "Core/RestoreCommand.cs";
+    const string ControllerPath = "Api/UsersController.cs";
+
+    static async Task<ImpactReport> AnalyzeAsync(string commandAfter, string controllerAfter = Controller)
+    {
+        var baseSolution = TestSolution.Create(
+            ("Core", CommandPath, CommandBefore),
+            ("Api", ControllerPath, Controller),
+            ("Api", "Api/Mvc.cs", TestSolution.MvcStubs));
+
+        List<FileChange> files = [new(CommandPath, CommandPath, CommandBefore, commandAfter)];
+        if (controllerAfter != Controller)
+        {
+            files.Add(new(ControllerPath, ControllerPath, Controller, controllerAfter));
+        }
+
+        var headSolution = SolutionLoader.Apply(baseSolution, TestSolution.Root, files.Select(f => new FileVersion(f.NewPath!, f.NewText)));
+        var analyzer = new ImpactAnalyzer(baseSolution, headSolution, TestSolution.Root, _ => false, maxDepth: 64);
+        return await analyzer.AnalyzeAsync(files, TextWriter.Null, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task PrivateHelper_ChangedBehindAnInterface_RoutesToTheAction()
+    {
+        var report = await AnalyzeAsync(CommandBefore.Replace("=> Task.CompletedTask", "=> Task.Delay(1)"));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal("RestoreCommand.ValidateAsync", impact.Change.Display);
+        Assert.Equal(
+            ["PATCH /organizations/{orgId}/users/{id}/restore", "PUT /organizations/{orgId}/users/{id}/restore"],
+            impact.Routes.Select(r => r.Route.ToString()).Order());
+        Assert.All(impact.Routes, r =>
+        {
+            Assert.Equal("UsersController.RestoreAsync", r.Action);
+            Assert.Equal("Api", r.Route.Host);
+            Assert.Equal(["UsersController.RestoreAsync", "RestoreCommand.RestoreAsync", "RestoreCommand.ValidateAsync"], r.Chain);
+        });
+    }
+
+    [Fact]
+    public async Task MemberWithNoCallers_IsUnrouted()
+    {
+        var report = await AnalyzeAsync(CommandBefore.Replace("public void Unused() { }", "public void Unused() { _ = 1; }"));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal("RestoreCommand.Unused", impact.Change.Display);
+        Assert.Empty(impact.Routes);
+    }
+
+    [Fact]
+    public async Task RemovedMember_IsTracedInTheBaseSolution()
+    {
+        var report = await AnalyzeAsync(CommandBefore
+            .Replace("=> ValidateAsync(id);", "=> Task.CompletedTask;")
+            .Replace("    Task ValidateAsync(Guid id) => Task.CompletedTask;\n", ""));
+
+        var removed = Assert.Single(report.Impacts, i => i.Change.Kind == ChangeKind.Removed);
+        Assert.Equal("RestoreCommand.ValidateAsync", removed.Change.Display);
+        Assert.NotEmpty(removed.Routes);
+    }
+
+    [Fact]
+    public async Task ControllerRouteChange_ImpactsEveryAction()
+    {
+        var report = await AnalyzeAsync(CommandBefore, Controller.Replace("organizations/{orgId}/users", "orgs/{orgId}/users"));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal("UsersController", impact.Change.Display);
+        Assert.Equal(
+            ["GET /orgs/{orgId}/users/{id}", "PATCH /orgs/{orgId}/users/{id}/restore", "PUT /orgs/{orgId}/users/{id}/restore"],
+            impact.Routes.Select(r => r.Route.ToString()).Order());
+    }
+
+    [Fact]
+    public async Task ExcludedFile_IsCountedNotTraced()
+    {
+        // Excluded projects aren't loaded, so the changed file isn't in either solution.
+        var commandAfter = CommandBefore.Replace("{ }", "{ _ = 1; }");
+        var solution = TestSolution.Create(("Api", "Api/Mvc.cs", TestSolution.MvcStubs));
+        var analyzer = new ImpactAnalyzer(solution, solution, TestSolution.Root, path => path.StartsWith("Core/"), maxDepth: 64);
+
+        var report = await analyzer.AnalyzeAsync(
+            [new(CommandPath, CommandPath, CommandBefore, commandAfter)],
+            TextWriter.Null,
+            TestContext.Current.CancellationToken);
+
+        Assert.Empty(report.Impacts);
+        Assert.Equal(1, report.OutOfScope);
+    }
+
+    /// <summary>Changes Core/Changed.cs from <paramref name="before"/> to <paramref name="after"/>; the other files stay as they are.</summary>
+    static Task<ImpactReport> AnalyzeChangeAsync(string before, string after, params (string Project, string Path, string Source)[] others) =>
+        AnalyzeChangeAsync(64, before, after, others);
+
+    static async Task<ImpactReport> AnalyzeChangeAsync(int maxDepth, string before, string after, params (string Project, string Path, string Source)[] others)
+    {
+        const string path = "Core/Changed.cs";
+        var baseSolution = TestSolution.Create([("Core", path, before), .. others, ("Api", "Api/Mvc.cs", TestSolution.MvcStubs)]);
+        var headSolution = SolutionLoader.Apply(baseSolution, TestSolution.Root, [new FileVersion(path, after)]);
+        var analyzer = new ImpactAnalyzer(baseSolution, headSolution, TestSolution.Root, _ => false, maxDepth);
+        return await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
+    }
+
+    static IEnumerable<string> RoutesOf(ImpactReport report) => report.Impacts.SelectMany(i => i.Routes).Select(r => r.Route.ToString()).Distinct().Order();
+
+    [Fact]
+    public async Task ToStringOverride_DoesNotReachEveryToStringCall()
+    {
+        const string before = "namespace Core; public record Token(string Value) { public override string ToString() => Value; }";
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> Value;", "=> \"***\";"), ("Api", "Api/C.cs", """
+            using Microsoft.AspNetCore.Mvc;
+            public class IdsController : ControllerBase
+            {
+                [HttpGet("ids/{id}")] public string Get(System.Guid id) => id.ToString() + ((object)id).ToString();
+            }
+            """));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Empty(impact.Routes);
+        Assert.Equal("nothing names its type, and reflection has nothing to find it by: Token", impact.Note);
+    }
+
+    [Fact]
+    public async Task GenericInterfaceImplementation_OnlyReachesCallsOnItsOwnTypeArguments()
+    {
+        const string before = """
+            namespace Core;
+            public class Widget { } public class Gadget { }
+            public interface IRepository<T> { Task ReplaceAsync(T item); }
+            public class WidgetRepository : IRepository<Widget> { public Task ReplaceAsync(Widget item) => Task.CompletedTask; }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> Task.CompletedTask", "=> Task.Delay(1)"), ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class ThingsController(IRepository<Widget> widgets, IRepository<Gadget> gadgets) : ControllerBase
+            {
+                [HttpPut("widgets")] public Task PutWidget() => widgets.ReplaceAsync(new Widget());
+                [HttpPut("gadgets")] public Task PutGadget() => gadgets.ReplaceAsync(new Gadget());
+            }
+            """));
+
+        Assert.Equal(["PUT /widgets"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task GenericBaseClassOverride_OnlyReachesCallsOnItsOwnTypeArguments()
+    {
+        const string before = """
+            namespace Core;
+            public class Widget { } public class Gadget { }
+            public abstract class Repository<T> { public virtual Task ReplaceAsync(T item) => Task.CompletedTask; }
+            public class GadgetRepository : Repository<Gadget> { }
+            public class WidgetRepository : Repository<Widget> { public override Task ReplaceAsync(Widget item) => Task.CompletedTask; }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace("Widget item) => Task.CompletedTask", "Widget item) => Task.Delay(1)"), ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class ThingsController(Repository<Widget> widgets, GadgetRepository gadgets) : ControllerBase
+            {
+                [HttpPut("widgets")] public Task PutWidget() => widgets.ReplaceAsync(new Widget());
+                [HttpPut("gadgets")] public Task PutGadget() => gadgets.ReplaceAsync(new Gadget());
+            }
+            """));
+
+        Assert.Equal(["PUT /widgets"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task OverrideCalledFromItsGenericBase_KeepsTheTypeArgumentsUpTheChain()
+    {
+        // Repository<T>.UpsertAsync calls ReplaceAsync, so it reaches WidgetRepository's override only as Repository<Widget>.
+        const string before = """
+            namespace Core;
+            public class Widget { } public class Gadget { }
+            public interface IRepository<T> { Task UpsertAsync(T item); }
+            public abstract class Repository<T> : IRepository<T>
+            {
+                public Task UpsertAsync(T item) => ReplaceAsync(item);
+                public virtual Task ReplaceAsync(T item) => Task.CompletedTask;
+            }
+            public class GadgetRepository : Repository<Gadget> { }
+            public class WidgetRepository : Repository<Widget> { public override Task ReplaceAsync(Widget item) => Task.CompletedTask; }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace("Widget item) => Task.CompletedTask", "Widget item) => Task.Delay(1)"), ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class ThingsController(IRepository<Widget> widgets, IRepository<Gadget> gadgets, GadgetRepository gadgetRepository) : ControllerBase
+            {
+                [HttpPut("widgets")] public Task PutWidget() => widgets.UpsertAsync(new Widget());
+                [HttpPut("gadgets")] public Task PutGadget() => gadgets.UpsertAsync(new Gadget());
+                [HttpPost("gadgets")] public Task PostGadget() => gadgetRepository.UpsertAsync(new Gadget());
+            }
+            """));
+
+        Assert.Equal(["PUT /widgets"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task BaseControllerDeclarationChange_ReachesActionsOnDerivedControllers()
+    {
+        const string before = """
+            using Microsoft.AspNetCore.Mvc;
+            namespace Core;
+            [Route("billing")]
+            public abstract class BaseBillingController : ControllerBase { protected void Handle() { } }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace("[Route(\"billing\")]", "[Route(\"billing\"), System.Obsolete]"), ("Api", "Api/C.cs", """
+            using Microsoft.AspNetCore.Mvc;
+            public class InvoicesController : Core.BaseBillingController { [HttpGet("invoices")] public void List() { } }
+            """));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal("BaseBillingController", impact.Change.Display);
+        Assert.Equal(["GET /billing/invoices"], impact.Routes.Select(r => r.Route.ToString()));
+    }
+
+    [Fact]
+    public async Task ActionsCallingActions_ReportEveryCallingRoute()
+    {
+        const string before = "namespace Core; public class Ciphers { public void Delete() { } }";
+        var report = await AnalyzeChangeAsync(before, before.Replace("{ }", "{ System.Console.WriteLine(); }"), ("Api", "Api/C.cs", """
+            using Microsoft.AspNetCore.Mvc;
+            [Route("ciphers")]
+            public class CiphersController(Core.Ciphers ciphers) : ControllerBase
+            {
+                [HttpDelete("{id}")] public void Delete(string id) => ciphers.Delete();
+                [HttpPost("{id}/delete"), System.Obsolete] public void PostDelete(string id) => Delete(id);
+                [HttpPost("delete-many")] public void PostDeleteMany() => DeleteEach();
+                void DeleteEach() => Delete("x");
+                [HttpGet("deleted")] public string Deleted() => nameof(Delete); // names it, doesn't call it
+            }
+            """));
+
+        Assert.Equal(["DELETE /ciphers/{id}", "POST /ciphers/{id}/delete", "POST /ciphers/delete-many"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    const string AttributeUsages = """
+        using Microsoft.AspNetCore.Mvc;
+        [Route("items")]
+        public class ItemsController : ControllerBase
+        {
+            [HttpGet("{id}")] public void Get([Core.InjectItem] string item) { }
+            [HttpPut("{id}"), Core.Audited] public void Put(string id) { }
+            [HttpGet("plain")] public void Plain() { }
+            public object Make() => new Core.InjectItemAttribute(); // constructs it, doesn't apply it
+        }
+        [Route("logs"), Core.Audited]
+        public class LogsController : ControllerBase { [HttpGet] public void List() { } }
+        """;
+
+    [Fact]
+    public async Task AttributeMemberChange_ReachesTheActionsItDecorates()
+    {
+        const string before = """
+            namespace Core;
+            public abstract class BinderAttribute : System.Attribute { public virtual string Source => ""; }
+            public sealed class InjectItemAttribute : BinderAttribute { }
+            public sealed class AuditedAttribute : BinderAttribute { }
+            """;
+        var report = await AnalyzeChangeAsync(before,
+            before.Replace("InjectItemAttribute : BinderAttribute { }", "InjectItemAttribute : BinderAttribute { public override string Source => \"route\"; }")
+                .Replace("AuditedAttribute : BinderAttribute { }", "AuditedAttribute : BinderAttribute { public override string Source => \"audit\"; }"),
+            ("Api", "Api/C.cs", AttributeUsages));
+
+        Assert.Equal(["GET /items/{id}", "GET /logs", "PUT /items/{id}"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task AttributeDeclarationChange_ReachesTheActionsItDecorates()
+    {
+        const string before = """
+            namespace Core;
+            public sealed class InjectItemAttribute : System.Attribute { }
+            public sealed class AuditedAttribute : System.Attribute { }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace("public sealed class InjectItemAttribute", "[System.Obsolete] public sealed class InjectItemAttribute"),
+            ("Api", "Api/C.cs", AttributeUsages));
+
+        Assert.Equal(["GET /items/{id}"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task JobsAndMinimalApis_AreReportedAsEntryPoints()
+    {
+        const string before = "namespace Core; public class Notifier { public Task NotifyAsync() => Task.CompletedTask; }";
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> Task.CompletedTask", "=> Task.Delay(1)"),
+            ("Jobs", "Jobs/NightlyJob.cs", """
+                namespace Quartz { public interface IJob { Task Execute(); } }
+                public class NightlyJob(Core.Notifier notifier) : Quartz.IJob { public Task Execute() => notifier.NotifyAsync(); }
+                """),
+            ("Api", "Api/Endpoints.cs", """
+                public interface IEndpointRouteBuilder { void MapPost(string pattern, System.Delegate handler); }
+                public static class NotifyEndpoints
+                {
+                    public static void MapNotify(IEndpointRouteBuilder app) => app.MapPost("/notify", (Core.Notifier n) => n.NotifyAsync());
+                }
+                """));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Empty(impact.Routes);
+        Assert.Equal(
+            ["NightlyJob.Execute [Quartz job, Jobs]", "NotifyEndpoints.MapNotify [minimal API, Api]"],
+            impact.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}, {e.Host}]").Order());
+        Assert.Null(impact.Note);
+    }
+
+    [Fact]
+    public async Task UnroutedChanges_SayWhy()
+    {
+        const string before = """
+            namespace Core;
+            public class Command { public Command() { } public void Run() => Helper(); void Helper() { } }
+            public class Options { public int Retries { get; set; } }
+            """;
+        var after = before.Replace("public Command() { }", "public Command() { _ = 1; }").Replace("void Helper() { }", "void Helper() { _ = 1; }")
+            .Replace("public class Options", "[System.Obsolete] public class Options");
+
+        var report = await AnalyzeChangeAsync(before, after);
+
+        Assert.Equal(
+            [
+                "Command..ctor: nothing calls it: Command.Run",
+                "Command.Helper: nothing calls it: Command.Run",
+                "Options: nothing names its type, and reflection has nothing to find it by: Options",
+            ],
+            report.Impacts.Select(i => $"{i.Change.Display}: {i.Note}").Order());
+    }
+
+    [Fact]
+    public async Task TypeNothingNames_IsDeadUnlessReflectionCouldFindIt()
+    {
+        const string before = """
+            namespace Core;
+            public class Plain { public int A { get; set; } }
+            public class Notifying : System.ComponentModel.INotifyPropertyChanged { public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged; public int A { get; set; } }
+            [System.Serializable] public class Marked { public int A { get; set; } }
+            public class TagAttribute : System.Attribute { public TagAttribute() { } }
+            """;
+        var after = before.Replace("public int A { get; set; }", "public int A { get; set; } = 1;").Replace("public TagAttribute() { }", "public TagAttribute() { _ = 1; }");
+
+        var report = await AnalyzeChangeAsync(before, after);
+
+        Assert.Equal(
+            [
+                "Marked.A: untraced nothing in code names its type (created by reflection?): Marked",
+                "Notifying.A: untraced nothing in code names its type (created by reflection?): Notifying",
+                "Plain.A: ignored nothing names its type, and reflection has nothing to find it by: Plain",
+                "TagAttribute..ctor: ignored nothing applies the attribute",
+            ],
+            report.Impacts.Select(i => $"{i.Change.Display}: {(i.Untraced.Count > 0 ? "untraced" : "ignored")} {i.Note}").Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task TypeNothingNames_ComesFromWhereCodeScansForItsBase()
+    {
+        const string before = """
+            namespace Core;
+            public interface IScene { }
+            public class Scene : IScene { public int A { get; set; } }
+            public static class Scenes { public static bool IsScene(System.Type type) => type.IsAssignableTo(typeof(IScene)); }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class ScenesController : ControllerBase
+            {
+                [HttpPost("scenes")] public bool Run() => Core.Scenes.IsScene(typeof(int));
+                [HttpGet("other")] public void Other() { }
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("public int A { get; set; }", "public int A { get; set; } = 1;"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["POST /scenes"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task DeadCode_IsIgnoredWithEveryMemberThoughTheNoteCutsThemAtFive()
+    {
+        const string before = """
+            namespace Core;
+            public class C
+            {
+                void Changed() { }
+                public void A() => Changed(); public void B() => Changed(); public void D() => Changed(); public void E() => Changed();
+                public void F() => Changed(); public void G() => Changed(); public void H() => Changed();
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("void Changed() { }", "void Changed() { _ = 1; }"));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Empty(impact.Untraced);
+        var dead = Assert.Single(impact.Ignored);
+        Assert.Equal(["C.A", "C.B", "C.D", "C.E", "C.F", "C.G", "C.H"], dead.Members);
+        Assert.Equal("nothing calls it: C.A, C.B, C.D, C.E, C.F and 2 more", impact.Note);
+    }
+
+    [Fact]
+    public async Task WalkCutOffAtTheMaximumDepth_SaysSo()
+    {
+        const string before = "namespace Core; public class C { public void Changed() { } void A() => Changed(); public void B() => A(); }";
+
+        var report = await AnalyzeChangeAsync(1, before, before.Replace("void Changed() { }", "void Changed() { _ = 1; }"));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal("cut off at the maximum depth", Assert.Single(impact.Untraced).Reason);
+        Assert.Equal("cut off at the maximum depth", impact.Note);
+    }
+
+    const string ModelsController = """
+        using Core;
+        using Microsoft.AspNetCore.Mvc;
+        namespace Api;
+        public class ItemsController(ItemService service) : ControllerBase
+        {
+            [HttpPost("items")] public void Create(ItemRequest request) { }
+            [HttpGet("items")] public ItemResponse List() => new();
+            [HttpDelete("items")] public void Delete() => service.Delete();
+            [HttpPut("other")] public void Other() { }
+        }
+        """;
+
+    [Fact]
+    public async Task Constructor_ReachesWhateverUsesTheObject()
+    {
+        const string before = """
+            namespace Core;
+            public class ItemService { public ItemService() { } public void Delete() { } }
+            public class ItemRequest { } public class ItemResponse { }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("public ItemService() { }", "public ItemService() { _ = 1; }"), ("Api", "Api/C.cs", ModelsController));
+
+        Assert.Equal(["DELETE /items"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task PropertyNoCodeReads_ReachesTheActionsThatBindOrReturnItsType()
+    {
+        const string before = """
+            namespace Core;
+            public class ItemService { public void Delete() { } }
+            public class ItemRequest { public string Name { get; set; } = ""; }
+            public class ItemResponse { public int Count { get; set; } }
+            """;
+        var after = before.Replace("public string Name { get; set; } = \"\";", "[System.ComponentModel.DataAnnotations.Required] public string Name { get; set; } = \"\";")
+            .Replace("public int Count { get; set; }", "public int Count { get; set; } = 1;");
+
+        var report = await AnalyzeChangeAsync(before, after, ("Api", "Api/C.cs", ModelsController));
+
+        Assert.Equal(["GET /items", "POST /items"], RoutesOf(report));
+        Assert.All(report.Impacts, i => Assert.Null(i.Note));
+    }
+
+    [Fact]
+    public async Task TypeUsage_CountsWhereInstancesComeFrom_NotWhereTheyArePassedAlong()
+    {
+        const string before = """
+            namespace Core;
+            public class Item { public string Name { get; set; } = ""; }
+            public class ItemService { public Item Make() => new(); public void Save(Item item) { } }
+            public class UserManager<T> { }
+            public class UserItems { public UserItems(UserManager<Item> manager) { } public void Touch() { } }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class ItemsController(Core.ItemService service) : ControllerBase
+            {
+                [HttpPost("items")] public void Create() => service.Make();
+                [HttpPut("items")] public void Put() => service.Save(null!);
+                [HttpPatch("items")] public void Patch(Core.UserItems items) => items.Touch();
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("= \"\";", "= \"new\";"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["POST /items"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task TypeArgumentOfABase_ReachesTheBaseMembersThatTakeOne_NotEveryUseOfTheDerivedType()
+    {
+        const string before = """
+            namespace Core;
+            public class Item { public string Name { get; set; } = ""; }
+            public interface IRepository<T> { Task CreateAsync(T item); Task<int> CountAsync(); }
+            public interface IItemRepository : IRepository<Item> { }
+            public class ItemService(IItemRepository items)
+            {
+                readonly IItemRepository _items = items;
+                public Task Add() => _items.CreateAsync(null!);
+                public Task<int> Count() => _items.CountAsync();
+            }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class ItemsController(Core.ItemService service) : ControllerBase
+            {
+                [HttpPost("items")] public Task Create() => service.Add();
+                [HttpGet("items/count")] public Task<int> Count() => service.Count();
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("= \"\";", "= \"new\";"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["POST /items"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task ModelHeldByAPublicProperty_IsAnOrigin_APrivateFieldIsNot()
+    {
+        const string before = """
+            namespace Core;
+            public class Item { public string Name { get; set; } = ""; }
+            public class Basket { Item? _last; public void Touch() => _ = _last; }
+            public class BasketResponse { public Item? Last { get; set; } }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class BasketController(Core.Basket basket) : ControllerBase
+            {
+                [HttpPost("basket")] public void Touch() => basket.Touch();
+                [HttpGet("basket")] public Core.BasketResponse Get() => null!;
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("= \"\";", "= \"new\";"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /basket"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task ObjectHeldByAStaticField_ComesFromTheField_NotItsHolder()
+    {
+        const string before = """
+            namespace Core;
+            public class Requirement { public string Name { get; init; } = ""; public override string ToString() => Name; }
+            public static class Operations { public static readonly Requirement Create = new() { Name = "create" }; public static readonly object Delete = new(); }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class ItemsController : ControllerBase
+            {
+                [HttpPost("items")] public object Create() => Core.Operations.Create;
+                [HttpPut("items")] public object Put() => Core.Operations.Delete;
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> Name;", "=> Name + \"!\";"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["POST /items"], RoutesOf(report));
+        Assert.Empty(Assert.Single(report.Impacts).Untraced);
+    }
+
+    [Fact]
+    public async Task UsingChange_ModifiesTheMembersWhoseNamesNowBindElsewhere()
+    {
+        const string before = """
+            using Core.Legacy;
+            namespace Core
+            {
+                public class Mailer(IFlags flags) { public bool On() => flags.IsEnabled(); public int Count() => 1; }
+            }
+            namespace Core.Legacy { public interface IFlags { bool IsEnabled(); } }
+            namespace Core.Sdk { public interface IFlags { bool IsEnabled(); } }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class MailController(Core.Mailer mailer) : ControllerBase
+            {
+                [HttpGet("on")] public bool On() => mailer.On();
+                [HttpGet("count")] public int Count() => mailer.Count();
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("using Core.Legacy;", "using Core.Sdk;"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["Mailer", "Mailer.On"], report.Impacts.Select(i => i.Change.Display).Order());
+        Assert.Contains("GET /on", RoutesOf(report));
+    }
+
+    const string EfStubs = """
+        namespace Microsoft.EntityFrameworkCore
+        {
+            public class DbContext { protected virtual void OnModelCreating(ModelBuilder builder) { } }
+            public class DbSet<T> where T : class { public T Find() => null!; }
+            public class ModelBuilder { public Metadata.Builders.EntityTypeBuilder<T> Entity<T>() where T : class => new(); }
+        }
+        namespace Microsoft.EntityFrameworkCore.Metadata.Builders
+        {
+            public class EntityTypeBuilder<T>
+            {
+                public EntityTypeBuilder<T> HasIndex(System.Func<T, object?> keys) => this;
+                public EntityTypeBuilder<T> Property(System.Func<T, object?> property) => this;
+                public EntityTypeBuilder<T> HasMaxLength(int length) => this;
+            }
+        }
+        """;
+
+    const string EfContext = """
+        using Microsoft.EntityFrameworkCore;
+        namespace Core;
+        public class Thing { public string Name { get; set; } = ""; }
+        public class Item { public Thing? Thing { get; set; } }
+        public class Other { }
+        public class AppContext : DbContext
+        {
+            public DbSet<Item> Items { get; set; } = null!;
+            public DbSet<Thing> Things { get; set; } = null!;
+            public DbSet<Other> Others { get; set; } = null!;
+            protected override void OnModelCreating(ModelBuilder builder)
+            {
+                var things = builder.Entity<Thing>();
+                things.Property(t => t.Name);
+            }
+        }
+        """;
+
+    const string EfRoutes = """
+        using Microsoft.AspNetCore.Mvc;
+        public class EfController(Core.AppContext context) : ControllerBase
+        {
+            [HttpGet("items")] public object? Items() => context.Items.Find().Thing;
+            [HttpGet("things")] public object Things() => context.Things;
+            [HttpGet("others")] public object Others() => context.Others;
+        }
+        """;
+
+    [Theory]
+    [InlineData("things.HasIndex(t => t.Name);", new string[0], "changes only EF indexes, entities that are gone, or properties only one side has")]
+    [InlineData("things.Property(t => t.Name).HasMaxLength(10);", new[] { "GET /items", "GET /things" }, null)]
+    [InlineData("builder.ToString();", new string[0], "nothing calls it")] // the whole model: the context's own uses
+    public async Task EfModelChange_ReachesTheQueriesOfTheEntitiesItMaps(string statement, string[] routes, string? note)
+    {
+        var report = await AnalyzeChangeAsync(EfContext, EfContext.Replace("things.Property(t => t.Name);", $"things.Property(t => t.Name);\n{statement}"),
+            ("Core", "Core/Ef.cs", EfStubs), ("Api", "Api/EfController.cs", EfRoutes));
+
+        Assert.Equal(routes, RoutesOf(report));
+        Assert.Equal(note, Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task EfMappingOfANewProperty_OnlyMattersToTheCodeThatUsesIt()
+    {
+        var after = EfContext
+            .Replace("public class Thing { ", "public class Thing { public int Rank { get; set; } public int Score => Rank; ")
+            .Replace("things.Property(t => t.Name);", "things.Property(t => t.Name);\nthings.Property(t => t.Rank).HasMaxLength(4);");
+
+        var report = await AnalyzeChangeAsync(EfContext, after, ("Core", "Core/Ef.cs", EfStubs), ("Api", "Api/EfController.cs", EfRoutes));
+
+        Assert.Equal("changes only EF indexes, entities that are gone, or properties only one side has",
+            report.Impacts.Single(i => i.Change.Display == "AppContext.OnModelCreating").Note);
+        Assert.Empty(RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task RemovedEfModelStatement_ReachesTheQueriesOfTheEntityItMapped()
+    {
+        var report = await AnalyzeChangeAsync(EfContext, EfContext.Replace("things.Property(t => t.Name);", ""),
+            ("Core", "Core/Ef.cs", EfStubs), ("Api", "Api/EfController.cs", EfRoutes));
+
+        Assert.Equal(["GET /items", "GET /things"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task MemberNamedInTheEfModel_ReachesTheQueriesOfItsEntity()
+    {
+        var report = await AnalyzeChangeAsync(EfContext, EfContext.Replace("string Name", "string? Name").Replace("= \"\"; }", "}"),
+            ("Core", "Core/Ef.cs", EfStubs), ("Api", "Api/EfController.cs", EfRoutes));
+
+        Assert.Equal(["GET /items", "GET /things"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task GlobalUsingChange_IsUntraced()
+    {
+        const string before = "global using System.Text;\nnamespace Core;\npublic class C { }";
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("System.Text", "System.Linq"));
+
+        Assert.Equal("a global using changed: any file in the project can bind differently", Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task FrameworkCalledMember_ReachesWhereverItsTypeIsUsed()
+    {
+        const string before = """
+            namespace Core;
+            public class ItemService { public void Delete() { } }
+            public class ItemResponse { }
+            public class ItemRequest : System.IComparable<ItemRequest> { public int CompareTo(ItemRequest? other) => 0; }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> 0;", "=> 1;"), ("Api", "Api/C.cs", ModelsController));
+
+        Assert.Equal(["POST /items"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task TryParseOfAnotherType_IsNoBindingConvention()
+    {
+        const string before = """
+            namespace Core;
+            public enum Kind { A }
+            public static class KindNames { public static bool TryParse(string name, out Kind kind) { kind = Kind.A; return Helper(); } static bool Helper() => true; }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class KindsController : ControllerBase { [HttpGet("kinds/{name}")] public bool Get(string name) => Core.KindNames.TryParse(name, out _); }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> true;", "=> false;"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /kinds/{name}"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task TypeWithNoKnownOrigin_ComesFromWhereverCodeNamesIt()
+    {
+        const string before = """
+            namespace Core;
+            public class Payload { public string Name { get; set; } = ""; }
+            public static class Json { public static T Read<T>() => default!; }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class PayloadsController : ControllerBase
+            {
+                [HttpGet("payload")] public object Get() => Core.Json.Read<Core.Payload>();
+                [HttpGet("other")] public void Other() { }
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("= \"\";", "= \"none\";"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /payload"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task StaticConstructor_RunsForTheTypesMembers()
+    {
+        const string before = """
+            namespace Core;
+            public static class Versions { static readonly string Value; static Versions() { Value = "1"; } public static string Get() => Value; }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class VersionController : ControllerBase { [HttpGet("version")] public string Get() => Core.Versions.Get(); }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("Value = \"1\";", "Value = \"2\";"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /version"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task NonActionHelper_IsCalledByTheActionsThatCallIt_NotTheFramework()
+    {
+        const string before = "namespace Core; public static class Access { public static void Check() { } }";
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class ItemsController : ControllerBase
+            {
+                [HttpGet("items")] public void Get() => Validate();
+                [HttpPost("items")] public void Post() { }
+                [NonAction] public void Validate() => Core.Access.Check();
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("Check() { }", "Check() { _ = 1; }"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /items"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task ControllerType_RunsForEveryActionOnIt()
+    {
+        var report = await AnalyzeAsync(CommandBefore, Controller.Replace("{\n    [HttpPut", "{\n    public int PageSize { get; set; } = 10;\n    [HttpPut"));
+
+        Assert.Equal(["GET /organizations/{orgId}/users/{id}", "PATCH /organizations/{orgId}/users/{id}/restore", "PUT /organizations/{orgId}/users/{id}/restore"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task AttributeType_ReachesWhatItDecorates_ByItsShortName()
+    {
+        const string before = """
+            namespace Core;
+            public class Binder : System.IComparable { public int CompareTo(object? other) => 0; }
+            public class ModelBinderAttribute(System.Type binder) : System.Attribute { }
+            public sealed class BindItemAttribute() : ModelBinderAttribute(typeof(Binder));
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class ItemsController : ControllerBase
+            {
+                [HttpGet("items/{id}")] public void Get([Core.BindItem] string id) { }
+                [HttpGet("items")] public void List() { }
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> 0;", "=> 1;"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /items/{id}"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task TypeDeclaration_ReachesWhatUsesItsMembers()
+    {
+        const string before = """
+            namespace Core;
+            public class ItemService { public void Delete() { } }
+            public class ItemRequest { } public class ItemResponse { }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("public class ItemService", "public sealed class ItemService"), ("Api", "Api/C.cs", ModelsController));
+
+        Assert.Equal(["DELETE /items"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task EntryPoints_AreFrameworkCalledMembers_AndTheWalkGoesOnPastThem()
+    {
+        const string before = "namespace Core; public class Notifier { public Task NotifyAsync() => Task.CompletedTask; }";
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> Task.CompletedTask", "=> Task.Delay(1)"),
+            ("Jobs", "Jobs/NightlyJob.cs", """
+                namespace Quartz { public interface IJob { Task Execute(); } }
+                public class NightlyJob(Core.Notifier notifier) : Quartz.IJob
+                {
+                    public Task Execute() => RunAsync();
+                    Task RunAsync() => notifier.NotifyAsync();
+                }
+                """),
+            ("Jobs", "Jobs/Middleware.cs", """
+                namespace Microsoft.AspNetCore.Http { public class HttpContext { } }
+                public class AuditMiddleware(Core.Notifier notifier) { public Task InvokeAsync(Microsoft.AspNetCore.Http.HttpContext context) => notifier.NotifyAsync(); }
+                """),
+            ("Jobs", "Jobs/JobsController.cs", """
+                // unresolved MVC types: matched by name
+                public class JobsController(NightlyJob job) { [HttpPost("jobs/nightly")] public Task Run() => job.Execute(); }
+                """));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal(["POST /jobs/nightly"], RoutesOf(report));
+        Assert.Equal(
+            ["AuditMiddleware.InvokeAsync [middleware]", "NightlyJob.Execute [Quartz job]"],
+            impact.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}]").Order());
+        Assert.Null(impact.Note);
+    }
+
+    /// <summary>Analyzes <paramref name="changes"/> in a repository whose database project holds <paramref name="scripts"/>.</summary>
+    static async Task<ImpactReport> AnalyzeSqlAsync((string Name, string Script)[] scripts, FileChange[] changes, params (string Project, string Path, string Source)[] sources)
+    {
+        var repo = Directory.CreateTempSubdirectory("trace-route-sql-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(repo.FullName, "Sql/dbo"));
+            File.WriteAllText(Path.Combine(repo.FullName, "Sql/Sql.sqlproj"), "<Project />");
+            foreach (var (name, script) in scripts)
+            {
+                File.WriteAllText(Path.Combine(repo.FullName, $"Sql/dbo/{name}.sql"), script);
+            }
+            var solution = TestSolution.Create([.. sources, ("Api", "Api/Mvc.cs", TestSolution.MvcStubs)]);
+            var analyzer = new ImpactAnalyzer(solution, solution, repo.FullName, _ => false, maxDepth: 64);
+            return await analyzer.AnalyzeAsync(changes, TextWriter.Null, TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            repo.Delete(recursive: true);
+        }
+    }
+
+    static FileChange SqlChange(string path, string? before, string after) => new(before is null ? null : path, path, before, after);
+
+    [Fact]
+    public async Task SqlChange_ReachesTheCodeThatNamesItOrWhatUsesIt()
+    {
+        const string table = "CREATE TABLE [dbo].[Item] ([Id] INT NOT NULL)";
+
+        var report = await AnalyzeSqlAsync(
+            [("Item_Read", "CREATE PROCEDURE [dbo].[Item_Read] AS SELECT * FROM [dbo].[Item]")],
+            [
+                SqlChange("Sql/dbo/Tables/Item.sql", table, table.Replace("INT", "BIGINT")),
+                SqlChange("util/Migrator/DbScripts/2026-12-09_00_FixItems.sql", null, "UPDATE [dbo].[Item] SET [Id] = 1"),
+                SqlChange("util/Migrator/DbScripts/2026-12-09_01_Item.sql", null, $"IF 1 = 0 {table.Replace("CREATE", "ALTER")}"),
+            ],
+            ("Core", "Core/ItemRepository.cs", """
+                namespace Core;
+                public class ItemRepository
+                {
+                    const string Schema = "dbo";
+                    public Task ReadAsync() => Run($"[{Schema}].[Item_Read]");
+                    public Task DeleteAsync() => Run("[dbo].[Item_Delete]");
+                    public Task FailAsync() => Run("Item not found");
+                    static Task Run(string procedure) => Task.CompletedTask;
+                }
+                """),
+            ("Api", "Api/ItemsController.cs", """
+                using Microsoft.AspNetCore.Mvc;
+                public class ItemsController(Core.ItemRepository items) : ControllerBase
+                {
+                    [HttpGet("items")] public Task Get() => items.ReadAsync();
+                    [HttpDelete("items")] public Task Delete() => items.DeleteAsync();
+                    [HttpPut("items")] public Task Put() => items.FailAsync();
+                }
+                """));
+
+        Assert.Equal(["GET /items"], RoutesOf(report));
+        Assert.Equal(
+            ["2026-12-09_00_FixItems.sql: SQL that defines no procedure, function, view, table or type", "2026-12-09_01_Item.sql: mirrors a changed database-project script", "Item.sql: "],
+            report.Impacts.Select(i => $"{i.Change.Display}: {i.Note}").Order());
+    }
+
+    [Theory]
+    [InlineData("public string Note { get; set; }", true)]
+    [InlineData("", false)]
+    public async Task AddedColumn_ReachesReadersOnlyWhenUntouchedCodeHasAPropertyOfItsName(string property, bool reached)
+    {
+        const string table = "CREATE TABLE [dbo].[Item] (\n    [Id] INT NOT NULL\n)";
+
+        var report = await AnalyzeSqlAsync(
+            [("Item_Read", "CREATE PROCEDURE [dbo].[Item_Read] AS SELECT * FROM [dbo].[Item]")],
+            [SqlChange("Sql/dbo/Tables/Item.sql", table, table.Replace("NULL\n", "NULL,\n    [Note] NVARCHAR (MAX) NULL\n"))],
+            ("Core", "Core/ItemRepository.cs", $$"""
+                namespace Core;
+                public class Item { {{property}} }
+                public class ItemRepository
+                {
+                    public Task ReadAsync() => Run("[dbo].[Item_Read]");
+                    static Task Run(string procedure) => Task.CompletedTask;
+                }
+                """),
+            ("Api", "Api/ItemsController.cs", """
+                using Microsoft.AspNetCore.Mvc;
+                public class ItemsController(Core.ItemRepository items) : ControllerBase
+                {
+                    [HttpGet("items")] public Task Get() => items.ReadAsync();
+                }
+                """));
+
+        Assert.Equal(reached ? ["GET /items"] : [], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task TableTemplate_OnlyReachesTheRepositoriesOfThatTable()
+    {
+        const string procedure = "CREATE PROCEDURE [dbo].[Item_Create] AS INSERT INTO [dbo].[Item] VALUES (1)";
+
+        var report = await AnalyzeSqlAsync(
+            [],
+            [SqlChange("Sql/dbo/Item_Create.sql", procedure, procedure.Replace("1", "2"))],
+            ("Core", "Core/Repositories.cs", """
+                namespace Core;
+                public class Item { } public class Thing { }
+                public abstract class Repository<T, TId>
+                {
+                    protected string Table => typeof(T).Name;
+                    public Task CreateAsync(T item) => Run($"[dbo].[{Table}_Create]");
+                    static Task Run(string procedure) => Task.CompletedTask;
+                }
+                public class ItemRepository : Repository<Item, Guid> { }
+                public class ThingRepository : Repository<Thing, Guid> { }
+                """),
+            ("Api", "Api/Controllers.cs", """
+                using Microsoft.AspNetCore.Mvc;
+                public class ItemsController(Core.ItemRepository items, Core.ThingRepository things) : ControllerBase
+                {
+                    [HttpPost("items")] public Task Create() => items.CreateAsync(new());
+                    [HttpPost("things")] public Task CreateThing() => things.CreateAsync(new());
+                }
+                """));
+
+        Assert.Equal(["POST /items"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task CallOnAnInterface_OnlyReachesTypesInTheSolutionThatImplementIt()
+    {
+        const string before = """
+            namespace Core;
+            public class Cache : System.IDisposable { public void Dispose() { } }
+            public interface IMailClient : System.IDisposable { }
+            public class MailClient : IMailClient { public void Dispose() { } }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class DisposeController(Core.IMailClient mail, System.IDisposable any) : ControllerBase
+            {
+                [HttpPost("mail")] public void Mail() => mail.Dispose();
+                [HttpPost("any")] public void Any() => any.Dispose();
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("public class Cache : System.IDisposable { public void Dispose() { } }",
+            "public class Cache : System.IDisposable { public void Dispose() { _ = 1; } }"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["POST /any"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task OverrideOfABaseThatImplementsAnInterface_IsReachedThroughTheInterface()
+    {
+        const string before = """
+            namespace Core;
+            public interface IProvider { int Get(); }
+            public class BaseProvider : IProvider { public virtual int Get() => 0; }
+            public class Custom : BaseProvider { public override int Get() => Helper(); int Helper() => 1; }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class ProviderController(Core.IProvider provider) : ControllerBase
+            {
+                [HttpGet("provider")] public int Get() => provider.Get();
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("int Helper() => 1;", "int Helper() => 2;"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /provider"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task HandlerNothingNames_RunsWhereverItsFrameworkBasesTypeArgumentIsUsed()
+    {
+        const string before = """
+            namespace Core;
+            public class ItemRequirement { }
+            public class ItemHandler : System.Collections.Generic.IComparer<ItemRequirement>
+            {
+                public int Compare(ItemRequirement? x, ItemRequirement? y) => Helper();
+                int Helper() => 0;
+            }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class ItemsController : ControllerBase
+            {
+                [HttpGet("items")] public object Get() => new Core.ItemRequirement();
+                [HttpPut("items")] public void Put() { }
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("int Helper() => 0;", "int Helper() => 1;"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /items"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task HandlerSomeCodeMentions_StillRunsWhereItsFrameworkBasesTypeArgumentIsUsed()
+    {
+        const string before = """
+            namespace Core;
+            public class ItemRequirement { }
+            public class ItemHandler : System.Collections.Generic.IComparer<ItemRequirement>
+            {
+                public int Compare(ItemRequirement? x, ItemRequirement? y) => Helper();
+                int Helper() => 0;
+            }
+            public static class Diagnostics { public static string Describe(ItemHandler handler) => ""; }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class ItemsController : ControllerBase { [HttpGet("items")] public object Get() => new Core.ItemRequirement(); }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("int Helper() => 0;", "int Helper() => 1;"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /items"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task AddedInterface_OnlyReachesCallsThroughIt_NotEveryUseOfTheType()
+    {
+        const string before = """
+            namespace Core;
+            public interface IAudit { void Audit(); string Name { get; } }
+            public class Policy { public void Enforce() { } public void Audit() { } public string Name => ""; }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class PolicyController(Core.Policy policy, Core.IAudit audit) : ControllerBase
+            {
+                [HttpPost("enforce")] public void Enforce() => policy.Enforce();
+                [HttpPost("audit")] public void Audit() => audit.Audit();
+                [HttpGet("audit")] public string Name() => audit.Name;
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("public class Policy {", "public class Policy : IAudit {"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /audit", "POST /audit"], RoutesOf(report));
+        Assert.Null(Assert.Single(report.Impacts).Note);
+    }
+
+    [Fact]
+    public async Task CallOnThis_OnlyReachesCallsOnObjectsThatCanBeTheOverridesType()
+    {
+        const string before = """
+            namespace Core;
+            public abstract class Tokenable { public bool Valid => TokenIsValid(); protected abstract bool TokenIsValid(); }
+            public class InviteToken : Tokenable { protected override bool TokenIsValid() => true; }
+            public class EmailToken : Tokenable { protected override bool TokenIsValid() => true; }
+            public sealed class SealedToken : Tokenable { protected override bool TokenIsValid() => true; }
+            public interface IExpiring { }
+            """;
+        var after = before.Replace("public class EmailToken : Tokenable { protected override bool TokenIsValid() => true; }",
+            "public class EmailToken : Tokenable { protected override bool TokenIsValid() => false; }");
+
+        var report = await AnalyzeChangeAsync(before, after, ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class TokensController : ControllerBase
+            {
+                [HttpGet("invite")] public bool Invite(InviteToken token) => token.Valid;
+                [HttpGet("sealed")] public bool Sealed(SealedToken token) => token.Valid;
+                [HttpGet("email")] public bool Email(EmailToken token) => token.Valid;
+                [HttpGet("any")] public bool Any(Tokenable token) => token?.Valid ?? false;
+                [HttpGet("expiring")] public bool Expiring(IExpiring token) => ((Tokenable)token).Valid;
+            }
+            """));
+
+        Assert.Equal(["GET /any", "GET /email", "GET /expiring"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task GroupMapper_IsTheMinimalApiEntry_NotTheStartupThatCallsIt()
+    {
+        const string before = "namespace Core; public static class Defaults { public static T WithDefaults<T>(this T group) => group; }";
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> group;", "{ return group; }"), ("Api", "Api/Endpoints.cs", """
+            using Core;
+            public interface IEndpointRouteBuilder { IEndpointRouteBuilder MapGroup(string prefix); }
+            public static class PamEndpoints { public static void MapPam(IEndpointRouteBuilder app) => app.MapGroup("/pam").WithDefaults(); }
+            public class Startup { public void Configure(IEndpointRouteBuilder app) => PamEndpoints.MapPam(app); }
+            """));
+
+        Assert.Equal(["PamEndpoints.MapPam [minimal API]"], Assert.Single(report.Impacts).EntryPoints.Select(e => $"{e.Entry} [{e.Kind}]"));
+    }
+
+    [Fact]
+    public async Task FileThatIsntCode_ReachesTheExecutablesOfItsProject_ATemplateTheCodeThatNamesIt()
+    {
+        var solution = TestSolution.Create(
+            ("Core", "Core/Mail.cs", "namespace Core; public static class Mail { public static string Welcome() => Read(\"Auth.WelcomeView\"); static string Read(string name) => name; }"),
+            ("Api", "Api/Program.cs", "public static class Program { public static void Main() { } }"),
+            ("Api", "Api/C.cs", """
+                using Microsoft.AspNetCore.Mvc;
+                public class MailController : ControllerBase { [HttpPost("welcome")] public string Send() => Core.Mail.Welcome(); }
+                """),
+            ("Api", "Api/Mvc.cs", TestSolution.MvcStubs),
+            ("Tool", "Tool/Tool.cs", "class Tool { }"));
+        var api = solution.Projects.Single(p => p.Name == "Api");
+        solution = solution.WithProjectCompilationOptions(api.Id, api.CompilationOptions!.WithOutputKind(OutputKind.ConsoleApplication));
+        var analyzer = new ImpactAnalyzer(solution, solution, TestSolution.Root, _ => false, maxDepth: 64);
+
+        var report = await analyzer.AnalyzeAsync(
+            [.. new[] { "Core/Core.csproj", "Api/appsettings.json", "Tool/data.json", "Core/Templates/Auth/WelcomeView.html.hbs", "Core/Templates/Gone.html.hbs", "Directory.Build.props" }
+                .Select(path => new FileChange(path, path, null, null))],
+            TextWriter.Null,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [
+                "Core.csproj: Program.Main",
+                "Directory.Build.props: not C# or SQL, and in no project",
+                "Gone.html.hbs: no code names the mail template",
+                "WelcomeView.html.hbs: POST /welcome",
+                "appsettings.json: Program.Main",
+                "data.json: no executable includes its project",
+            ],
+            report.Impacts.Select(i => $"{i.Change.Display}: {string.Join(", ", [.. i.Routes.Select(r => r.Route.ToString()), .. i.EntryPoints.Select(e => e.Entry)])}{i.Note}")
+                .Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task MemberOnlyAViewNames_ReachesTheExecutablesThatRenderTheView()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "Admin/Views/Home"));
+            File.WriteAllText(Path.Combine(root, "Admin/Views/Home/Index.cshtml"), "<p>@Core.Format.Money(1m)</p> @if (Core.Flags.NewLook == \"\") { }");
+            const string path = "Core/Format.cs";
+            const string before = """
+                namespace Core;
+                public static class Format { public static string Money(decimal amount) => amount.ToString(); }
+                public static class Flags { public const string NewLook = "new-look"; }
+                """;
+            var after = before.Replace("amount.ToString()", "amount.ToString(\"C\")").Replace("\"new-look\"", "\"new-look-2\"");
+            var solution = TestSolution.CreateAt(root, ("Core", path, before), ("Admin", "Admin/Program.cs", "public static class Program { public static void Main() { } }"));
+            var admin = solution.Projects.Single(p => p.Name == "Admin");
+            solution = solution.WithProjectCompilationOptions(admin.Id, admin.CompilationOptions!.WithOutputKind(OutputKind.ConsoleApplication));
+            var analyzer = new ImpactAnalyzer(solution, SolutionLoader.Apply(solution, root, [new FileVersion(path, after)]), root, _ => false, maxDepth: 64);
+
+            var report = await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
+
+            Assert.Equal(
+                ["Flags.NewLook: Program.Main [startup, Admin]", "Format.Money: Program.Main [startup, Admin]"],
+                report.Impacts.Select(i => $"{i.Change.Display}: {string.Join(", ", i.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}, {e.Host}]"))}{i.Note}").Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task UnloadedMigrationDesignerOrSnapshot_IsIgnored_OtherUnloadedFilesAreNot()
+    {
+        const string designer = "// <auto-generated />\nusing Microsoft.EntityFrameworkCore.Migrations;\nnamespace Db; partial class AddColumn { void BuildTargetModel() { } }";
+        const string snapshot = "// <auto-generated />\nusing Microsoft.EntityFrameworkCore.Infrastructure;\nnamespace Db; partial class ContextModelSnapshot : ModelSnapshot { void BuildModel() { } }";
+        var solution = TestSolution.Create(("Api", "Api/Mvc.cs", TestSolution.MvcStubs));
+        var analyzer = new ImpactAnalyzer(solution, solution, TestSolution.Root, _ => false, maxDepth: 64);
+
+        var report = await analyzer.AnalyzeAsync(
+            [
+                new("Db/Migrations/AddColumn.Designer.cs", "Db/Migrations/AddColumn.Designer.cs", designer, designer.Replace("{ }", "{ _ = 1; }")),
+                new("Db/Migrations/ContextModelSnapshot.cs", "Db/Migrations/ContextModelSnapshot.cs", snapshot, snapshot.Replace("{ }", "{ _ = 1; }")),
+                new("Tools/Gen.cs", "Tools/Gen.cs", "class Gen { void Run() { } }", "class Gen { void Run() { _ = 1; } }"),
+            ],
+            TextWriter.Null,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            ["AddColumn.BuildTargetModel: ignored EF migration", "ContextModelSnapshot.BuildModel: ignored EF migration", "Gen.Run: untraced not traced: the file isn't in the loaded solution"],
+            report.Impacts.Select(i => $"{i.Change.Display}: {(i.Ignored.Count > 0 ? "ignored" : "untraced")} {i.Note}").Order());
+    }
+}

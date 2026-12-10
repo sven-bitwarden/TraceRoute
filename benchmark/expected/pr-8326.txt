@@ -1,0 +1,36 @@
+# confidence: high — three small changes; every caller of AzureSendFileStorageService.BlobName (via ISendFileStorageService) and NonAnonymousSendCommand.GetSendFileDownloadUrlAsync enumerated by grep at d5a0ae9fe7
+# Changed members: SendsController.GetSendFileDownloadDataUsingAuth / RenewFileUpload / PostFileForExistingSend ([FromRoute] on fileId),
+#   NonAnonymousSendCommand.GetSendFileDownloadUrlAsync (new file-id check), AzureSendFileStorageService.BlobName (validation, static).
+# BlobName is used by every ISendFileStorageService member of the Azure impl except DeleteBlobAsync:
+#   UploadNewFileAsync, DeleteFileAsync, GetSendFileDownloadUrlAsync, GetSendFileUploadUrlAsync, ValidateFileAsync,
+#   DeleteFilesForOrganizationAsync/DeleteFilesForUserAsync (via DeleteBlobsForSendsAsync).
+
+# --- Api SendsController (directly changed actions) ---
+# GetSendFileDownloadDataUsingAuth -> INonAnonymousSendCommand.GetSendFileDownloadUrlAsync (changed) -> storage GetSendFileDownloadUrlAsync -> BlobName
+POST /sends/access/file/{fileId}  [Api]
+# RenewFileUpload -> ISendFileStorageService.GetSendFileUploadUrlAsync -> BlobName
+GET /sends/{id}/file/{fileId}  [Api]
+# PostFileForExistingSend -> UploadFileToExistingSendAsync -> UploadNewFileAsync / ConfirmFileSize -> ValidateFileAsync -> BlobName
+POST /sends/{id}/file/{fileId}  [Api]
+
+# --- Api SendsController (other paths to BlobName) ---
+# AzureValidateFile -> ConfirmFileSize -> ValidateFileAsync (and DeleteSendAsync -> DeleteFileAsync) -> BlobName
+POST /sends/file/validate/azure  [Api]
+# PostFile -> SaveFileSendAsync -> GetSendFileUploadUrlAsync / DeleteFileAsync -> BlobName
+POST /sends/file/v2  [Api]
+# Delete -> DeleteSendAsync -> DeleteFileAsync -> BlobName
+DELETE /sends/{id}  [Api]
+
+# --- Org deletion: IOrganizationDeleteCommand.DeleteAsync -> DeleteFilesForOrganizationAsync -> DeleteBlobsForSendsAsync -> BlobName ---
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+
+# --- User deletion: UserService.DeleteAsync(user[, token]) -> DeleteFilesForUserAsync -> DeleteBlobsForSendsAsync -> BlobName ---
+DELETE /accounts  [Api]
+# PostDelete -> Delete (obsolete alias)
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover-token  [Api]
+
+# --- Jobs ---
+# DeleteSendsJob -> INonAnonymousSendCommand.DeleteSendAsync -> DeleteFileAsync -> BlobName
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]

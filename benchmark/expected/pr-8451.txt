@@ -1,0 +1,18 @@
+# confidence: high — dev-only Seeder code; every changed member has a short, fully enumerated chain to SeederApi POST /seed, SeederApi startup, or the SeederUtility CLI commands
+# Changed members: SingleUserScene primary ctor (ILicensingService -> Func<ILicensingService>, + IGlobalSettings) + SeedAsync (new cloud-mode guard, factory);
+#   SelfHostLicenseService.WriteLicenseAsync/WriteLicenseCoreAsync (factory param); GenerateSelfHostUserLicenseStep primary ctor + ExecuteAsync;
+#   SeederDependencies record (LicensingService is now a factory); RecipeBuilderExtensions.CreateIndividualUser (passes method group);
+#   RecipeOrchestrator.ExecuteAsync(IndividualUserOptions) (registers factory result); SeederServiceScope.LicensingService + ctor (SeederUtility);
+#   SeederApi Startup.ConfigureServices (new Func<ILicensingService> registration). CLAUDE.md / regression.md are docs only.
+
+# --- SeederApi (dev-only): SeedController.SeedAsync -> SceneExecutor.ExecuteAsync -> keyed IScene (AddScenes registers SingleUserScene by name) -> SingleUserScene.SeedAsync -> SelfHostLicenseService.WriteLicenseAsync
+POST /seed  [SeederApi]  # dev-only
+# new Func<ILicensingService> DI registration (resolved by SingleUserScene's ctor)
+entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+
+# --- SeederUtility CLI: SeederServiceFactory.Create -> SeederServiceScope ctor (changed) -> ToDependencies -> SeederDependencies (changed record)
+#   -> IndividualUserRecipe/OrganizationRecipe -> RecipeOrchestrator (ExecuteAsync(IndividualUserOptions) changed; preset path -> PresetLoader -> CreateIndividualUser -> GenerateSelfHostUserLicenseStep -> WriteLicenseAsync)
+entry IndividualCommand.ExecuteAsync  [CLI]
+entry OrganizationCommand.ExecuteAsync  [CLI]
+# PresetCommand.ExecuteAsync -> RunOrganizationPresetAsync / RunIndividualPresetAsync (both create the scope and dependencies)
+entry PresetCommand.ExecuteAsync  [CLI]

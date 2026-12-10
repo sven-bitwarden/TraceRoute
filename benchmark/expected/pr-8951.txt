@@ -1,0 +1,82 @@
+# confidence: high — change confined to CipherLeaseGate (ClientHoldsPartials, AdminNeedsNoLeaseAsync, LeaseCanRelease) + rename of AuthorizeWriteReturnAsync/AuthorizeAdminWriteReturnAsync on ICipherLeaseGate/both impls + two CiphersController helpers; every ICipherLeaseGate and ICipherService caller enumerated
+# Changed members: CipherLeaseGate.ClientHoldsPartials (new), .AdminNeedsNoLeaseAsync, .LeaseCanRelease, .AuthorizeIgnoringLeaseAsync / .AuthorizeAdminIgnoringLeaseAsync (renamed; also in ICipherLeaseGate + UnrestrictedCipherLeaseGate),
+#   CiphersController.AuthorizeWriteReturnOrThrowAsync / AuthorizeAdminWriteReturnOrThrowAsync.
+# Gate methods reached (via IsBlockedAsync/EnsureLeasedAsync -> LeaseCanRelease, or AdminNeedsNoLeaseAsync): AuthorizeReadAsync, AuthorizeAdminReadAsync,
+#   AuthorizeAdminReadManyAsync, AuthorizeIgnoringLeaseAsync, AuthorizeAdminIgnoringLeaseAsync, EnsureCanMutateAsync, EnsureCanMutateManyAsync,
+#   EnsureCanMutateAsAdminAsync, EnsureCanMutateManyAsAdminAsync.
+# NOT reached: AuthorizeReadManyAsync (all 3 overloads), AuthorizeAccessConnectorRotationRead, UnrestrictedForWholeVaultExport — so SyncController,
+#   EmergencyAccessController, OrganizationExportController, GetRotationCipherQuery, GET /ciphers, organization-details/assigned, archive/unarchive many,
+#   PUT/POST share (bulk), move, purge are out.
+
+# --- Single reads (AuthorizeReadAsync / AuthorizeAdminReadAsync via AuthorizeRead*OrThrowAsync) ---
+GET /ciphers/{id}  [Api]
+GET /ciphers/{id}/admin  [Api]
+GET /ciphers/{id}/details  [Api]
+GET /ciphers/{id}/full-details  [Api]
+# full-details delegates to GetDetails
+GET /ciphers/{id}/attachment/{attachmentId}  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+
+# --- Bulk admin reads (AuthorizeAdminReadManyAsync -> AdminNeedsNoLeaseAsync) ---
+GET /ciphers/organization-details  [Api]
+GET /ciphers/organization-details/logins  [Api]
+
+# --- Create/edit: write-return helpers (renamed gate methods) and/or CipherService.SaveAsync/SaveDetailsAsync -> EnsureLeaseAllowsMutationAsync ---
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+# creates never hit EnsureCanMutate (new cipher), but the write-return helper is reached
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+PUT /ciphers/{id}/partial  [Api]
+POST /ciphers/{id}/partial  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+# share: write-return only (ShareAsync itself does not call the gate)
+PUT /ciphers/{id}/archive  [Api]
+PUT /ciphers/{id}/unarchive  [Api]
+# archive/unarchive single: write-return only (BuildWriteReturnResponseAsync)
+
+# --- Collections (CipherService.SaveCollectionsAsync -> EnsureCanMutate[AsAdmin]Async, plus write-return) ---
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/bulk-collections  [Api]
+# bulk-collections calls EnsureCanMutateManyAsAdminAsync / EnsureCanMutateManyAsync directly
+
+# --- Delete / soft delete / restore (CipherService Delete*/SoftDelete*/Restore* -> EnsureCanMutate*) ---
+DELETE /ciphers/{id}  [Api]
+POST /ciphers/{id}/delete  [Api]
+DELETE /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/delete-admin  [Api]
+DELETE /ciphers  [Api]
+POST /ciphers/delete  [Api]
+DELETE /ciphers/admin  [Api]
+POST /ciphers/delete-admin  [Api]
+PUT /ciphers/{id}/delete  [Api]
+PUT /ciphers/{id}/delete-admin  [Api]
+PUT /ciphers/delete  [Api]
+PUT /ciphers/delete-admin  [Api]
+PUT /ciphers/{id}/restore  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+PUT /ciphers/restore  [Api]
+PUT /ciphers/restore-admin  [Api]
+# restore-admin (bulk) also hits AuthorizeAdminReadManyAsync
+
+# --- Attachments (ValidateCipherEditForAttachmentAsync / DeleteAttachmentAsync -> EnsureLeaseAllowsMutationAsync, plus write-returns) ---
+POST /ciphers/{id}/attachment/v2  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]
+# self-hosted only ([SelfHosted(SelfHostedOnly = true)]); UploadFileForExistingAttachmentAsync
+POST /ciphers/{id}/attachment  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+# Not reached: GET attachment/download, POST {id}/attachment/{attachmentId}/share, POST attachment/validate/azure (no gate calls)

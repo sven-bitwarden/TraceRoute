@@ -1,0 +1,192 @@
+# confidence: medium — the change sits in every IMailDeliveryService provider (SES, SendGrid, SMTP), so it reaches every email the server sends; traced by hand through IMailService (HandlebarsMailService), IMailer (Mailer) and Saml2Rsa15DeprecationNoticeCommand with name-based grep, so a few deep or indirect callers may be missing
+#
+# Changed members: AmazonSesMailDeliveryService.SendEmailAsync, SendGridMailDeliveryService.SendEmailAsync/SendAsync,
+# MailKitSmtpMailDeliveryService.SendEmailAsync(msg, ct)/CreateMimeMessage/SendAsync/ctors, new MailDeliveryException.
+# Sinks: IMailDeliveryService.SendEmailAsync <- HandlebarsMailService (every IMailService method, including queued mail via
+# IMailEnqueuingService: Blocking runs inline, AzureQueue goes through Admin's AzureQueueMailHostedService), Mailer.SendEmail (IMailer),
+# and MultiServiceMailDeliveryService.
+# excluded: SeederApi / SeederUtility register NoopMailService and no IMailer/IMailDeliveryService, so they never reach a provider.
+# excluded (via ctor only): MailKitSmtpMailDeliveryService ctor change is chaining plus storing a client factory; it is a lazily built
+#   singleton, so the routes that only construct it are not listed.
+
+# ---- Api: Auth / Accounts ----
+POST /accounts/delete-recover  [Api]
+POST /accounts/password-hint  [Api]
+POST /accounts/verify-email  [Api]
+POST /accounts/email-token  [Api]
+PUT /accounts/update-temp-password  [Api]
+POST /accounts/set-password  [Api]
+# set-password: FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1 -> AcceptOrgUserCommand -> NotifyAdminsOfAcceptedUserCommand -> accepted email
+POST /accounts/resend-new-device-otp  [Api]
+POST /accounts/request-otp  [Api]
+POST /accounts/set-key-connector-key  [Api]
+POST /accounts/key-management/regenerate-keys  [Api]
+
+# ---- Api: Two-factor (DisableTwoFactorProviderAsync -> CheckPoliciesOnTwoFactorRemovalAsync -> revoked-for-2FA-policy email) ----
+DELETE /two-factor/authenticator  [Api]
+DELETE /two-factor/yubikey  [Api]
+DELETE /two-factor/duo  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+DELETE /two-factor/email  [Api]
+POST /two-factor/send-email-login  [Api]
+POST /two-factor/send-email  [Api]
+
+# ---- Api: Emergency access ----
+POST /emergency-access/invite  [Api]
+POST /emergency-access/{id}/reinvite  [Api]
+POST /emergency-access/{id}/accept  [Api]
+POST /emergency-access/{id}/confirm  [Api]
+POST /emergency-access/{id}/initiate  [Api]
+POST /emergency-access/{id}/approve  [Api]
+POST /emergency-access/{id}/reject  [Api]
+
+# ---- Api: Auth requests / SSO JIT ----
+POST /auth-requests  [Api]
+POST /auth-requests/admin-request  [Api]
+POST /sso-jit-provision-finish/password  [Api]
+POST /sso-jit-provision-finish/trusted-device  [Api]
+POST /sso-jit-provision-finish/key-connector  [Api]
+
+# ---- Api: Organization users (invite / confirm / accept / restore / seat autoscale / PAM seat autoscale) ----
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+POST /organizations/{orgId}/users/reinvite  [Api]
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /organizations/{orgId}/users/invite  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+# enable-pam: BulkEnablePamCommand -> ReservePrivilegedControlsSeatsCommand -> AutoscalePrivilegedControlsSeatsCommand -> IMailer seat-limit email
+POST /organizations/{orgId}/users/send-invite  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]
+POST /organizations/{orgId}/auth-requests  [Api]
+
+# ---- Api: AdminConsole org / policies / domains ----
+PUT /organizations/{orgId}/policies/{type}  [Api]
+# policy save: SavePolicyCommand dispatches on the runtime PolicyType to the SingleOrg / TwoFactor / FreeFamilies / AutoConfirm pre-upsert handlers, which send mail
+POST /organizations/{id:guid}/sso  [Api]
+# sso: SsoConfigService.SaveAsync saves a SingleOrg policy for trusted-device encryption -> SingleOrgPolicyEventHandler -> revoked email
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+
+# ---- Api: Public API ----
+POST /public/members  [Api]
+PUT /public/members/{id}  [Api]
+POST /public/members/{id}/reinvite  [Api]
+POST /public/members/{id}/restore  [Api]
+POST /public/organization/import  [Api]
+PUT /public/policies/{type}  [Api]
+PUT /public/organization/subscription  [Api]
+
+# ---- Api: Providers ----
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+POST /providers/{providerId:guid}/users/confirm  [Api]
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]
+DELETE /providers/{providerId:guid}/users  [Api]
+POST /providers/{providerId:guid}/users/invite  [Api]
+POST /providers/{providerId:guid}/users/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/reinvite  [Api]
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+POST /providers/{providerId:guid}/clients  [Api]
+
+# ---- Api: Billing ----
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/seat  [Api]
+POST /organizations/{id}/sm-subscription  [Api]
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/sync  [Api]
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend-self  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+# self-hosted sponsorship: CreateSponsorshipCommand -> OrganizationService.AutoAddSeatsAsync -> autoscaled / max-seat emails
+PUT /account/billing/vnext/payment-method  [Api]
+POST /account/billing/vnext/subscription  [Api]
+PUT /account/billing/vnext/subscription/storage  [Api]
+POST /account/billing/vnext/upgrade  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+PUT /providers/{providerId:guid}/billing/vnext/payment-method  [Api]
+# billing vnext: PayPal paths -> BraintreeService.PayInvoice -> SendPaymentFailedAsync
+
+# ---- Api: Secrets Manager / Vault ----
+POST /request-access/request-sm-access  [Api]
+POST /organizations/{organizationId}/service-accounts  [Api]
+POST /tasks/{orgId:guid}/bulk-create  [Api]
+
+# ---- Api: PAM minimal APIs (bitwarden_license Pam library mapped by Api Startup MapPamEndpoints) ----
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+# PAM: Decide/Revoke/Submit commands -> Requester/LeaseRevoked/ApproverMailNotifier -> AccessMailNotifier -> IMailer
+
+# ---- Identity ----
+POST /accounts/register/finish  [Identity]
+POST /accounts/register/send-verification-email  [Identity]
+POST /accounts/trial/send-verification-email  [Identity]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# the three above: BaseRequestValidator -> failed-2FA email, recovery-code 2FA (UserService.RecoverTwoFactorAsync), DeviceValidator new-device / OTP emails
+entry SendAccessGrantValidator.ValidateAsync  [IdentityServer]
+entry ProfileService.GetProfileDataAsync  [IdentityServer]
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer]
+# ProfileService / DynamicClientStore ("user." prefix -> UserClientProvider): LicensingService.ValidateUserPremiumAsync -> license-expired email (self-hosted)
+
+# ---- Admin ----
+POST /Providers/DeleteInitiation  [Admin]
+POST /Providers/ResendInvite  [Admin]
+POST /providers/create/msp  [Admin]
+POST /providers/create/business-unit  [Admin]
+POST /Providers/CreateOrganization  [Admin]
+POST /ProviderOrganizations/Delete  [Admin]
+POST /Organizations/DeleteInitiation  [Admin]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+POST /Organizations/ResendOwnerInvite  [Admin]
+POST /Organizations/Edit  [Admin]
+POST /organizations/billing/{organizationId:guid}/business-unit  [Admin]
+POST /organizations/billing/{organizationId:guid}/business-unit/resend-invite  [Admin]
+POST /Login/Index  [Admin]
+POST /sales-assisted-trial  [Admin]
+
+# ---- Billing ----
+POST /stripe/webhook  [Billing]
+POST /bitpay/ipn  [Billing]
+POST /paypal/ipn  [Billing]
+
+# ---- Scim ----
+POST /v2/{organizationId}/users  [Scim]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# ---- Sso ----
+GET /Account/ExternalCallback  [Sso]
+entry SsoAuthenticationMiddleware.Invoke  [middleware, Sso]
+# middleware: Saml2OptionsExtensions.CouldHandleAsync -> NotifyWhenRsa15Deprecated -> Saml2Rsa15DeprecationNotifier.TryQueue (Task.Run) -> Saml2Rsa15DeprecationNoticeCommand -> IMailer
+
+# ---- Background jobs / hosted services ----
+entry AzureQueueMailHostedService.ExecuteAsync  [hosted service]
+# Admin only, registered when not self-hosted and a mail queue connection string is set; sends queued invite/confirm/etc. mail
+entry SendInviteRemindersJob.ExecuteJobAsync  [Quartz job]
+entry DeleteUnverifiedOrganizationDomainsJob.ExecuteJobAsync  [Quartz job]
+entry EmergencyAccessNotificationJob.ExecuteJobAsync  [Quartz job]
+entry EmergencyAccessTimeoutJob.ExecuteJobAsync  [Quartz job]
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+entry ValidateOrganizationsJob.ExecuteJobAsync  [Quartz job]
+entry ValidateUsersJob.ExecuteJobAsync  [Quartz job]
+entry SendInvoicePriceMigrationJob.ExecuteJobAsync  [Quartz job]
+entry SendOrganizationAcceptedEmailJob.ExecuteJobAsync  [Quartz job]
+# SendOrganizationAcceptedEmailJob (Core) is scheduled at runtime by NotifyAdminsOfAcceptedUserCommand when auto-confirm delays the accepted email

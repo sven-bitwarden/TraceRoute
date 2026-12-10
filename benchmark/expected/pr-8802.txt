@@ -1,0 +1,214 @@
+# confidence: medium — every changed repository method's callers were enumerated by git grep at 6890900b87 (Dapper via stored procedure names, EF directly), but the fan-out through CiphersController helpers, BulkCollectionAuthorizationHandler and the PAM CipherLeaseGate is wide; the EF cipher GetManyByUserIdAsync change is a behaviour-preserving refactor (MostPrivileged extraction) and is listed per the changed-member rule
+# Changed members (EF): CollectionRepository.GetManyByUserIdAsync, GetManySharedByOrganizationIdWithPermissionsAsync, GetManyOrganizationCollectionsWithPermissionsAsync,
+#   GetByIdWithPermissionsAsync, HighestRank (new, private); CipherRepository.GetCipherPermissionsForOrganizationAsync, GetByIdAsync(id, userId), GetManyByUserIdAsync (refactor only),
+#   HighestRank/MostPrivileged (new, private); PermissionRank (new internal class).
+# Changed SQL (Dapper method that names it): Collection_ReadByUserId -> ICollectionRepository.GetManyByUserIdAsync; Collection_ReadSharedCollectionsByOrganizationIdWithPermissions -> GetManySharedByOrganizationIdWithPermissionsAsync;
+#   Collection_ReadOrganizationCollectionsWithPermissions -> GetManyOrganizationCollectionsWithPermissionsAsync; Collection_ReadByIdWithPermissions -> GetByIdWithPermissionsAsync;
+#   CipherDetails_ReadByIdUserId -> ICipherRepository.GetByIdAsync(id, userId); CipherOrganizationPermissions_GetManyByOrganizationId -> GetCipherPermissionsForOrganizationAsync.
+# So every route below except those marked "EF refactor only" is reached both via SQL (Dapper) and via the EF change. Migrator script only mirrors src/Sql.
+# Key: [A] ICollectionRepository.GetManyByUserIdAsync  [B] GetManySharedByOrganizationIdWithPermissionsAsync  [C] GetManyOrganizationCollectionsWithPermissionsAsync
+#      [D] GetByIdWithPermissionsAsync  [E] GetCipherPermissionsForOrganizationAsync  [F] ICipherRepository.GetByIdAsync(id, userId)  [G] ICipherRepository.GetManyByUserIdAsync (EF refactor only)
+# Indirect paths to [A]: BulkCollectionAuthorizationHandler.CanManageCollectionsAsync (every BulkCollectionOperations op except Create);
+#   PAM CipherLeaseGate.GetCallerGatedCipherIdsAsync <- AuthorizeReadManyAsync(userId, ciphers) (2-arg overload only) and EnsureCanMutateManyAsync (ICipherLeaseGate dispatch);
+#   CipherService.ValidateBulkCollectionAssignmentAsync; CiphersController.CanEditItemsInCollections; PAM ApproverCollectionAccessQuery.
+# Indirect paths to [E]: GetCipherPermissionsForUserQuery.GetByOrganization <- SecurityTaskAuthorizationHandler (Create/Update ops) and PAM CanEditRotationCiphersQuery.CanEditAllAsync.
+
+# --- Api: CollectionsController (organizations/{orgId}/collections) --- (via SQL + EF)
+# Get -> BulkCollectionOperations.Read -> [A]
+GET /organizations/{orgId}/collections/{id}  [Api]
+# GetDetails -> [D], ReadWithAccess -> [A]
+GET /organizations/{orgId}/collections/{id}/details  [Api]
+# GetManyWithDetails -> [B]
+GET /organizations/{orgId}/collections/details  [Api]
+# GetAllWithAccess -> [C]
+GET /organizations/{orgId}/collections/access  [Api]
+# GetAll -> [A]
+GET /organizations/{orgId}/collections  [Api]
+# GetUser (~/collections) -> [A]
+GET /collections  [Api]
+# GetUsers -> ReadAccess -> [A]
+GET /organizations/{orgId}/collections/{id}/users  [Api]
+# Post -> [D], ReadWithAccess -> [A]
+POST /organizations/{orgId}/collections  [Api]
+# Put -> Update + [D] + ReadWithAccess -> [A]
+PUT /organizations/{orgId}/collections/{id}  [Api]
+# PostBulkCollectionAccess -> ModifyUserAccess/ModifyGroupAccess -> [A]
+POST /organizations/{orgId}/collections/bulk-access  [Api]
+# Delete / DeleteMany -> Delete -> [A]
+DELETE /organizations/{orgId}/collections/{id}  [Api]
+DELETE /organizations/{orgId}/collections  [Api]
+
+# --- Api: GroupsController ---
+# GetOrganizationGroups: [Authorize<OrganizationCollectionManagementAccessRequirement>] -> OrganizationCollectionManagementAccessHandler -> [B] (attribute / authorization handler)
+GET /organizations/{orgId}/groups  [Api]
+# Post / Put -> ModifyGroupAccess -> [A]
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+
+# --- Api: OrganizationUsersController ---
+# Invite -> ModifyUserAccess -> [A]
+POST /organizations/{orgId}/users/invite  [Api]
+# Put -> GetAuthorizedCollectionsToSaveAsync -> ModifyUserAccess -> [A]
+PUT /organizations/{orgId}/users/{id}  [Api]
+
+# --- Api: ImportCiphersController ---
+# PostImportOrganization -> CheckOrgImportPermissionAsync -> ImportCiphers op -> [A]
+POST /ciphers/import-organization  [Api]
+
+# --- Api: OrganizationExportController ---
+# Export -> [A] directly, and AuthorizeReadManyAsync(2-arg) -> CipherLeaseGate -> [A]
+GET /organizations/{organizationId}/export  [Api]
+
+# --- Api: SyncController ---
+# Get -> [A] (collections) and [G] (ciphers); the lease gate call there is the 4-arg overload
+GET /sync  [Api]
+
+# --- Api: SecurityTaskController --- [E]
+# BulkCreateTasks -> CreateManyTasksCommand -> SecurityTaskOperations.Create -> SecurityTaskAuthorizationHandler -> GetCipherPermissionsForUserQuery.GetByOrganization -> [E]
+POST /tasks/{orgId:guid}/bulk-create  [Api]
+# Complete -> MarkTaskAsCompletedCommand -> SecurityTaskOperations.Update -> same
+PATCH /tasks/{taskId:guid}/complete  [Api]
+
+# --- Api: EmergencyAccessController ---
+# ViewCiphers -> EmergencyAccessService.ViewAsync -> [G]; AuthorizeReadManyAsync(2-arg) -> CipherLeaseGate -> [A]
+POST /emergency-access/{id}/view  [Api]
+# GetAttachmentData -> EmergencyAccessService.GetAttachmentDownloadAsync -> [F]
+GET /emergency-access/{id}/{cipherId}/attachment/{attachmentId}  [Api]
+
+# --- Api: SendsController --- [F]
+# NonAnonymousSendCommand.SaveSendAsync -> SendValidationService.ValidateUserCanSaveAsync -> ValidateItemSendAsync -> [F]
+POST /sends  [Api]
+PUT /sends/{id}  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+# PutRemovePassword -> PutRemoveAuth
+PUT /sends/{id}/remove-password  [Api]
+# SaveFileSendAsync -> SaveSendAsync
+POST /sends/file/v2  [Api]
+# ConfirmFileSize -> SaveSendAsync
+POST /sends/file/validate/azure  [Api]
+# UploadFileToExistingSendAsync -> ConfirmFileSize -> SaveSendAsync
+POST /sends/{id}/file/{fileId}  [Api]
+
+# --- Api: AccountsKeyManagementController (EF refactor only, [G] via CipherRotationValidator.ValidateAsync) ---
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# RotateUserKeysAsync -> ToBaseDataModelAsync -> cipher validator
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# --- Api: CiphersController (ciphers) ---
+# [F] via private GetByIdAsync(cipherId, userId)
+GET /ciphers/{id}  [Api]
+GET /ciphers/{id}/details  [Api]
+# GetFullDetails -> GetDetails
+GET /ciphers/{id}/full-details  [Api]
+# PostCreate -> [F], and CanEditItemsInCollections -> [A]
+POST /ciphers/create  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/partial  [Api]
+POST /ciphers/{id}/partial  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]
+DELETE /ciphers/{id}  [Api]
+POST /ciphers/{id}/delete  [Api]
+PUT /ciphers/{id}/delete  [Api]
+PUT /ciphers/{id}/restore  [Api]
+# attachment actions: [F], and CanEditCipherAsAdminAsync -> CanEditCiphersAsync -> [G]
+POST /ciphers/{id}/attachment/v2  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+# PutCollectionsAdmin -> CanEditItemsInCollections -> [A]; CanEditCipherAsAdminAsync -> [G]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+# PostBulkCollections -> CipherService.ValidateBulkCollectionAssignmentAsync -> [A]; CanEditItemsInCollections -> [A]; EnsureCanMutateManyAsync -> CipherLeaseGate -> [A]; CanModifyCipherCollectionsAsync -> [G]
+POST /ciphers/bulk-collections  [Api]
+# GetAll -> [G]; AuthorizeReadManyAsync(2-arg) -> CipherLeaseGate -> [A]
+GET /ciphers  [Api]
+# GetAssignedOrganizationCiphers -> OrganizationCiphersQuery.GetOrganizationCiphersForUser -> [G]; AuthorizeReadManyAsync(2-arg) -> [A]
+GET /ciphers/organization-details/assigned  [Api]
+# PutArchiveMany / PutUnarchiveMany -> BuildCipherResponsesAsync -> AuthorizeReadManyAsync(2-arg) -> [A]; Archive/UnarchiveCiphersCommand -> [G]
+PUT /ciphers/archive  [Api]
+PUT /ciphers/unarchive  [Api]
+# PutArchive / PutUnarchive -> Archive/UnarchiveCiphersCommand.Archive/UnarchiveManyAsync -> [G] (EF refactor only)
+PUT /ciphers/{id}/archive  [Api]
+PUT /ciphers/{id}/unarchive  [Api]
+# PutRestoreMany -> CipherService.RestoreManyAsync -> EnsureCanMutateManyAsync -> [A] (+[G]); AuthorizeReadManyAsync(2-arg) -> [A]
+PUT /ciphers/restore  [Api]
+# PutRestoreManyAdmin -> CipherService.RestoreManyAsync -> EnsureCanMutateManyAsync -> [A]; CanDeleteOrRestoreCipherAsAdminAsync -> [G]
+PUT /ciphers/restore-admin  [Api]
+# PutShareMany (+ obsolete POST alias) -> [G]; AuthorizeReadManyAsync(2-arg) -> [A]
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+# DeleteMany / PostDeleteMany -> CipherService.DeleteManyAsync -> EnsureCanMutateManyAsync -> [A] (+[G])
+DELETE /ciphers  [Api]
+POST /ciphers/delete  [Api]
+# DeleteManyAdmin / PostDeleteManyAdmin -> CanDeleteOrRestoreCipherAsAdminAsync ([G]) + CipherService.DeleteManyAsync ([A])
+DELETE /ciphers/admin  [Api]
+POST /ciphers/delete-admin  [Api]
+# PutDeleteMany / PutDeleteManyAdmin -> CipherService.SoftDeleteManyAsync -> EnsureCanMutateManyAsync -> [A] (+[G])
+PUT /ciphers/delete  [Api]
+PUT /ciphers/delete-admin  [Api]
+# CanDeleteOrRestoreCipherAsAdminAsync -> [G] (EF refactor only)
+DELETE /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/delete-admin  [Api]
+PUT /ciphers/{id}/delete-admin  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+# CanEditCipherAsAdminAsync -> CanEditCiphersAsync -> [G] (EF refactor only)
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+
+# --- Events ---
+# CollectController.Post -> [F] (cipher lookup for cipher events)
+POST /collect  [Events]
+
+# --- Admin (conventional routing; no verb attributes on these overloads) --- EF refactor only: [G] with withOrganizations: false
+ANY /Users/View  [Admin]
+ANY /Users/Edit  [Admin]
+
+# --- Api: PAM minimal APIs (bitwarden_license Pam library, mapped by Api Startup.Configure -> PamEndpointsExtensions.MapPamEndpoints) ---
+# Rotation configs: Post/Put/Pause/Resume/Rotate/RecordManual/Delete -> EnsureCanEditCipherAsync -> CanEditRotationCiphersQuery.CanEditAllAsync -> GetByOrganization -> [E]
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/pause  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+# Access connectors: AssignTarget -> AssignAccessConnectorToTargetCommand.AssignAsync -> CanEditAllAsync -> [E]
+entry AccessConnectorEndpoints.MapAccessConnectorEndpoints  [minimal API]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+# Cipher leases: PreCheck -> AccessPreCheckQuery -> [F]; State -> GetCipherAccessStateQuery -> [F]; Post -> SubmitAccessRequestCommand -> [F]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+# Leases: GetActive -> ListActiveLeasesQuery, GetHistory -> ListLeaseHistoryQuery (ApproverCollectionAccessQuery.GetManageableCollectionIdsAsync -> [A]);
+#   Revoke -> RevokeAccessLeaseCommand -> ApproverCollectionAccessQuery.CanManageCollectionAsync -> [A]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+minimal-api GET /leases/active  [Api]
+minimal-api GET /leases/history  [Api]
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+# Access requests: GetInbox -> ListInboxRequestsQuery, GetHistory -> ListInboxHistoryQuery (GetManageableCollectionIdsAsync -> [A]);
+#   GetDetails -> GetAccessRequestDetailsQuery, Decide -> DecideAccessRequestCommand, Revoke -> CancelAccessRequestCommand (CanManageCollectionAsync -> [A])
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+minimal-api GET /access-requests/inbox  [Api]
+minimal-api GET /access-requests/history  [Api]
+minimal-api GET /access-requests/{id:guid}  [Api]
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+
+# Not reached: CipherService stores IGetCipherPermissionsForUserQuery but never calls it; SecurityTaskOperations.Read is never requested;
+#   SyncController uses the 4-arg AuthorizeReadManyAsync overload, which does not call GetCallerGatedCipherIdsAsync (Sync is reached via [A]/[G] anyway).
+# No Identity, Notifications, Billing, Scim, Sso or job entry points reach any changed member.

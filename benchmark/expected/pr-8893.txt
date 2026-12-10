@@ -1,0 +1,5 @@
+# confidence: high — pure deletion of two obsolete actions and their dedicated request/response models; models used nowhere else
+# TwoFactorController [Route("two-factor")], no derived controllers
+GET /two-factor/get-device-verification-settings  [Api]
+PUT /two-factor/device-verification-settings  [Api]
+# DeviceVerificationRequestModel / DeviceVerificationResponseModel (deleted) are bound/returned only by the two actions above

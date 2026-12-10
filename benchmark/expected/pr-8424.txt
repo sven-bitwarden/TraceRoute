@@ -1,0 +1,6 @@
+# confidence: high — one changed class with a single caller; IChangeKdfCommand.ChangeKdfAsync is called only from AccountsController.PostKdf (grep at SHA)
+# Changed members: ChangeKdfCommand ctor (IFeatureService dependency removed), ChangeKdfCommand.ChangeKdfAsync (flag branch removed; always RefreshStamp=false + KdfChange logout + sync push)
+# ChangeKdfCommand is registered as IChangeKdfCommand in KeyManagementServiceCollectionExtensions; its only consumer is AccountsController.
+
+# AccountsController.PostKdf -> IChangeKdfCommand.ChangeKdfAsync (body and ctor changed)
+POST /accounts/kdf  [Api]

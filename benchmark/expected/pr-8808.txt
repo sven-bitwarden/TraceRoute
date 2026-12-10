@@ -1,0 +1,45 @@
+# confidence: high — small set of changed members; every caller of SendOrganizationInvitesCommand.SendInvitesAsync, OrganizationService.SaveUsersSendInvitesAsync and SendInviteRemindersCommand was enumerated by grep at SHA
+# Changed members: SendInviteRemindersJob (new), JobsHostedService.StartAsync/AddJobsServices, InviteReminderConstants.ReminderIntervalDays (removed, both copies),
+# InviteReminderSchedule.GetIntervalHours (new), SendInviteRemindersCommand.SendInviteRemindersAsync, SendOrganizationInvitesCommand ctor + SendInvitesAsync,
+# OrganizationService.SaveUsersSendInvitesAsync, GlobalSettings/IGlobalSettings.OrganizationInviteReminderIntervalHours (+ default const),
+# EF OrganizationUserRepository.ClaimInviteReminderSequencesAsync. IOrganizationUserRepository change is doc comment only.
+
+# --- Invite reminder job (SendInviteRemindersCommand -> EF ClaimInviteReminderSequencesAsync, GetIntervalHours) ---
+entry SendInviteRemindersJob.ExecuteJobAsync  [Quartz job]
+entry JobsHostedService.StartAsync  [hosted service]
+# AddJobsServices (DI registration of the new job) runs from Admin Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Admin]
+# verified after comparison: JobsHostedService.AddJobsServices is a static DI-registration helper called only from Admin Startup.ConfigureServices (Startup.cs:131); it is not a hosted-service entry, so it stays out
+
+# --- Api: OrganizationService.InviteUsersAsync -> SaveUsersSendInvitesAsync (changed) -> SendOrganizationInvitesCommand.SendInvitesAsync (changed) ---
+POST /organizations/{orgId}/users/invite  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> OrganizationService.InviteUsersAsync
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+
+# --- Api: other callers of ISendOrganizationInvitesCommand.SendInvitesAsync ---
+# BulkResendOrganizationInvitesCommand.BulkResendInvitesAsync
+POST /organizations/{orgId}/users/reinvite  [Api]
+# ResendOrganizationInviteCommand.ResendInviteAsync
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /public/members/{id}/reinvite  [Api]
+# InviteStagedOrganizationUsersCommand.RunAsync -> InviteAsync
+POST /organizations/{orgId}/users/send-invite  [Api]
+# InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> InviteOrganizationUsersAsync -> SendInvitesAsync
+POST /public/members  [Api]
+
+# --- Admin (conventional routing via MapDefaultControllerRoute) ---
+# ResendOrganizationInviteCommand.ResendInviteAsync(initOrganization: true): reaches the changed method, though not the changed !InitOrganization branch
+POST /Organizations/ResendOwnerInvite  [Admin]
+# ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync -> CreateAndInviteOwnerAsync -> SendInvitesAsync(initOrganization: true); same note as above
+POST /Providers/CreateOrganization  [Admin]
+
+# --- Scim ---
+# PostUserCommand.PostUserAsync -> OrganizationService.InviteUserAsync -> InviteUsersAsync (flag off) or InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync (flag on); both reach SendInvitesAsync
+POST /v2/{organizationId}/users  [Scim]
+
+# --- Sso (conventional routing) ---
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> PromoteStagedOrgUserAndSendInviteAsync -> ISendOrganizationInvitesCommand.SendInvitesAsync
+GET /Account/ExternalCallback  [Sso]

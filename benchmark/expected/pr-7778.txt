@@ -1,0 +1,8 @@
+# confidence: high — YamlDotNet is referenced only by util/Setup (git grep at SHA); its only YAML code is Context.LoadConfiguration/SaveConfiguration, called from Setup's CLI Program
+# Changed members: Setup.csproj YamlDotNet 11.2.1 -> 18.1.0 (affects every YamlDotNet use in Setup: Context.LoadConfiguration deserializer, Context.SaveConfiguration serializer, [YamlIgnore] on Configuration);
+#   CommentGatheringTypeInspector (+GetEnumName/GetEnumValue/HasParseMethod/Parse overrides), CommentsPropertyDescriptor (+AllowNulls/Required/ConverterType),
+#   CommentsObjectGraphVisitor.EnterMapping (new ObjectSerializer parameter). All are framework callbacks of the serializer built in Context.SaveConfiguration.
+# No HTTP routes: Setup is a standalone console app used by the self-host install/update scripts.
+
+# Program.Main -> MainCore -> Install (SaveConfiguration) / Update -> RebuildConfigs (LoadConfiguration, SaveConfiguration) / PrintEnvironment (LoadConfiguration)
+entry Program.Main  [CLI, Setup]

@@ -1,0 +1,25 @@
+# confidence: high — all changes are in util/Seeder and util/SeederUtility; the recipe pipeline (RecipeOrchestrator/RecipeExecutor/PresetLoader/RecipeBuilderExtensions)
+#   and the billing services are reached only from the three SeederUtility CLI commands (grepped at 93b3ddec24). SeederApi references Seeder but only runs scenes/queries,
+#   which use none of the changed members; no src/ host references Seeder (only test projects do).
+# Changed members: RecipeOrchestrator (individual Stripe billing validation/registration, RequireBillingService, ValidateBillingOptIn, org billing registration),
+#   RecipeExecutor.ExecuteAsync (owner gateway IDs in snapshot, post-commit re-projection only for orgs), PresetLoader.RegisterRecipe (WithStripeOrganizationBilling),
+#   RecipeBuilderExtensions.WithStripeBilling -> WithStripeOrganizationBilling, WithStripeUserBilling (new), SeederContext.RequireOwner (new), UserSeedResult (+gateway IDs, From),
+#   SeederDependencies (BillingInitializer -> OrganizationStripeBillingService, + UserStripeBillingService), IndividualUserOptions.StripeBilling, StripeBillingOptions.Profile,
+#   StripeBillingProfile/StripeTestCard/StripeTestAddress/UserSubscriptionType (new), StripeBillingInitializer -> OrganizationStripeBillingService (renamed, CreateSubscriptionAsync),
+#   UserStripeBillingService/StripeSettingValidator (new), FinalizeOrganizationBillingStep -> CreateOrganizationBillingStep, CreatePremiumSubscriptionStep (new);
+#   SeederUtility: IndividualArgs/OrganizationArgs/PresetArgs/StripeBillingArgs (new card/address/subscription options + validation), IndividualCommand/PresetCommand,
+#   SeederServiceFactory (billing factories), ServiceCollectionExtension (DI registration, StripeSettingValidator.TestKeyPrefix).
+# Doc-only: IPostCommitStep, PipelineExecutionResult.
+
+# --- SeederUtility CLI (CommandDotNet commands)
+# IndividualCommand.ExecuteAsync -> IndividualArgs.Validate/ToOptions, SeederServiceFactory.Create/ToDependencies -> IndividualUserRecipe.SeedAsync(options)
+#   -> RecipeOrchestrator (individual) -> WithStripeUserBilling/CreatePremiumSubscriptionStep -> UserStripeBillingService; RecipeExecutor.ExecuteAsync; UserSeedResult.From
+entry IndividualCommand.ExecuteAsync  [CLI]
+# OrganizationCommand.ExecuteAsync -> OrganizationArgs.Validate/ToOptions -> StripeBillingArgs -> OrganizationRecipe.SeedAsync(options) -> RecipeOrchestrator
+#   -> ValidateBillingOptIn/RequireBillingService, WithStripeOrganizationBilling -> CreateOrganizationBillingStep -> OrganizationStripeBillingService; RecipeExecutor.ExecuteAsync
+entry OrganizationCommand.ExecuteAsync  [CLI]
+# PresetCommand.ExecuteAsync -> PresetArgs.Validate/ToStripeBillingOptions; org preset -> OrganizationRecipe.SeedAsync(preset) -> RecipeOrchestrator -> PresetLoader.RegisterRecipe;
+#   individual preset -> new --stripe-billing rejection message, IndividualUserRecipe.SeedAsync(preset) -> RecipeExecutor.ExecuteAsync, UserSeedResult.From
+entry PresetCommand.ExecuteAsync  [CLI]
+
+# Not affected: SeederApi (SeedController/QueryController/InfoController run IScene/IQuery via SceneExecutor/QueryExecutor; none touch the recipe pipeline or billing services).

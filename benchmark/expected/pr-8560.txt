@@ -1,0 +1,20 @@
+# confidence: high — the new command and the moved factory have no production callers at 27dea714b8 (nor at ^); only DI registrations changed, grepped exhaustively
+# Changed members: BillingCommandResult<T>.GetValueOrThrowHttpException (new; only caller is the new command);
+#   IPrivilegedControlsSeatChangeSetFactory (moved Models -> Helpers, CreateAsync now returns PrivilegedControlsSeatChange and throws);
+#   PrivilegedControlsSeatChangeSetFactory (moved from Core to Subscriptions.Organization, now internal; throws BadRequestException);
+#   PrivilegedControlsSeatChange (new record); AddPrivilegedControlsToExistingSubscriptionCommand / interface (new);
+#   Core Billing ServiceCollectionExtensions.AddBillingOperations (factory registration removed);
+#   SubscriptionsOrganizationServiceCollectionExtensions.AddOrganizationSubscriptions (factory + new command registered). README docs only.
+# Dead code: nothing resolves IPrivilegedControlsSeatChangeSetFactory or IAddPrivilegedControlsToExistingSubscriptionCommand
+#   (no handler, endpoint, controller or job), so no HTTP route reaches the logic.
+
+# --- Startup: DI registrations changed
+# AddOrganizationSubscriptions is called only from Api Startup.ConfigureServices;
+# AddBillingOperations is called from Api, Admin, Billing, Identity, Scim, Sso Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+# SeederUtility (ServiceCollectionExtension.AddStripeBilling -> AddBillingOperations) also loses the unused registration; not listed.

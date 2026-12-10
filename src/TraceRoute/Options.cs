@@ -1,0 +1,71 @@
+namespace TraceRoute;
+
+/// <param name="DiffPath">A unified diff to analyze, or "-" for stdin. Null when comparing commits.</param>
+/// <param name="JsonPath">Where to write the JSON result, "-" for stdout (instead of the text). Null for text only.</param>
+public sealed record Options(
+    string? DiffPath,
+    string? BaseRef,
+    string HeadRef,
+    string RepoPath,
+    string? SolutionPath,
+    bool IncludeTests,
+    int MaxDepth,
+    bool Verbose,
+    string? JsonPath)
+{
+    public const string Usage = """
+        Usage:
+          trace-route [options] <file.diff | ->      trace a unified diff (- reads stdin)
+          trace-route [options] <base> [<head>]      trace the changes between two commits (head defaults to HEAD)
+
+        Options:
+          --repo <dir>        git repository the changes belong to (default: current directory)
+          --solution <path>   .sln/.slnx to load (default: the one at the repo root)
+          --include-tests     also search test projects for callers and trace changes in them
+          --max-depth <n>     how many calls deep to walk (default: 64)
+          -v, --verbose       show change kinds and the call chain behind each route
+          --json <file>       also write the result as JSON for CI; - writes it to stdout instead of the text
+          -h, --help          show this help
+        """;
+
+    /// <returns>Null when help was requested.</returns>
+    /// <exception cref="ArgumentException">The arguments don't make sense.</exception>
+    public static Options? Parse(string[] args)
+    {
+        string? repo = null, solution = null, json = null;
+        var (includeTests, verbose, maxDepth) = (false, false, 64);
+        var positional = new List<string>();
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            string Value() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value.");
+
+            switch (args[i])
+            {
+                case "-h" or "--help": return null;
+                case "--repo": repo = Value(); break;
+                case "--solution": solution = Value(); break;
+                case "--json": json = Value(); break;
+                case "--include-tests": includeTests = true; break;
+                case "-v" or "--verbose": verbose = true; break;
+                case "--max-depth":
+                    maxDepth = int.TryParse(Value(), out var depth) && depth > 0 ? depth : throw new ArgumentException("--max-depth needs a positive number.");
+                    break;
+                case var flag when flag.StartsWith('-') && flag != "-":
+                    throw new ArgumentException($"Unknown option {flag}.");
+                default: positional.Add(args[i]); break;
+            }
+        }
+
+        (string? Diff, string? Base, string Head) changes = positional switch
+        {
+            ["-"] => ("-", null, "HEAD"),
+            [var diff] when File.Exists(diff) => (Path.GetFullPath(diff), null, "HEAD"),
+            [var baseRef] => (null, baseRef, "HEAD"),
+            [var baseRef, var headRef] => (null, baseRef, headRef),
+            _ => throw new ArgumentException("Expected a diff file, or one or two commits."),
+        };
+        var repoPath = Path.GetFullPath(repo ?? Directory.GetCurrentDirectory());
+        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json);
+    }
+}

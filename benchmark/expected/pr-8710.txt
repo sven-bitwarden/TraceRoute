@@ -1,0 +1,11 @@
+# confidence: high — IRotateUserAccountKeysCommand and both request models are used only by AccountsKeyManagementController; enumerated by grep at SHA
+# Changed members: AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync and ToBaseDataModelAsync (map OldUserKeyId),
+# RotateUserAccountKeysAndDataRequestModel.OldUserKeyId and RotateUserKeysRequestModel.OldUserKeyId (new [KeyId] properties),
+# BaseRotateUserAccountKeysData.OldUserKeyId + ValidateOldUserKeyIdForUser (new), RotateUserAccountKeysCommand.BaseRotateUserAccountKeysAsync (private).
+
+# PasswordChangeAndRotateUserAccountKeysAsync action (changed) + RotateUserAccountKeysAndDataRequestModel (model binding)
+#   -> IRotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync -> BaseRotateUserAccountKeysAsync -> ValidateOldUserKeyIdForUser
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# RotateUserKeysAsync -> ToBaseDataModelAsync (changed) + RotateUserKeysRequestModel (model binding)
+#   -> MasterPassword/Tde/KeyConnector RotateUserAccountKeysAsync -> BaseRotateUserAccountKeysAsync
+POST /accounts/key-management/rotate-user-keys  [Api]

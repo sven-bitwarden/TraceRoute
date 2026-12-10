@@ -1,0 +1,16 @@
+# confidence: high — small API-only change: ProfileResponseModel ctor/property, SyncResponseModel ctor, three AccountsController actions + new private helper, SyncController.Get; every construction site and return site enumerated by grep
+# Changed members: ProfileResponseModel..ctor (new reversePremiumTrialEnabled param), ProfileResponseModel.PremiumTrialEndDate (new),
+#   SyncResponseModel..ctor, SyncController.Get, AccountsController.GetProfile/PutProfile/PutAvatar, AccountsController.IsReversePremiumTrialEnabled (new, private)
+
+# AccountsController (Api, [Route("accounts")]) — actions edited directly; they construct and return ProfileResponseModel
+GET /accounts/profile  [Api]
+PUT /accounts/profile  [Api]
+PUT /accounts/avatar  [Api]
+
+# SyncController (Api, [Route("sync")], [HttpGet("")]) — edited directly; SyncResponseModel ctor builds ProfileResponseModel as .Profile
+GET /sync  [Api]
+
+# excluded: PaymentResponseModel has a ProfileResponseModel UserProfile property, but no code ever assigns it (always null),
+#   so the new PremiumTrialEndDate is never serialized on these routes. Only the OpenAPI schema shape changes. Not listed:
+#   POST /organizations/{id}/storage [Api] (AdminConsole OrganizationsController.PostStorage),
+#   POST /organizations/{id:guid}/upgrade, POST /organizations/{id:guid}/seat [Api] (Billing OrganizationsController.PostUpgrade/PostSeat)

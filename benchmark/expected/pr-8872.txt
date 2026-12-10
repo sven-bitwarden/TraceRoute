@@ -1,0 +1,6 @@
+# confidence: high — additive-only change: one new action plus a new response model used only by that action; controller has a single [Route] and no subclasses
+# Changed members: OrganizationUsersController.GetReportDetails (new);
+#   OrganizationUserReportDetailsResponseModel (new class: 2 ctors, 9 properties), constructed/serialized only in GetReportDetails
+
+# OrganizationUsersController (new action, also returns the new model)
+GET /organizations/{orgId}/users/report-details  [Api]

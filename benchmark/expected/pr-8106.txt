@@ -1,0 +1,23 @@
+# confidence: high — the changed repository members have few callers, all enumerated by git grep at SHA; the delegate retype is source-compatible for Dapper
+# Changed members: UpdateUserData delegate (SqlConnection/SqlTransaction -> DbConnection/DbTransaction), EF UserRepository.GetUpdateUserDataContextAsync (new, private),
+#   EF UserRepository.SetV2AccountCryptographicStateAsync and UpdateUserDataAsync (pass connection/transaction to the delegates),
+#   EF UserRepository.SetKeyConnectorUserKey / SetMasterPassword / UpdateMasterPasswordUnlockData (delegates enlist in the given transaction).
+# Dapper UserRepository is unchanged in source but its delegates/invocations now bind to the retyped delegate, so the same callers apply.
+# Producers/invokers of UpdateUserData at SHA: IUserRepository (above) and MasterPasswordService.BuildUpdateUserDelegateSetInitialMasterPassword (wraps SetMasterPassword).
+
+# --- Api AccountsController [Route("accounts")]
+# PostKeys -> IUserRepository.SetV2AccountCryptographicStateAsync
+POST /accounts/keys  [Api]
+# PostSetPasswordAsync -> ITdeSetPasswordCommand.SetMasterPasswordAsync -> BuildUpdateUserDelegateSetInitialMasterPassword (-> SetMasterPassword) + UpdateUserDataAsync
+#                      -> IFinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync -> BuildUpdateUserDelegateSetInitialMasterPassword + SetV2AccountCryptographicStateAsync
+POST /accounts/set-password  [Api]
+
+# --- Api AccountsKeyManagementController [Route("accounts")]
+# PostSetKeyConnectorKeyAsync -> ISetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync -> SetKeyConnectorUserKey + SetV2AccountCryptographicStateAsync
+POST /accounts/set-key-connector-key  [Api]
+
+# --- Identity AccountsController [Route("accounts")]
+# PostRegisterFinish -> RegisterUserCommand.RegisterUserVia{EmailVerification,OrganizationInvite,OrganizationSponsoredFreeFamilyPlanInvite,
+#   AcceptEmergencyAccessInvite,ProviderInvite,SalesAssisted}Token -> IUserService.CreateUserAsync(user, registerFinishData)
+#   -> UpdateMasterPasswordUnlockData + SetV2AccountCryptographicStateAsync (V2 encryption branch)
+POST /accounts/register/finish  [Identity]

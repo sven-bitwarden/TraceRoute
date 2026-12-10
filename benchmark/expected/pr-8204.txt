@@ -1,0 +1,31 @@
+# confidence: high — response-model change (Data now raw JSON string via RawJsonConverter); every construction/return of the three models enumerated by grep at a12937ce9f
+# Changed members: Api PolicyResponseModel (ctor, Data type + [JsonConverter]), PolicyStatusResponseModel (ctor, Data), Public PolicyResponseModel (ctor, new Data),
+#   RawJsonConverter (new; used only through the [JsonConverter] attributes above, i.e. on serialization), RawJsonSchemaFilter (new) + SwaggerGenOptionsExt.InitializeSwaggerFilters.
+
+# --- Api PoliciesController (organizations/{orgId}/policies) ---
+# Get -> new PolicyStatusResponseModel / PolicyStatusResponses.GetSingleOrgPolicyStatusResponseAsync -> new PolicyStatusResponseModel
+GET /organizations/{orgId}/policies/{type}  [Api]
+# GetAll -> PolicyStatusResponseModel list
+GET /organizations/{orgId}/policies  [Api]
+# GetByToken / GetMasterPasswordPolicy / Put -> PolicyResponseModel
+GET /organizations/{orgId}/policies/token  [Api]
+GET /organizations/{orgId}/policies/master-password  [Api]
+PUT /organizations/{orgId}/policies/{type}  [Api]
+
+# --- Public API PoliciesController -> Public PolicyResponseModel ---
+GET /public/policies/{type}  [Api]
+GET /public/policies  [Api]
+PUT /public/policies/{type}  [Api]
+
+# --- Other actions returning PolicyResponseModel (serialization) ---
+# EmergencyAccessController.Policies
+GET /emergency-access/{id}/policies  [Api]
+# OrganizationInviteLinksController.GetPolicies
+POST /organizations/invite-link/policies  [Api]
+# SyncController.Get -> SyncResponseModel.Policies / PoliciesNew (nested PolicyResponseModel)
+GET /sync  [Api]
+
+# --- Swagger schema filter registration (InitializeSwaggerFilters -> SchemaFilter<RawJsonSchemaFilter>) ---
+# Api: Startup.ConfigureServices -> AddSwaggerGen (Api/Utilities/ServiceCollectionExtensions) -> InitializeSwaggerFilters; Identity: Startup.ConfigureServices -> InitializeSwaggerFilters
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]

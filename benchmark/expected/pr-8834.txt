@@ -1,0 +1,4 @@
+# confidence: high — small self-contained change; grep at 8c28036642 shows a single non-test caller chain (Api Startup -> MapPamEndpoints -> MapCipherLeaseEndpoints -> CipherLeaseEndpointsHandler.State -> GetStateAsync)
+# Non-OSS build only (src/Api/Startup.cs:324 inside #if !OSS). Pam.csproj is referenced only by src/Api/Api.csproj.
+# Not listed: DI registration (ServiceCollectionExtensions.cs:57) and OpenAPI doc source (:143) wire the code but don't execute the changed members.
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]

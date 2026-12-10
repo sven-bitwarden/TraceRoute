@@ -1,0 +1,145 @@
+# TraceRoute benchmark
+
+A hundred bitwarden/server PRs in ten draws of ten (the `# draws` comments in `prs.tsv`). Each had at least 15 changed
+lines of non-test, non-migration C#. Each PR's expected ingress was worked out by hand.
+- Draws 1-4: merged 2026-11-08 to 2026-12-09. The first draw's labels were checked against the tool's output where
+  the two disagreed; draws 2-4 were seeded (`random.seed(20261208)`, `20261209`, `20261210` over the eligible PRs
+  not already drawn, Aspire and comment-only PRs excluded, at most three PAM PRs) and blind.
+- Draws 5-10: merged 2026-08-03 to 2026-11-06, seed `20261211`, blind.
+
+Blind means every expected file was written before its author saw TraceRoute's output, and nothing was added
+afterwards just because the tool listed it. The labelling brief fixes the rules:
+- A route reached only through model binding, serialization, an attribute, a constructor, SQL or a framework callback
+  counts, tagged with a comment saying which. Draws 2-4 left constructor paths out when the constructor only stores
+  dependencies; draws 5-10 count them, since DI constructing a broken service breaks every use of it.
+- A changed stored procedure, function, view or table reaches routes through the Dapper method that names it
+  (`# via SQL`). A Migrator script or EF migration that only mirrors a `src/Sql` change adds nothing.
+- Middleware is one entry point (`entry X.Invoke  [middleware]`), not every route in the host. It runs on every
+  request, but whether a request takes the changed branch depends on runtime data, so no route list is right.
+- Conventional routes use ASP.NET's runtime action names, without the `Async` suffix.
+
+```sh
+# a dedicated server worktree that contains the PRs' commits; run.sh checks each one out and restores as needed
+git -C ~/source/server worktree add --detach /tmp/server-bench origin/main
+
+projects/TraceRoute/benchmark/run.sh /tmp/server-bench /tmp/bench-out
+# or four at a time, for accuracy only: the runs compete for CPU, so their times are inflated
+JOBS=4 projects/TraceRoute/benchmark/run.sh /tmp/server-bench /tmp/bench-out
+python3 projects/TraceRoute/benchmark/score.py projects/TraceRoute/benchmark /tmp/bench-out --details
+```
+
+Runs are in CI mode: like a CI job after its build, each PR's commit is checked out and `<commit>^ <commit>` traced,
+so only the base side is overlaid. Only TraceRoute's run is timed, not the checkout or restore. Results before
+2026-12-09's CI-mode switch overlaid every PR on one later `main`, which overstated times 2-3×.
+
+- `prs.tsv`: PR number, squash-merge commit, title. Each run traces `<commit>^..<commit>` and writes the text
+  (`pr-<n>.stdout.txt`, with `-v`) and the JSON (`pr-<n>.json`). `score.py` scores the JSON, the CI contract.
+- The `untraced` column counts what the tool couldn't account for, and the last line says on how many PRs CI would
+  therefore widen its selection. Lower is better as long as recall holds; it's the measure of how useful the tool is
+  in CI, since a widened selection is the full run the tool exists to avoid.
+- `expected/pr-<n>.txt`: one item per line, and `#` starts a comment. Each file's first line gives its confidence.
+  - `VERB /template  [Host]`: a controller route, in TraceRoute's header format.
+  - `minimal-api VERB /template  [Host]`: a minimal-API route. TraceRoute can't produce these yet. It's credited when
+    it flags the method that maps them as a `minimal API` entry point.
+  - `entry Class.Member  [kind]` or `entry Class.Member  [kind, Host]`: a non-HTTP entry point (Quartz job, hosted
+    service, IdentityServer, startup, CLI, minimal API, middleware). Name the host when the same member exists in several hosts
+    (`Startup.ConfigureServices`).
+
+## Caveats
+
+- For #8851 and #8852, the controller routes are TraceRoute's own hits with the false positives removed, then spot
+  checked. They measure precision well, but they can't show routes the tool never found.
+- #8994's routes are reached by attributes applied to action parameters, not by calls.
+- Timings vary with what else the machine is doing. One run had several PRs take 200 to 1,600 s; a rerun of each took
+  16 to 46 s with byte-identical output. Rerun an outlier before reading anything into it.
+- #9021 counts keyed dispatch at runtime: `SavePolicyCommand` picks a handler by policy type, and the callers that
+  pass a constant type that never selects the changed handler are left out. A purely static trace includes them, so
+  those 2 routes and 1 job count as false hits.
+- Minimal-API mapper entries are written without a host. TraceRoute labels them with the library that declares them
+  (`Pam`), not the host that maps them (`Api`).
+- Entry-point lists are partial for the mail PRs, and `startup` and `CLI` entries are coarse. Treat an "extra" entry
+  point as something to look at, not as a failure.
+
+## Results
+
+| Date | Change | Routes ok/missed/false | Precision | Recall | Entries ok/missed/extra | Slowest PR |
+|---|---|---|---|---|---|---|
+| 2026-12-08 | Baseline (test/generated-code skipping only) | 278/87/1053 | 21% | 76% | 0/34/0 | 517 s (#8851) |
+| 2026-12-08 | Own reference search, generic type-argument tracking, conventional routes, derived-controller actions, entry points | 355/10/0 | 100% | 97% | 27/7/22 | 49 s (#8834) |
+| 2026-12-08 | Same tool, second draw added (20 PRs) | 476/32/2 | 100% | 94% | 54/7/26 | 49 s (#8834) |
+| 2026-12-08 | Walk continues past actions (callers that are actions), `nameof` isn't a call | 498/10/2 | 100% | 98% | 54/7/26 | 45 s (#8834) |
+| 2026-12-09 | Attribute usages are callers of the attribute's members | 508/0/2 | 100% | 100% | 54/7/26 | 51 s (#8898) |
+| 2026-12-09 | Same tool, third draw added (30 PRs) | 590/0/4 | 99% | 100% | 65/8/26 | 51 s (#8898) |
+| 2026-12-09 | Same tool, fourth draw added (40 PRs) | 773/0/33 | 96% | 100% | 99/11/31 | 66 s (#8836) |
+| 2026-12-09 | CI mode, draws 1-10 (100 PRs), before the changes below | 1753/119/3110 | 36% | 94% | 244/33/336 | 34 s (#8915) |
+| 2026-12-09 | CI mode, 100 PRs: EF model mapping, SQL comments and added columns, no source generators | 1823/49/1682 | 52% | 97% | 246/31/224 | 27 s (#8750) |
+| 2026-12-09 | CI mode, 100 PRs: fewer widenings (dead types, scanning, files traced by path, controller types) | 1823/49/1640 | 53% | 97% | 248/29/296 | 25 s (#8750) |
+
+The last row cut the PRs CI widens on from 32 to 0, with the same routes found and missed. Times are from a serial
+run; the accuracy is from `JOBS=4` runs (9 minutes instead of 23). A PR widened when any change was `untraced`:
+- Dead types: a request, response or requirement nothing names is ignored unless reflection could find it (a runtime
+  attribute, a framework base with members to call). A type found by scanning (`typeof(IScene<>)`) comes from the
+  scanning code, so SeederApi scenes reach SeederApi (#8323, #8775) instead of widening.
+- Files that are neither C# nor SQL: documentation, tooling, test folders, solution files and `.mjml` sources are
+  ignored; a `.hbs` mail template reaches the code naming it; any other file in a project reaches the executables
+  including it (their startup, so their suite). Razor-only members reach the hosts rendering the views.
+- Static constructors, static-field origins, and the mention fallback for types with no known origin.
+- `[NonAction]` helpers aren't framework-called, a controller type runs for its actions (#8647), and an interface
+  added to a declaration walks its properties, not their accessors (#8437).
+The extra entries (224 to 296) are those executables' startups: a host-wide run of one suite instead of all of them.
+
+The two CI-mode rows before it are the iteration on all ten draws (`score.py`'s "all" line):
+- Silent misses (missed routes on a PR CI doesn't widen, in a host no entry covers) went from 20 to 0. The 49 remaining
+  misses are on six PRs, all behind framework code (ASP.NET Identity's `UserManager`, token providers) whose host is
+  reached host-wide.
+- The median PR went from 15 s to 12 s, mostly by not running source generators. CI widens on 32 of 100 PRs (was 34).
+- Most of the false routes that are left come from a handful of PRs: #8108's `User.UserKeyId` (232, a property no code
+  reads, so every place a `User` comes from counts), #9020's `User_Update` (81, routes the brief counts but its label
+  leaves out), and constructor changes in draws 1-4, whose labels leave constructor-only paths out.
+- #8599 crashed in this run (`WithNullableAnnotation` on a type that doesn't support it). After the fix it was rerun on
+  its own: same output as before.
+
+On the first ten PRs alone, the 10 remaining misses are all #8994, which needs attribute usages followed. Of the entry-point differences, the
+extra minimal-API mappers are correct flags. The rest is naming granularity:
+- `ExecuteAsync` vs `StartAsync`
+- a job's first member reached vs `ExecuteJobAsync`
+- the mapper vs `Startup.Configure`
+
+The only kind missing outright is CLI commands.
+
+On the second draw alone: 121/22/2, 98% precision, 85% recall, entries 27/0/4, slowest 39 s.
+- All 22 misses (#8898's 15, #8956's 7), since fixed, were actions that call another action, mostly `[Obsolete]` POST aliases of PUT
+  and DELETE actions. TraceRoute stopped at the first action it reached and never asked who called it.
+- The 2 false routes and the extra job are #9021's keyed policy-handler dispatch (see Caveats).
+- The 3 extra entries are #8428's grant-validator constructors. A changed constructor on an entry type is reported as
+  an entry point, even though it only stores a new dependency.
+
+With the walk continuing past actions, the remaining misses are #8994's 10 and the false routes are #9021's 2. The
+first attempt also turned `RedirectToAction(nameof(Index))` into a call (6 false routes on #8851/#8852), so names
+inside `nameof` are now skipped.
+
+On the third draw alone: 82/0/2, 98% precision, 100% recall, entries 11/1/0. Seven of ten PRs matched exactly.
+- The 2 false routes are #8946: dropping a parameter from a controller's primary constructor counts as a change to the
+  controller's declaration, so it reaches every action on it.
+- The missed entry is #8781's `SsoAuthenticationMiddleware.Invoke`. TraceRoute has no middleware kind; the trace
+  stops there under Unknown.
+
+On the fourth draw alone: 183/0/29, 86% precision, 100% recall, entries 34/3/5. Eight of ten PRs matched every route,
+including #9008 (all three mail providers, 113 routes).
+- The 29 false routes and 3 false IdentityServer entries are #9022: a base-class method calls an abstract member on
+  `this`, and the walk keeps every caller of the base method whatever subtype it's called on.
+- Two entries are named after a helper on an entry type instead of the member the framework calls (#8808's
+  `AddJobsServices`, #9008's `ProcessAssignmentAsync`).
+- #9008's third missed entry is `SsoAuthenticationMiddleware.Invoke` again.
+- The fourth draw ran against a worktree at a newer `origin/main` (2e8822023f), because two of its PRs postdate the
+  earlier one.
+
+Scored from the JSON for the first time (2026-12-09), the totals are unchanged: 773/0/33, entries 99/11/31. CI would
+have widened on all 40 PRs. Every run listed two load failures, `Sql.sqlproj` and `AppHost` (Aspire's ASPIRE010).
+Both are fixed: only `.csproj` projects are loaded, and Aspire app hosts are left out like test projects. Without the load failures, 7 PRs are clean (8877, 8898,
+8951, 8968, 8994, 9024, 9112). The other 33 have, in items across all PRs:
+- 172 "stops at callers that nothing calls" (27 PRs)
+- 87 "no callers in code", 28 of them constructors (13 and 18 PRs)
+- 37 non-C# files (11 PRs)
+- 12 type declarations not traced (8 PRs)
+- 9 files outside the loaded solution (3 PRs)

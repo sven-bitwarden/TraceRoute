@@ -1,0 +1,40 @@
+# confidence: medium — call chains are short and fully grepped at SHA; the judgement calls are the removed "Custom_Email" token provider
+#   (a DI registration in SharedWeb AddCustomIdentityServices, listed as startup entries for every host that calls it) and the TwoFactorEmailService ctor change.
+# Changed members: TwoFactorController.SendEmailSetup, SendEmailLoginAsync, PutEmail, GetEmailSetupDeviceIdentifier (new private);
+#   TwoFactorEmailLoginRequestModel.DeviceIdentifier (new property); EmailTwoFactorTokenProvider (deleted) + its AddTokenProvider registration (removed);
+#   ITwoFactorEmailService/TwoFactorEmailService: ctor (UserManager -> IOtpTokenProvider), SendTwoFactorLoginEmailAsync (was SendTwoFactorEmailAsync),
+#   SendTwoFactorSetupEmailAsync(user, deviceIdentifier), VerifyTwoFactorLoginTokenAsync / VerifyTwoFactorSetupTokenAsync (new; old VerifyTwoFactorTokenAsync removed),
+#   VerifyAndSendTwoFactorEmailAsync, UniqueIdentifier (new);
+#   BaseRequestValidator.ValidateAsync (passes DeviceIdentifier), CustomTokenRequestValidator.ValidateAsync + AddClaimsToNewAccessToken (new),
+#   ITwoFactorAuthenticationValidator/TwoFactorAuthenticationValidator: ctor (new ITwoFactorEmailService), VerifyTwoFactorAsync (new param, email branch), BuildTwoFactorParams (email token skipped);
+#   util/Seeder UserEmailTokenCodeQuery.Execute (EmailTwoFactor key/envelope). Identity.csproj InternalsVisibleTo is test-only.
+
+# --- Api TwoFactorController ---
+# SendEmailSetup -> GetEmailSetupDeviceIdentifier -> ITwoFactorEmailService.SendTwoFactorSetupEmailAsync -> VerifyAndSendTwoFactorEmailAsync
+POST /two-factor/send-email  [Api]
+# SendEmailLoginAsync (changed; binds TwoFactorEmailLoginRequestModel with new DeviceIdentifier) -> SendTwoFactorLoginEmailAsync
+POST /two-factor/send-email-login  [Api]
+# PutEmail -> GetEmailSetupDeviceIdentifier, VerifyTwoFactorSetupTokenAsync; PostEmail is an [Obsolete] alias that calls PutEmail
+PUT /two-factor/email  [Api]
+POST /two-factor/email  [Api]
+
+# --- Api AccountsController: ctor only (TwoFactorEmailService ctor changed); ResendNewDeviceOtpAsync -> ITwoFactorEmailService.SendNewDeviceVerificationEmailAsync
+POST /accounts/resend-new-device-otp  [Api]
+
+# --- Identity (/connect/token) ---
+# BaseRequestValidator.ValidateAsync -> ITwoFactorAuthenticationValidator.VerifyTwoFactorAsync(..., DeviceIdentifier) -> TwoFactorEmailService.VerifyTwoFactorLoginTokenAsync;
+#   BuildTwoFactorResultAsync -> BuildTwoFactorParams (email branch); RequiresTwoFactorAsync -> UserManager.GetValidTwoFactorProvidersAsync (Custom_Email provider no longer registered);
+#   DeviceValidator also uses ITwoFactorEmailService (ctor).
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+
+# --- DI: EmailTwoFactorTokenProvider registration removed from SharedWeb AddCustomIdentityServices (UserManager token provider map) ---
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Billing]
+
+# --- SeederApi: QueryController.Query -> keyed IQuery -> UserEmailTokenCodeQuery.Execute
+POST /query  [SeederApi]  # dev-only

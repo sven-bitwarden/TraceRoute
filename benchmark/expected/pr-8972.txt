@@ -1,0 +1,18 @@
+# confidence: high — 3 SharedWeb Swagger files; new attribute is applied to no action at this SHA, so only the swagger-gen setup path is reached
+# Changed members: MultipartFileUploadAttribute (new: ctor, TextFields, FileField), MultipartFileUploadOperationFilter.Apply (new),
+# SwaggerGenOptionsExt.InitializeSwaggerFilters (registers the new operation filter).
+
+# Startup: InitializeSwaggerFilters is a DI/options registration method that runs inside AddSwaggerGen's configure lambda
+# Api: Startup.ConfigureServices -> Bit.Api.Utilities.ServiceCollectionExtensions.AddSwaggerGen -> InitializeSwaggerFilters
+entry Startup.ConfigureServices  [startup, Api]
+# Identity: Startup.ConfigureServices -> services.AddSwaggerGen(config => config.InitializeSwaggerFilters(Environment))
+entry Startup.ConfigureServices  [startup, Identity]
+
+# No controller routes: [MultipartFileUpload] is not applied to any action in src/ or bitwarden_license/src at this commit,
+#   so no action's route is reached via attribute/filter.
+# MultipartFileUploadOperationFilter.Apply runs only during OpenAPI document generation, served by Swashbuckle middleware
+#   (not a controller or minimal-API endpoint):
+#   Api:      GET /specs/{documentName}/swagger.json  (app.UseSwagger in Startup.Configure; Development or SelfHosted only)
+#   Identity: GET /swagger/{documentName}/swagger.json  (app.UseSwagger in Startup.Configure; Development only)
+#   Also the build-time `dotnet swagger tofile` spec generation (CI/scripts, outside src/).
+# Billing calls services.AddSwaggerGen() without InitializeSwaggerFilters, so it is not reached.

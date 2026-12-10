@@ -1,0 +1,64 @@
+# confidence: high — every changed member traced to callers via grep at 058196be1d; fan-out is bounded (Reserve command, Validate query, OrganizationService.InviteUsersAsync, Restore command, v2 update validator)
+# Changed members: ValidatePrivilegedControlsSeatReservationQuery.RunAsync (new) + IValidate... interface;
+#   ReservePrivilegedControlsSeatsCommand.ReserveAsync (now delegates to the query; reached by every IReservePrivilegedControlsSeatsCommand.RunAsync caller);
+#   RestoreOrganizationUserCommand.RepositoryRestoreUserAsync / RestoreUsersAsync / new ValidatePrivilegedControlsSeatsOrThrowAsync;
+#   InviteStagedOrganizationUsersCommand.RunAsync; UpdateOrganizationUserValidator.ValidateAsync (v2);
+#   OrganizationService.SaveUsersSendInvitesAsync (via InviteUsersAsync/InviteUserAsync);
+#   SubscriptionsOrganizationServiceCollectionExtensions.AddPrivilegedControlsSeatAutoscaling (new DI registration).
+# Ctors of RestoreOrganizationUserCommand, InviteStagedOrganizationUsersCommand, UpdateOrganizationUserValidator,
+#   OrganizationService, ReservePrivilegedControlsSeatsCommand only store dependencies -> no ctor-only routes listed.
+# PrivilegedControlsSeatReservationResult: XML doc comment only, no behavioural member change -> nothing listed.
+
+## Api — OrganizationUsersController (organizations/{orgId}/users)
+POST /organizations/{orgId}/users/invite  [Api]
+# Invite -> IOrganizationService.InviteUsersAsync -> SaveUsersSendInvitesAsync (validate query + reserve command)
+POST /organizations/{orgId}/users/send-invite  [Api]
+# SendInviteToStagedUsers -> InviteStagedOrganizationUsersCommand.RunAsync (validate query + reserve command)
+PUT /organizations/{orgId}/users/{id}  [Api]
+# Put -> v2 UpdateOrganizationUserCommand.UpdateUserAsync -> UpdateOrganizationUserValidator.ValidateAsync (+ TryEnablingPamAsync -> reserve command)
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+# restore actions -> RestoreOrganizationUserCommand.RestoreUserAsync(…, restoringUserId, …) / RestoreUsersAsync
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+# BulkEnablePamAsync -> BulkEnablePamCommand -> IReservePrivilegedControlsSeatsCommand.RunAsync
+POST /organizations/users/invite-link/accept  [Api]
+# absolute action template; AcceptOrganizationInviteLinkCommand.AcceptAsync -> AcceptExistingOrgUserAsync -> reserve command
+POST /organizations/users/invite-link/confirm  [Api]
+# absolute action template, behind InviteLinkAutoConfirm flag; ConfirmAsync -> AddUserToOrganizationAsync -> ConfirmExistingMembershipAsync -> reserve command
+
+## Api — Public MembersController (public/members)
+PUT /public/members/{id}  [Api]
+# Put -> v2 UpdateOrganizationUserCommand.UpdateUserAsync -> validator
+POST /public/members/{id}/restore  [Api]
+# Restore -> RestoreUserAsync(orgUser, EventSystemUser.PublicApi) -> RepositoryRestoreUserAsync
+
+## Api — Public OrganizationController (public/organization)
+POST /public/organization/import  [Api]
+# Import -> ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> IOrganizationService.InviteUsersAsync
+
+## Api — Provider controllers
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# both -> IProviderService.CreateOrganizationAsync (Commercial.Core ProviderService) -> IOrganizationService.InviteUsersAsync
+
+## Scim — UsersController (v2/{organizationId}/users)
+POST /v2/{organizationId}/users  [Scim]
+# Post -> PostUserCommand.PostUserAsync -> InviteScimOrganizationUserAsync (ScimInviteUserOptimization flag off) -> IOrganizationService.InviteUserAsync -> InviteUsersAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+# Put (active=true) -> RestoreUserAsync(orgUser, EventSystemUser.SCIM) -> RepositoryRestoreUserAsync (SCIM reserve path)
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# Patch -> PatchUserCommand.PatchUserAsync -> HandleActiveOperationAsync -> RestoreUserAsync(SCIM)
+
+## Sso — AccountController (no [Route]; bare [HttpGet] -> conventional route)
+GET /Account/ExternalCallback  [Sso]
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> reserve command (direct, and via PromoteStagedOrgUserAndSendInviteAsync)
+
+## Startup — AddPrivilegedControlsSeatAutoscaling gained a registration
+entry Startup.ConfigureServices  [startup, Api]
+# Api calls AddOrganizationSubscriptions(), which calls AddPrivilegedControlsSeatAutoscaling()
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

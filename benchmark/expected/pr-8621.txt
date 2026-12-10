@@ -1,0 +1,13 @@
+# confidence: high — SingleUserScene is only reachable through SeederApi's scene executor (POST /seed); UserSeed callers enumerated by git grep at SHA
+# Changed members: SingleUserScene.Request.KdfIterations (new, bound from the seed request's JSON arguments), SingleUserScene.SeedAsync (validation + pass-through),
+#   UserSeed.KdfIterations initializer now uses new const UserSeed.DefaultKdfIterations (same value, 5,000: refactor without behaviour change).
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync("SingleUserScene", args) -> IScene.SeedAsync(object) -> SingleUserScene.SeedAsync
+POST /seed  [SeederApi]
+
+# UserSeed.KdfIterations initializer (same value) runs wherever a UserSeed is built: pipeline steps CreateOwnerStep/CreateUsersStep/CreateRosterStep/CreateIndividualUserStep
+#   (RecipeBuilderExtensions -> RecipeOrchestrator via OrganizationRecipe/IndividualUserRecipe). OrganizationWithUsersRecipe also builds one but has no production callers.
+#   Listed for static completeness; behaviour is unchanged on these paths.
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]
+entry IndividualCommand.ExecuteAsync  [CLI]

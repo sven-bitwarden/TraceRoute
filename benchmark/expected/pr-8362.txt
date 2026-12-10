@@ -1,0 +1,29 @@
+# confidence: high — removes [RequireFeature(GenerateInviteLink)] attributes and an Identity guard; the affected actions are exactly the decorated ones plus the Identity controller (constructor changed)
+# Changed members: OrganizationInviteLinksController (class-level [RequireFeature] removed), OrganizationUsersController.AcceptInviteLink / GetInvite,
+#   OrganizationsController.GetPrivateKey ([RequireFeature] removed), Identity AccountsController ctor (IFeatureService dropped),
+#   PostRegisterSendVerificationEmail / PostRegisterFinish (guard call removed), GuardOpenOrgInviteFeatureEnabled (removed).
+
+# --- Api: OrganizationInviteLinksController, class attribute removed -> every action (attribute) ---
+POST /organizations/invite-link/status  [Api]
+POST /organizations/invite-link/policies  [Api]
+POST /organizations/invite-link/validate-email-domain  [Api]
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+
+# --- Api: action attributes removed ---
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/invite  [Api]
+GET /organizations/{orgId}/private-key  [Api]
+
+# --- Identity AccountsController: guard removed from these two ---
+POST /accounts/register/send-verification-email  [Identity]
+POST /accounts/register/finish  [Identity]
+# constructor changed (IFeatureService parameter removed): the rest of the controller's actions (constructor)
+POST /accounts/register/verification-email-clicked  [Identity]
+POST /accounts/prelogin  [Identity]
+POST /accounts/prelogin/password  [Identity]
+GET /accounts/webauthn/assertion-options  [Identity]

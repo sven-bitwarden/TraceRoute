@@ -1,0 +1,16 @@
+# confidence: high — small additive PR: one new action, new v2 command/validator only reachable from it, plus a DI registration change in AddOrganizationUserCommands
+# Changed: OrganizationUsersController (new field, ctor stores new dep, new action BulkEnablePamVNextAsync);
+# new BulkEnablePam.v2 command/validator/request/errors; new BulkCommandResultExtensions.Successes (only caller: v2 BulkEnablePamCommand);
+# OrganizationServiceCollectionExtensions.AddOrganizationUserCommands (two new TryAddScoped registrations).
+
+# New action (feature flag MembersTableV2) -> v2 IBulkEnablePamCommand -> IBulkEnablePamValidator, Successes()
+PUT /organizations/{orgId}/users/enable-pam/vnext  [Api]
+# Controller ctor only stores dependencies; no other routes listed via ctor.
+
+# DI registration change: AddOrganizationUserCommands <- AddOrganizationServices <- SharedWeb AddBaseServices <- Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

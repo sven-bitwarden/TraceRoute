@@ -1,0 +1,20 @@
+# confidence: high — the eligibility check moved from static InviteLinkRules into InviteLinkValidationService (new IGlobalSettings dependency); its only callers are the three invite-link validators, each with one command/query and one Api action; plus the config response
+# Changed members: InviteLinkValidationService ctor (adds IGlobalSettings) + ValidateEligibility (new, self-host opt-out of email verification),
+#   IInviteLinkValidationService.ValidateEligibility (new), InviteLinkRules.ValidateEligibility (removed; at SHA^ called only by the three validators below),
+#   AcceptInviteLinkMembershipValidator / ConfirmOrganizationInviteLinkValidator / GetOrganizationInviteValidator .ValidateAsync,
+#   GlobalSettings/IGlobalSettings.EnableOpenInviteLinkEmailVerification (new, default true), ConfigResponseModel ctor + ServerSettingsResponseModel (new property),
+#   Api appsettings.json (new setting). Interface doc-comment edits are not behaviour.
+# IInviteLinkValidationService is only injected into the three validators (git grep at SHA), so the constructor change reaches the same routes.
+
+# --- Api OrganizationUsersController (absolute action templates)
+# AcceptOrganizationInviteLinkCommand.AcceptAsync -> AcceptInviteLinkMembershipValidator.ValidateAsync -> ValidateEligibility
+POST /organizations/users/invite-link/accept  [Api]
+# ConfirmOrganizationInviteLinkCommand.ConfirmAsync -> ConfirmOrganizationInviteLinkValidator.ValidateAsync -> ValidateEligibility
+POST /organizations/users/invite-link/confirm  [Api]
+# GetOrganizationInviteQuery.GetInviteAsync -> GetOrganizationInviteValidator.ValidateAsync -> ValidateEligibility
+POST /organizations/users/invite-link/invite  [Api]
+
+# --- Api ConfigController: returns ConfigResponseModel, whose Settings (ServerSettingsResponseModel) gains EnableOpenInviteLinkEmailVerification (serialization)
+GET /config  [Api]
+
+# Not listed: the new GlobalSettings property is bound from configuration at every host's startup, but nothing else reads it.

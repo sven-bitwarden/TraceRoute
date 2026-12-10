@@ -1,0 +1,103 @@
+# pr	merge commit (squash)	title
+# draws 1-4: 40 PRs merged 2026-11-08 to 2026-12-09 (see README)
+8834	8c28036642	[PAM-523] (A1) Cipher Leases: report when a rule would refuse a request
+8851	2f43615da5	[PM-21571] feat: Add client_credentials OAuth SMTP support for Microsoft and Cus
+8852	28219763c7	[PM-21571] feat: Add shared OAuth SMTP abstractions to MailDelivery
+8888	24ea9fe16a	PAM: bump only the members whose sync an access rule write changes
+8914	5985791d2a	PAM: remove the unused bypassable-ciphers endpoint
+8945	26eab19722	[PM-45114] refactor: Use CreateInvited and Invite for invited org users
+8994	a14a08bafc	fix: Keep route-loaded parameters out of the OpenAPI spec
+9020	810db837a6	[PM-45170] feat: Add the reverse Premium trial flag and User columns
+9028	375104eee0	[PM-42974] Update account recovery details
+9087	bf84c72f3f	[PM-43072] feat: Refuse billing, signup, trial and license endpoints without a p
+8872	c8e28a8294	[PM-44037] Allow Access Reports to list organization users
+9112	bfb16ae4b3	[PM-48094] feat(account-recovery): Record the contained user key id on key rotat
+8968	9edf11112d	Remove unused devices update-trust endpoint
+9094	5528540edd	[PAM-739] fix: Push a vault sync to members when an access rule changes gating
+9040	77788925ca	Swapping in the accepted factory methods
+8898	23eaba6bf8	PAM: skip the lease gate in orgs without Privileged Controls
+9021	688b79062c	[PM-45170] feat: Grant Premium access during an active reverse Premium trial
+8956	f901dc70a1	[PAM-203] [PAM-204] PAM audit: record re-filed gated items and whole-vault expor
+8428	1a06a6d4dc	[PM-40673] Two Factor Remember Token Updates (Part 2)
+9026	f0382afc35	[PM-46726] - Bulk Enable SM vnext
+8781	c22f7be6bb	[PM-42283] feat: Accept only OAEP key transport for SAML encrypted assertions
+8972	487bc1602e	feat: Add an OpenAPI filter for streamed multipart file uploads
+8877	f0bcb2c709	[PM-46625] fix: block assigning items to another member's My Items collection
+8951	8c88e00789	[PAM-326] PAM: release leased ciphers only to clients that can hold partials
+8918	058196be1d	[PM-46806] fix: Check Privileged Controls seats before buying other seats
+9078	f45a96c9bc	[PM-47783] feat(account-recovery): Return the V2 upgrade token in account recove
+8958	2cbc150c84	[PM-42974] Update account recovery membership handling
+8915	abb1a26bdc	PAM: seek requester lease lookups and stamp swept leases in place
+8946	ea208c4641	[PM-27327] Route V2 MP JIT by request content, not flag
+8933	2b5186d0a5	[PAM-584] feat: Derive LastJobFailed on the rotation config list read (to main, 
+8927	95a019e1c2	[PM-45985] Add response model for upgrade (#8927)
+9015	0f224a62a5	[PAM-222] Block cancelling or withdrawing an applied extension (#9015)
+8808	04a4d7548b	[PM-45064] - Add Invite Reminder Job - #8808
+9025	ad9e0a8c8d	[PM-46727] - Bulk Enable Pam vNext/v2 (#9025)
+9024	5f07ae982f	[PM-45170] feat: Return the reverse Premium trial end date in the profile (#9024
+9008	fd1e5d70b2	fix(mail): Return success when an email is delivered on the retry (#9008)
+9107	bf58ed6fe3	[PM-45125] refactor: Use the JIT-provision command for new SSO users behind a fl
+9022	f62bc63d8c	[PM-45170] feat: Record the registration source on the email verification token 
+8836	4822c428cb	[PAM-524] (3-B1) Vault: partial ciphers for browser extensions behind a flag (#8
+8893	4223bd0663	PM-46883 - Remove obsolete device verification settings endpoints (#8893)
+# draws 5-10: 60 PRs merged 2026-08-03 to 2026-11-06, seed 20261211, blind, ctor/binding/SQL conventions (see README)
+8641	1685bc49a5	[PM-44507] feat: Add organization restart subscription invoice preview (#8641)
+8437	ebd46e6dc6	[PM-43032] Add PreAccessPolicyEnforce (#8437)
+8579	8730608ccf	PAM: carry sealed blobs in the rotation API models (#8579)
+8543	a0058fb5a9	[PM-44263] feat: Add Privileged Controls section to the subscription preview (#8
+8795	48bdab5540	[PM-43033] wip (#8795)
+8424	7fa590c0fb	[PM-26913] Remove pm-23995-no-logout-on-kdf-change flagged logic (#8424)
+8560	27dea714b8	[PM-40117] feat: Handle an organization's first Privileged Controls purchase (#8
+8802	6890900b87	[PM-45787] fix: Apply the highest permission level in collection and cipher read
+8356	30053561ef	[PM-42488] fix: Treat a blank account recovery key as a withdrawal (#8356)
+8599	93b3ddec24	PM-40999 - Add opt-in Stripe billing for seeded premium users (#8599)
+8750	91751d77b1	[PM-45759] feat: Replace the Privileged Controls seat minimum with a cap at Pass
+8326	d5a0ae9fe7	[PM-42906] file id validations to address manipulation concerns (#8326)
+8362	ea72d835ee	remove feature flagged logic (#8362)
+8688	f83c35a29a	[QA-2422] fix: Validate collection, member, group and folder ownership in seeder
+8782	6a7ccd949c	[PM-45954] fix: Preview VAT on organization restart when the tax ID is cleared (
+8636	b1aa05892e	[PM-45193] chore: Move Api and Admin provider code to Providers/ (#8636)
+8630	639db5537f	[PM-40109] feat: Add Privileged Controls seats to the organization license (#863
+8685	8fb62cff78	[PAM-442] PAM API models: trimmed docs, new audit kinds, rotation response mappi
+8357	76739499a8	Add new endpoint for domain slim via /mini (#8357)
+8204	a12937ce9f	[PM-38329] policies stop converting policy data on every response (#8204)
+8192	3968418a20	[PM-39979] Add full API support for Item-type Sends (#8192)
+8278	7780016897	[PM-41064] fix: Preserve discounts across subscription schedule rebuilds (#8278)
+8451	536e655a6d	Seeder/fix deployed cloud licensing error on single user scene (#8451)
+8522	784e19087a	fix: add member-scoped sponsorship resend (#8522)
+8496	15e06d0416	[PM-43723] fix: Update account recovery authorization (#8496)
+8142	a6c02b42de	PM-41426: PM and SM select for sales-assisted trials (#8142)
+8158	bc454044d6	[PM-39455] Set Upgrade Tokens for Organizations (#8158)
+8480	726e020690	[BRE-1175] Allow choosing the Teams channel per event configuration (#8480)
+8244	7f82949a69	[PM-42240] perms still returned for members who were previously custom (#8244)
+8108	b9f7a36634	[PM-39454] feat(km): add UserKeyId column to the user row (#8108)
+8472	608746dcab	[PM-42940] fix: prevent custom-role collection bypass on GetAdmin cipher endpoin
+8507	c1b36a4e53	[PAM-190] PAM access audit: API (#8507)
+8545	c2aede3706	[PM-43272] Sales Trial Invitations include Privileged Controls (#8545)
+8605	0f2443e50f	[PM-34547] refactor: Remove Core and SharedWeb from Notifications (#8605)
+8594	2f3aedb6ae	Auth/PM-42132 - SSO - External Cookie Scheme Updates (#8594)
+8118	46d6b5f13a	Move the shared exception handler to Bit.ExceptionHandling and use it for PAM en
+8595	a01e97c718	[PM-44241] feat: Remove Privileged Controls from an organization (#8595)
+8106	3c01b9066f	[PM-39454] refactor(users): make UpdateUserData provider-agnostic and use EF del
+8775	46c3f6b78a	[QA-2499] feat: Add PAM access rule seeder scene (#8775)
+8772	a82524449b	[PM-45827] feat: Add setting to skip invite link email verification on self-host
+8137	c13da47985	[PM-41451] Migrate last files off of `AssemblyHelpers.GetVersion()` (#8137)
+8740	c1b9e52db1	[PM-45080] feat: Seed policies, member status mix and default collections from p
+7778	b22d652c36	[PM-38709] deps: Update YamlDotNet to v18 (#7778)
+8621	b4bad87aed	[QA-2672] feat: Allowing DBSeeder API to create users with custom `kdfIterations
+8650	61341c8937	[PM-45051] Add m5 email templates (#8650)
+8647	ecad9ae539	[PM-41227] Add OrganizationKeyId POST endpoint and include in sync (#8647)
+8381	ae6a45e793	[PM-42982] fix: WantAssertionsSigned throws on encrypted assertion (#8381)
+8124	73ed2f675c	feat(crypto): add key ids to request and response models (#8124)
+8350	2cf4c0a884	[PM-43475] refactor: Remove unused deprecated Admin Console API endpoints (#8350
+8435	0e19bc89ba	[PM-40420] feat: add account subscription preview endpoint (#8435)
+8761	48dad6bee1	[PM-44183] feat: Check join requirements before returning invite link invite (#8
+8710	728cf37a6e	prevent out of date client from performing subsequent key rotations (#8710)
+8510	d1d59b37a3	[PM-41442] refactor: Migrate Auth to the SDK IFeatureService (#8510)
+7533	4576dd8aeb	[Sm-1588] Event logging for secret versioning restore event (#7533)
+8349	de7104b713	[PM-43474] refactor: remove dead Service Bus application-cache broadcast (#8349)
+8323	b280ab689a	QA-2360: Add organization cipher seeder scenes for remaining item types (#8323)
+8525	978d22c99c	Auth/PM-43940 - Email 2FA -  Scope Setup and Login OTPs to Device Identifier (#8
+8265	19ebcf321a	[PM-38743] Honor a partially supplied event date range (#8265)
+8676	eafcb4c619	[PM-43326] feat: Add the Privileged Controls seat change endpoint (#8676)
+8447	1870f7c175	[PM-42434] Account for staged users in confirm endpoint (#8447)

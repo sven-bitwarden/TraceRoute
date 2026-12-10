@@ -1,0 +1,37 @@
+# confidence: high — small, closed fan-out: new ILeasingBypassAudit is called from 1 export action, 1 bulk action, and CipherService.SaveCollectionsAsync (3 single-cipher action families); new gate/repo methods are only called from LeasingBypassAudit; AccessAuditEventKindNames reaches the PAM audit trail minimal API
+
+# Api: CiphersController single-cipher collection updates -> ICipherService.SaveCollectionsAsync -> ILeasingBypassAudit.AuditCollectionChangeAsync
+PUT /ciphers/{id}/shared-folders  [Api]
+PUT /ciphers/{id}/collections  [Api]  # delegates to PutSharedFolders
+POST /ciphers/{id}/collections  [Api]  # delegates to PutSharedFolders
+PUT /ciphers/{id}/shared-folders_v2  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]  # delegates to PutSharedFolders_vNext
+POST /ciphers/{id}/collections_v2  [Api]  # delegates to PutSharedFolders_vNext
+PUT /ciphers/{id}/shared-folders-admin  [Api]  # SaveCollectionsAsync(orgAdmin: true)
+PUT /ciphers/{id}/collections-admin  [Api]  # delegates to PutSharedFoldersAdmin
+POST /ciphers/{id}/collections-admin  [Api]  # delegates to PutSharedFoldersAdmin
+
+# Api: CiphersController bulk collection change (body changed directly) -> AuditCollectionChangeAsync
+POST /ciphers/bulk-shared-folders  [Api]
+POST /ciphers/bulk-collections  [Api]  # delegates to PostBulkSharedFolders
+
+# Api: whole-vault export (body changed directly) -> ILeasingBypassAudit.AuditWholeVaultExportAsync -> ICipherLeaseGate.GetOrganizationGatedCipherIdsForExportAsync
+GET /organizations/{organizationId}/export  [Api]
+
+# Api (PAM minimal API): AccessAuditEventKindNames.From changed (new kinds); response model maps Kind via From,
+# and the filter request model parses kinds via TryParse, which reads _byName (static field built from From over Enum.GetValues)
+minimal-api GET /organizations/{orgId:guid}/audit  [Api]  # AuditEndpointsHandler.GetTrail: AccessAuditEventResponseModel ctor + AccessAuditTrailFilterRequestModel.TryBuild
+entry AuditEndpoints.MapAuditEndpoints  [minimal API]  # served by Api; TraceRoute labels the declaring library (Pam) (class lives in the Services.Pam library); MapGet lives here; group prefix from PamEndpointsExtensions.MapPamEndpoints (called from Api Startup.Configure)
+
+# Startup: DI registration methods changed
+entry Startup.ConfigureServices  [startup, Api]  # AddBaseServices (NoopLeasingBypassAudit) + AddPamServices (LeasingBypassAudit)
+entry Startup.ConfigureServices  [startup, Admin]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Billing]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Identity]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Sso]  # AddBaseServices
+entry Startup.ConfigureServices  [startup, Scim]  # AddBaseServices
+
+# Not listed: CipherService/CiphersController/OrganizationExportController/LeasingBypassAudit ctors only store dependencies (no "via ctor only" routes).
+# CollectionCipherRepository.GetManyByCipherIdsAsync (Dapper + EF) and CipherLeaseGate/UnrestrictedCipherLeaseGate.GetOrganizationGatedCipherIds*
+# are only called from LeasingBypassAudit (and CipherLeaseGate itself), so they add no routes beyond the ones above.
+# GET /organizations/{orgId:guid}/audit/items does not touch AccessAuditEventKindNames.

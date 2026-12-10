@@ -1,0 +1,18 @@
+# confidence: high — four request models each bound by one action, plus UpdateUserResetPasswordEnrollmentCommand whose four callers are all in OrganizationUsersController (directly or via the invite-link commands); enumerated by grep at 30053561ef
+# Changed members: AcceptOrganizationInviteLinkRequestModel.ResetPasswordKey, ConfirmOrganizationInviteLinkRequestModel.ResetPasswordKey,
+#   OrganizationUserAcceptRequestModel.ResetPasswordKey, OrganizationUserResetPasswordEnrollmentRequestModel.ResetPasswordKey (validation attributes added);
+#   EmergencyAccessAcceptRequestModel (new) + EmergencyAccessController.Accept signature; UpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync;
+#   InvalidResetPasswordKeyError (new record, used only by that command)
+
+# --- UpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync callers ---
+# OrganizationUsersController.Accept -> command (also binds OrganizationUserAcceptRequestModel: model binding/validation)
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# OrganizationUsersController.PutResetPasswordEnrollment -> command (also binds OrganizationUserResetPasswordEnrollmentRequestModel: model binding/validation)
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# AcceptInviteLink -> IAcceptOrganizationInviteLinkCommand.AcceptAsync -> command (also binds AcceptOrganizationInviteLinkRequestModel: model binding/validation)
+POST /organizations/users/invite-link/accept  [Api]
+# ConfirmInviteLink -> IConfirmOrganizationInviteLinkCommand.ConfirmAsync -> command (also binds ConfirmOrganizationInviteLinkRequestModel: model binding/validation)
+POST /organizations/users/invite-link/confirm  [Api]
+
+# --- EmergencyAccessController.Accept now binds EmergencyAccessAcceptRequestModel (model binding) ---
+POST /emergency-access/{id}/accept  [Api]

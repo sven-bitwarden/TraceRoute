@@ -1,0 +1,38 @@
+# confidence: high — model-only change; every changed model's usages grepped at 8730608ccf (and 8730608ccf^ for removed types): each is bound or returned by exactly one PAM rotation minimal-API handler method, and nothing else in non-test code uses them
+# Changed members (non-doc): CreateRotationConfigRequestModel / UpdateRotationConfigRequestModel (AccountIdentity, TerminateSessions removed; SealedData added),
+#   RegisterTargetSystemRequestModel (IValidatableObject.Validate, Kind, PasswordPolicy, SupportsSessionTermination removed), UpdateTargetSystemRequestModel (PasswordPolicy,
+#   SupportsSessionTermination removed; SealedData added), PamPasswordPolicyRequestModel + PamPasswordPolicyResponseModel (deleted; only nested in the target-system models
+#   and RotationClaimResponseModel), PamRotationConfigResponseModel (base of PamRotationConfigDetailResponseModel), PamTargetSystemResponseModel, RotationClaimResponseModel,
+#   enum PamTargetSystemKind (deleted; only used by the models above), enum PamTargetSystemStatus (new PendingSeal; only used by PamTargetSystemResponseModel.Status).
+# Doc-comment only (no behaviour change): ReportRotationFailed/ReportRotationSucceeded/SubmitCipherUpdate request models, ClaimableRotationJob/PamRotationAttempt/
+#   PamRotationConfigDetail/PamRotationJob/RotationCipher response models. So the access-connector detail GET (PamAccessConnectorDetailResponseModel.Jobs) and the
+#   attempts/jobs-poll routes are not affected.
+# All routes are minimal APIs in bitwarden_license Pam, mapped by PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure, non-OSS):
+#   group /organizations/{orgId:guid}/access-connectors + /rotation/configs | /rotation/target-systems; group /access-connectors + /rotation/jobs.
+# Handlers are scaffolds that throw NotImplementedException, so response models are reached only via the declared return type (serialization / OpenAPI schema);
+#   request models are reached via model binding + PamValidationEndpointFilter (DataAnnotations / Validate) before the handler runs.
+
+# --- Rotation configs (RotationConfigEndpoints.MapRotationConfigEndpoints)
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+# model binding: CreateRotationConfigRequestModel; response: PamRotationConfigDetailResponseModel (: PamRotationConfigResponseModel)
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+# model binding: UpdateRotationConfigRequestModel; response: PamRotationConfigDetailResponseModel
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+# response only: ListResponseModel<PamRotationConfigResponseModel>
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+# response only: PamRotationConfigDetailResponseModel
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+
+# --- Target systems (TargetSystemEndpoints.MapTargetSystemEndpoints)
+entry TargetSystemEndpoints.MapTargetSystemEndpoints  [minimal API]
+# model binding: RegisterTargetSystemRequestModel (Validate removed, PamPasswordPolicyRequestModel/PamTargetSystemKind gone); response: PamTargetSystemResponseModel
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+# model binding: UpdateTargetSystemRequestModel
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+# response only: ListResponseModel<PamTargetSystemResponseModel> (incl. PamTargetSystemStatus.PendingSeal)
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+
+# --- Connector-facing jobs (RotationJobEndpoints.MapRotationJobEndpoints)
+entry RotationJobEndpoints.MapRotationJobEndpoints  [minimal API]
+# response only: RotationClaimResponseModel (Kind/PasswordPolicy/AccountIdentity/TerminateSessions -> TargetSystemSealedData/RotationConfigSealedData)
+minimal-api POST /access-connectors/rotation/jobs/{id:guid}/claim  [Api]

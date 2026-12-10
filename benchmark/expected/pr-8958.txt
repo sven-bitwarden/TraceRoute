@@ -1,0 +1,8 @@
+# confidence: high — all changed members are in one Api controller, its response model, and a command with a single caller
+# OrganizationUsersController: changed actions (GetResetPasswordDetails, GetAccountRecoveryDetails) and new private GetSoleOwnersOfOtherOrganizationsAsync
+# OrganizationUserResetPasswordDetailsResponseModel.IsSoleOwnerOfOtherOrganization is only returned by these same two actions
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
+POST /organizations/{orgId}/users/account-recovery-details  [Api]
+# AdminRecoverAccountCommand.RecoverAccountAsync + new RemoveFromOtherOrganizationsAsync (via IAdminRecoverAccountCommand, only caller is RecoverAccount)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# Controller ctor and AdminRecoverAccountCommand primary ctor only store new dependencies: no ctor-only routes listed

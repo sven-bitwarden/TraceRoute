@@ -1,0 +1,7 @@
+# confidence: high — single changed private method with one caller (ExternalCallback); ctor change only stores deps
+# Changed members: AccountController ctor + 2 new fields (store-only, no routes via ctor),
+# AccountController.CreateUserAndOrgUserConditionallyAsync (flag-gated JIT provision branch).
+
+# Sso host — AccountController has no [Route]; bare [HttpGet] uses MapDefaultControllerRoute (Sso Startup.Configure)
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync (private, sole caller)
+GET /Account/ExternalCallback  [Sso]

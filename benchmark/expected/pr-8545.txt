@@ -1,0 +1,11 @@
+# confidence: high — everything changed sits on one Admin controller: SalesAssistedTrialController (GET/POST Index), its model and view, and ISendSalesAssistedTrialInvitationCommand, whose only production caller is that controller (git grep at SHA)
+# Changed members: SalesAssistedTrialController.Index (GET default Products, POST passes model.Products), SalesAssistedTrialInviteModel.Products
+#   (was Product) + Validate, Views/SalesAssistedTrial/Index.cshtml (checkboxes, feature flag), SendSalesAssistedTrialInvitationCommand.HandleAsync
+#   + ValidatePrivilegedControlsConfiguration (new), SalesAssistedTrialInvitationEmailView.Route (and doc comments),
+#   FeatureFlagKeys.PM39883_Pam_Billing_Support (new const, read only by the view).
+# SalesAssistedTrialInvitationEmailView is only built by SendSalesAssistedTrialInvitationCommand.HandleAsync.
+
+# GET renders Index.cshtml with the new default model
+GET /sales-assisted-trial  [Admin]
+# POST binds SalesAssistedTrialInviteModel (Validate changed), calls ISendSalesAssistedTrialInvitationCommand.HandleAsync -> email view Route, re-renders Index.cshtml
+POST /sales-assisted-trial  [Admin]

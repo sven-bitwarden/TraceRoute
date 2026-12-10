@@ -1,0 +1,52 @@
+# confidence: high — the PAM surface is self-contained: each changed command has exactly one caller (an endpoint handler), and the handlers are only resolved by the PAM minimal-API lambdas mapped in PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure)
+# Changed members: new AuditEndpoints.MapAuditEndpoints + AuditEndpointsHandler.GetTrail/GetItems, AccessAuditTrailRequirement, AccessAuditRangeRequestModel,
+#   AccessAuditTrailFilterRequestModel, AccessAuditEventKindNames, AccessAuditEventResponseModel, AccessAuditItemResponseModel, ListAccessAuditTrailQuery,
+#   ListAccessAuditItemsQuery, AccessAuditTrailContinuationToken, AccessHistoryWindow.ResolveRange (new; only callers are the two new audit queries),
+#   AccessAuditEventEmitter (new); PamEndpointsExtensions.MapPamEndpoints (maps the audit group); AccessRuleEndpoints.MapAccessRuleEndpoints
+#   (POST/PUT/DELETE lambdas now pass ClaimsPrincipal); AccessRuleEndpointsHandler ctor (ICurrentContext -> IUserService) + Post/Put/Delete;
+#   IDeleteAccessRuleCommand/DeleteAccessRuleCommand.DeleteAsync (new userId param) + ctor; ctor + main method of ActivateAccessRequestCommand,
+#   CancelAccessRequestCommand, CreateAccessRuleCommand, DecideAccessRequestCommand, RequestLeaseExtensionCommand, RevokeAccessLeaseCommand,
+#   SubmitAccessRequestCommand, UpdateAccessRuleCommand (all emit audit events now); Pam AddPamServices registrations;
+#   FeatureFlagKeys.PamDisableSqlAuditLogging (new const); AccessAuditEventKind (new enum members only, no behaviour by themselves).
+# Every changed command's only production caller is one PAM endpoint handler (git grep at SHA): Decide/Activate/Cancel -> AccessRequestEndpointsHandler,
+#   Create/Update/Delete rule -> AccessRuleEndpointsHandler, Revoke lease/RequestLeaseExtension -> LeaseEndpointsHandler, Submit -> CipherLeaseEndpointsHandler.
+
+# --- New audit endpoints (group /organizations/{orgId:guid}/audit)
+minimal-api GET /organizations/{orgId:guid}/audit  [Api]  # AuditEndpointsHandler.GetTrail -> ListAccessAuditTrailQuery -> AccessHistoryWindow.ResolveRange; filter model binding, response model
+minimal-api GET /organizations/{orgId:guid}/audit/items  [Api]  # AuditEndpointsHandler.GetItems -> ListAccessAuditItemsQuery
+
+# --- Access rules (AccessRuleEndpointsHandler; ctor changed)
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]  # handler.Post -> CreateAccessRuleCommand.CreateAsync (emits audit)
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # handler.Put -> UpdateAccessRuleCommand.UpdateAsync
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # handler.Delete -> DeleteAccessRuleCommand.DeleteAsync(userId)
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]  # via constructor (AccessRuleEndpointsHandler ctor + command ctors)
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # via constructor
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}/bypassable-ciphers  [Api]  # via constructor
+
+# --- Access requests (AccessRequestEndpointsHandler)
+minimal-api POST /access-requests/{id:guid}/decision  [Api]  # Decide -> DecideAccessRequestCommand.DecideAsync
+minimal-api POST /access-requests/{id:guid}/activate  [Api]  # Activate -> ActivateAccessRequestCommand.ActivateAsync
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]  # Revoke -> CancelAccessRequestCommand.CancelAsync
+minimal-api GET /access-requests/inbox  [Api]  # via constructor (handler resolves Decide/Activate/Cancel commands, ctors changed)
+minimal-api GET /access-requests/history  [Api]  # via constructor
+minimal-api GET /access-requests/mine  [Api]  # via constructor
+minimal-api GET /access-requests/{id:guid}  [Api]  # via constructor
+
+# --- Leases (LeaseEndpointsHandler)
+minimal-api POST /leases/{id:guid}/revoke  [Api]  # Revoke -> RevokeAccessLeaseCommand.RevokeAsync
+minimal-api POST /leases/{id:guid}/extend  [Api]  # Extend -> RequestLeaseExtensionCommand.ExtendAsync
+minimal-api GET /leases/active  [Api]  # via constructor (Revoke/RequestLeaseExtension command ctors changed)
+minimal-api GET /leases/history  [Api]  # via constructor
+minimal-api GET /leases/mine  [Api]  # via constructor
+
+# --- Cipher leases (CipherLeaseEndpointsHandler)
+minimal-api POST /leases/ciphers/{id:guid}  [Api]  # Post -> SubmitAccessRequestCommand.SubmitAsync
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]  # via constructor (SubmitAccessRequestCommand ctor changed)
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]  # via constructor
+
+# --- Minimal-API mappers (served by Api; declared in the Services.Pam library) and startup
+entry AuditEndpoints.MapAuditEndpoints  [minimal API]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]  # called from Api Startup.Configure
+# AddPamServices (new handler/query/emitter registrations) is called from Api Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]

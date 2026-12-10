@@ -1,0 +1,11 @@
+# confidence: high — two changed model classes, each used only by OrganizationUsersController; no subclasses, no other callers
+# Changed: OrganizationUserResetPasswordDetailsResponseModel ctor + V2UpgradeToken property (Api);
+#          OrganizationUserResetPasswordDetails(orgUser, user, org) ctor + V2UpgradeToken property (Core);
+#          sproc OrganizationUser_ReadManyAccountRecoveryDetailsByOrganizationUserIds (SQL, not C#; read by the Dapper repo into the changed property)
+
+# OrganizationUsersController (Api)
+# Builds new OrganizationUserResetPasswordDetails(orgUser, user, org) and the response model directly
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
+# Via IOrganizationUserRepository.GetManyAccountRecoveryDetailsByOrganizationUserAsync (EF calls the changed ctor;
+# Dapper maps the sproc into the changed V2UpgradeToken property), then the changed response-model ctor
+POST /organizations/{orgId}/users/account-recovery-details  [Api]

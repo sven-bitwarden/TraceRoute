@@ -1,0 +1,7 @@
+# confidence: high — the new command has no production caller yet (only tests), and the new builder method is only called by that command
+# Changed members: OrganizationSubscriptionChangeSetBuilder.RemovePrivilegedControlsSeats (new; only caller RemovePrivilegedControlsCommand.Run),
+#   IRemovePrivilegedControlsCommand/RemovePrivilegedControlsCommand (new, internal; git grep at SHA finds no caller of Run outside tests: dead code),
+#   AddOrganizationSubscriptions (registers the new command; called from Api Startup.ConfigureServices).
+# No route reaches the change. Only the DI registration runs, at Api startup.
+
+entry Startup.ConfigureServices  [startup, Api]

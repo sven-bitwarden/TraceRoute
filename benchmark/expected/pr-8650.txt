@@ -1,0 +1,4 @@
+# confidence: high — new mail method has no production callers at SHA (git grep finds only its declaration and two implementations); new templates are only named by that method
+# Changed members: IMailService.SendOrganizationInviteReminderEmailsAsync (new), HandlebarsMailService.SendOrganizationInviteReminderEmailsAsync (new),
+#   NoopMailService.SendOrganizationInviteReminderEmailsAsync (new); new Handlebars templates OrganizationInviteReminder{1,2,3}View (.html.hbs/.text.hbs) and MJML sources.
+# HandlebarsMailService loads templates lazily by name, so the new embedded templates are unused until the new method is called. Dead code: nothing is reached.

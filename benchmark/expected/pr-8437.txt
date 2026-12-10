@@ -1,0 +1,16 @@
+# confidence: high — purely additive; every new type/member has no production caller at SHA (grep), only the DI registration runs
+# Changed members: BasePolicyRequirementFactory<T> (now also implements IPreAccessPolicyRequirementFactory; new EnforcePreAccess),
+#   new IPreAccessPolicyRequirementFactory, IPreAccessEnforcerQuery/PreAccessEnforcerQuery, IPreAccessPolicyEnforcer/PreAccessPolicyEnforcer,
+#   PreAccessPolicyDecision, PreAccessOrganizationNotFoundException; PolicyServiceCollectionExtensions.AddPolicyServices (new AddScoped<IPreAccessEnforcerQuery, PreAccessEnforcerQuery>).
+# Dead code: IPreAccessEnforcerQuery is not injected anywhere outside tests; EnforcePreAccess/IPreAccessPolicyRequirementFactory are only used by
+#   PreAccessPolicyEnforcer, which only PreAccessEnforcerQuery creates. No route reaches the new logic.
+# BasePolicyRequirementFactory's existing members (Create, ExemptRoles, ...) are unchanged; the added interface/method does not alter any existing
+#   policy requirement evaluation, so the many routes that use IPolicyRequirementQuery are not listed.
+
+# DI registration change: AddPolicyServices <- SharedWeb AddBaseServices <- Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
