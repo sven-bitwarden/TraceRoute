@@ -105,6 +105,10 @@ so only the base side is overlaid. Only TraceRoute's run is timed, not the check
 | 2026-12-10 | Same, holdout ([per PR](results/2026-12-10-holdout-554cddb-di-labels.tsv)) | 414/57/1043 | 28% | 88% | 59/14/155 | 37 s | mean 56%, median 80% (10%) |
 | 2026-12-10 | Tool: DI registrations and scanned types reach their service's callers, not startup (8e39c7e), 170 tuning PRs ([per PR](results/2026-12-10-tuning-8e39c7e.tsv), `JOBS=4`) | 2761/108/3265 | 46% | 96% | 259/61/483 | 28 s | mean 26%, median 1% (9%) |
 | 2026-12-10 | Same, **holdout** ([per PR](results/2026-12-10-holdout-8e39c7e.tsv), `JOBS=4`): silent misses 0 to 10 | 414/57/1043 | 28% | 88% | 59/14/121 | 18 s | mean 34%, median 14% (10%) |
+| 2026-12-10 | First blind score, draw 13: 30 new tuning PRs, same tool | 609/3/426 | 59% | 100% | 19/0/51 | 18 s | mean 25%, median 1% (5%) |
+| 2026-12-10 | First blind score, holdout c-d: 20 new holdout PRs, same tool | 194/0/791 | 20% | 100% | 11/6/92 | 18 s | mean 22%, median 13% (1%) |
+| 2026-12-10 | Same tool, all 200 tuning PRs ([per PR](results/2026-12-10-tuning-8e39c7e-200.tsv)) | 3370/111/3691 | 48% | 97% | 278/61/534 | 28 s | mean 26%, median 1% (8%) |
+| 2026-12-10 | Same tool, all 50 holdout PRs ([per PR](results/2026-12-10-holdout-8e39c7e-50.tsv)) | 608/57/1834 | 25% | 91% | 70/20/213 | 18 s | mean 29%, median 13% (7%) |
 
 **Suite run** (since 2026-12-10) is what the tool is for: the share of the server's 738 controller routes
 (`routes.txt`, from `trace-route --all-routes` at 2e8822023f; 743 at the oldest PR's commit) that CI would run for a
@@ -130,6 +134,11 @@ The tool followed (8e39c7e):
 - What's left on tuning: framework callbacks and overrides (7 points; Identity token providers, Swagger filters,
   `UserService`'s `UserManager` overrides), SQL (5), registration code the rule keeps host-wide (5: options, auth
   handlers, framework services), `Startup` changes (4), widening (3), files (2).
+- Draw 13 and holdout c-d (50 PRs, 2026-12-10, `prs.tsv` comments) bring the benchmark to 250 PRs: 200 tuning, 50
+  holdout. On their first blind score, recall is 100% on both (3 tuning misses, 1 of them silent: #7743's
+  `get-authenticator`, reached through a token's serialized `Valid`), but the suite run is 22-25% against labels of
+  1-5%. Draw 13's whole-host selections come from a `.resx` file, project and package files, Swagger filters, a cache
+  service and a feature-flag constant reaching all of Api, and 2 widening PRs.
 - `score.py` compares templates without a trailing slash: ASP.NET ignores it, and #8485's label kept
   `[HttpPost("access/")]`'s.
 
