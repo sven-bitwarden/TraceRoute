@@ -1,4 +1,5 @@
 # confidence: medium — new minimal-API route plus a shared-group extraction are clear; the wider set comes from response-model serialization
+# changed 2026-12-10: removed 0 startup entries, added 0 routes/entries; the Api ConfigureServices entry no longer rests on the 2 new DI registrations (they reach only the new privileged-controls PUT handler, already listed) but is kept because ConfigureServices passes the changed Startup.MapSubscriptionEndpoints to AddOpenApiEndpointDataSource, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 9 routes/entries reached only through dependency-only constructor changes (Billing OrganizationsController, PlansController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 #   (PlanResponseModel gains a PrivilegedControls property, nested in OrganizationResponseModel / OrganizationSubscriptionResponseModel / PendingAnnualUpgradeResponseModel)
 #   (two controller ctor changes are dependency-only and reach nothing more). All producers of the response models enumerated by grep at SHA.
@@ -23,7 +24,9 @@ minimal-api POST /organizations/{organizationId:guid}/billing/subscription/plan-
 minimal-api POST /organizations/{organizationId:guid}/billing/subscription/restart/preview  [Api]
 entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
 entry Startup.Configure  [startup, Api]
-# DI: AddOrganizationSubscriptions registers the new handler and query
+# ConfigureServices passes the changed Startup.MapSubscriptionEndpoints to AddOpenApiEndpointDataSource (OpenAPI setup in Startup itself).
+#   The 2 new AddOrganizationSubscriptions registrations (ChangePrivilegedControlsSeatsHandler, IIsOnPrivilegedControlsSalesInitiatedTrialQuery) reach only
+#   their callers (the new PUT handler above), not startup.
 entry Startup.ConfigureServices  [startup, Api]
 
 # --- Billing OrganizationsController: GetSubscription changed ---

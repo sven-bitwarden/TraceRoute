@@ -1,4 +1,5 @@
 # confidence: high — new actions plus a refactored IsCompliantAsync; every caller of IAcceptOrgUserCommand, IConfirmOrganizationUserCommand and IRestoreOrganizationUserCommand (v1) enumerated by grep at SHA; controller ctor changed -> all OrganizationUsersController actions
+# changed 2026-12-10: removed 6 startup entries (Api, Admin, Billing, Identity, Scim, Sso), added 0 routes/entries: the 3 DI registrations of new services (IBulkAutomaticallyConfirmOrganizationUsersCommand/Validator, IGetPendingAutoConfirmUsersQuery) reach only their callers, the two new OrganizationUsersController actions (already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 29 routes/entries reached only through dependency-only constructor changes (OrganizationUsersController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationUsersController ctor (+2 deps) + new actions GetPendingAutoConfirmUsersAsync / BulkAutomaticallyConfirmOrganizationUsersAsync;
 #   OrganizationUserPendingAutoConfirmResponseModel (new); OrganizationUserResponseModel.cs (trailing newline only);
@@ -42,11 +43,6 @@ PUT /v2/{organizationId}/users/{id}  [Scim]
 # Scim UsersController.Patch -> PatchUserCommand.PatchUserAsync -> RestoreUserAsync
 PATCH /v2/{organizationId}/users/{id}  [Scim]
 
-# --- Startup: DI registrations added in AddOrganizationUserCommands / AddOrganizationUserCommandsQueries
-#   <- AddOrganizationServices <- SharedWeb AddBaseServices <- each host's Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
+# --- DI registrations added in AddOrganizationUserCommands / AddOrganizationUserCommandsQueries (IBulkAutomaticallyConfirmOrganizationUsersValidator,
+#   IBulkAutomaticallyConfirmOrganizationUsersCommand, IGetPendingAutoConfirmUsersQuery): all new services, reaching only their callers, the new
+#   bulk-auto-confirm and pending-auto-confirm actions above, not the hosts' startup.

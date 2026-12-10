@@ -1,4 +1,5 @@
 # confidence: high — RegisterUserCommand has two production consumers (Identity AccountsController, Sso AccountController); the new enrollment service is used only by it; callers and DI paths enumerated by git grep at 8af27f4fc0
+# changed 2026-12-10: removed 6 startup entries (Api, Admin, Billing, Identity, Scim, Sso), added 0 routes: the new registrations (IReversePremiumTrialEnrollment, ReversePremiumTrialEnrollmentMetrics) reach only their callers, RegisterUserCommand -> Identity AccountsController / Sso AccountController (already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: RegisterUserCommand ctor (+ IReversePremiumTrialEnrollment) and every Register* method (Assign before CreateUserAsync, RecordEnrollment on success):
 #   RegisterUser, RegisterSSOAutoProvisionedUserAsync, RegisterUserViaOrganizationInviteToken, RegisterUserViaEmailVerificationToken,
 #   RegisterUserViaEmailVerificationTokenAndOpenOrgInvite, RegisterUserViaOrganizationSponsoredFreeFamilyPlanInviteToken,
@@ -29,11 +30,5 @@ GET /Account/Logout  [Sso]
 # public non-action helper exposed by conventional routing (no [NonAction]); any verb
 ANY /Account/IsNativeClient  [Sso]
 
-# DI registration: AddUserRegistrationCommands (via AddUserServices <- SharedWeb AddBaseServices) and AddPremiumQueries (via AddBillingOperations),
-#   both called from these hosts' Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
+# DI registration: AddUserRegistrationCommands and AddPremiumQueries (+ IReversePremiumTrialEnrollment, ReversePremiumTrialEnrollmentMetrics): their only consumers are
+#   ReversePremiumTrialEnrollment (uses the metrics) and RegisterUserCommand (uses the enrollment), whose routes are listed above; no startup entry

@@ -1,4 +1,5 @@
 # confidence: high — purely additive: one new action, a new query only it uses, a new error record, and a renamed DI registration method
+# changed 2026-12-10: removed 6 startup entries (Api, Admin, Billing, Identity, Scim, Sso), added 0 routes/entries: the new IGetOrganizationInviteLinkQuery registration reaches only its caller (GET invite-link, already listed); the private helper's rename leaves its call behaviour-neutral, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 1 routes/entries reached only through dependency-only constructor changes (OrganizationInviteLinksController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationInviteLinksController primary ctor (+IGetOrganizationInviteLinkQuery) + Get (new action);
 #   GetOrganizationInviteLinkQuery / IGetOrganizationInviteLinkQuery (new); InviteLinkNotFound (new error record, used only by the query);
@@ -8,10 +9,5 @@
 GET /organizations/{orgId}/invite-link  [Api]
 # Dropped: POST /organizations/{orgId}/invite-link (reached only via the primary ctor's new dependency, dependency-only)
 
-# Startup: DI registration changed <- AddOrganizationServices <- SharedWeb AddBaseServices <- each host's Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
+# DI registration: the renamed private helper (same body, its one call site renamed with it) gained TryAddScoped<IGetOrganizationInviteLinkQuery, ...>,
+#   a new service reaching only its caller OrganizationInviteLinksController.Get (above); no host startup listed

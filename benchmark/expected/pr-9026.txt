@@ -1,4 +1,5 @@
 # confidence: high — purely additive PR: one new action, a new command/validator only reachable from it, and two DI registrations in AddOrganizationUserCommands
+# changed 2026-12-10: removed 6 startup entries (Api, Admin, Billing, Identity, Scim, Sso), added 0 routes: the two TryAddScoped registrations are for the new IBulkEnableSecretsManagerCommand/IBulkEnableSecretsManagerValidator, whose only caller (the new vnext action) is already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationUsersController.BulkEnableSecretsManagerVNextAsync (new), OrganizationUsersController ctor (+1 stored dep only),
 # BulkEnableSecretsManagerCommand/Validator/Request/Errors (new types), OrganizationServiceCollectionExtensions.AddOrganizationUserCommands (+2 TryAddScoped).
 
@@ -8,11 +9,5 @@ PUT /organizations/{orgId}/users/enable-secrets-manager/vnext  [Api]
 # Controller ctor change only stores the new dependency -> other OrganizationUsersController routes not listed. No derived controllers.
 
 # (format updated after comparison: host moved into the bracket; same items)
-# Startup: DI registration changed in AddOrganizationUserCommands
-#   <- OrganizationServiceCollectionExtensions.AddOrganizationServices <- SharedWeb ServiceCollectionExtensions.AddBaseServices <- each host's Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
+# DI registrations added in AddOrganizationUserCommands (IBulkEnableSecretsManagerCommand, IBulkEnableSecretsManagerValidator):
+#   per the DI-registration rule they reach only the callers of those new services, i.e. the vnext action above; no startup entries.

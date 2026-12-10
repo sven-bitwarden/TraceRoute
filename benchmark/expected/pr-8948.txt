@@ -1,4 +1,5 @@
 # confidence: high — Seeder-only change; scenes run only from SeederApi's SceneExecutor (keyed IScene resolved by template name from POST /seed)
+# changed 2026-12-10: removed 1 startup entry (SeederApi), added 0 routes/entries: the new scene's keyed IScene registration (AddScenes assembly scan) reaches only IScene's caller SceneExecutor <- POST /seed, already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationSsoScene (now derives from new abstract SsoConfigScene<TRequest>; Request slimmed, BuildSsoConfigAsync override; old SeedAsync body moved),
 #   SsoConfigScene<TRequest> (new: SeedAsync, PolicyTypesFor, UpsertEnabledPolicyAsync, SetTrustedDeviceEncryptionData, SsoConfigRequest),
 #   OrganizationSamlSsoScene (new scene), PolicySeeder.Create (new; only caller SsoConfigScene), SsoConfigSeeder.CreateLocalSaml (new; only caller OrganizationSamlSsoScene).
@@ -7,5 +8,5 @@
 
 # SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> GetKeyedService<IScene>(template).SeedAsync -> SsoConfigScene.SeedAsync -> BuildSsoConfigAsync
 POST /seed  [SeederApi]  # dev-only
-# AddScenes (assembly scan registers the new OrganizationSamlSsoScene and the reshaped OrganizationSsoScene) runs from SeederApi Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+# AddScenes' assembly scan now also registers OrganizationSamlSsoScene (keyed IScene); a registration of the solution's IScene reaches only IScene's
+#   callers (SceneExecutor <- POST /seed, above), not SeederApi's startup.

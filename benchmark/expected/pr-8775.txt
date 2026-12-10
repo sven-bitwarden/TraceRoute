@@ -1,4 +1,5 @@
 # confidence: high — all changes are in the Seeder library; scenes are only run by SeederApi's SceneExecutor (keyed IScene resolved by name from POST /seed)
+# changed 2026-12-10: removed 1 startup entry (SeederApi), added 0 routes/entries: the new scene's keyed IScene registration (AddScenes scan) reaches the callers of IScene, POST /seed (already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationAccessRuleScene (new IScene), AccessRuleSeeder.Create (new; only caller the new scene),
 #   SeederRepositoryGuardExtensions.GetDistinctCollectionIdsOrThrowAsync (now delegates to new GetDistinctCollectionsOrThrowAsync),
 #   GetDistinctCollectionsOrThrowAsync / ThrowIfCollectionsGovernedByAccessRule / CollectionsNotInOrganizationMessage (new),
@@ -8,5 +9,5 @@
 # SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> GetKeyedService<IScene>(templateName).SeedAsync (any scene).
 
 POST /seed  [SeederApi]
-# AddScenes (assembly scan registers the new scene) runs from SeederApi Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, SeederApi]
+# AddScenes (unchanged assembly scan) now also registers the new scene as a keyed IScene: a DI registration, which reaches the callers of
+#   IScene (SceneExecutor <- POST /seed above), not SeederApi's startup.

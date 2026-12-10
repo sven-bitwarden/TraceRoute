@@ -1,4 +1,5 @@
 # confidence: high — small, closed fan-out: new ILeasingBypassAudit is called from 1 export action, 1 bulk action, and CipherService.SaveCollectionsAsync (3 single-cipher action families); new gate/repo methods are only called from LeasingBypassAudit; AccessAuditEventKindNames reaches the PAM audit trail minimal API
+# changed 2026-12-10: removed 6 startup entries (Api, Admin, Billing, Identity, Sso, Scim), added 0 routes/entries: the registrations are of the new ILeasingBypassAudit, whose callers are already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 
 # Api: CiphersController single-cipher collection updates -> ICipherService.SaveCollectionsAsync -> ILeasingBypassAudit.AuditCollectionChangeAsync
 PUT /ciphers/{id}/shared-folders  [Api]
@@ -23,13 +24,9 @@ GET /organizations/{organizationId}/export  [Api]
 minimal-api GET /organizations/{orgId:guid}/audit  [Api]  # AuditEndpointsHandler.GetTrail: AccessAuditEventResponseModel ctor + AccessAuditTrailFilterRequestModel.TryBuild
 entry AuditEndpoints.MapAuditEndpoints  [minimal API]  # served by Api; TraceRoute labels the declaring library (Pam) (class lives in the Services.Pam library); MapGet lives here; group prefix from PamEndpointsExtensions.MapPamEndpoints (called from Api Startup.Configure)
 
-# Startup: DI registration methods changed
-entry Startup.ConfigureServices  [startup, Api]  # AddBaseServices (NoopLeasingBypassAudit) + AddPamServices (LeasingBypassAudit)
-entry Startup.ConfigureServices  [startup, Admin]  # AddBaseServices
-entry Startup.ConfigureServices  [startup, Billing]  # AddBaseServices
-entry Startup.ConfigureServices  [startup, Identity]  # AddBaseServices
-entry Startup.ConfigureServices  [startup, Sso]  # AddBaseServices
-entry Startup.ConfigureServices  [startup, Scim]  # AddBaseServices
+# No startup entries (DI-registration rule): AddBaseServices (NoopLeasingBypassAudit) and AddPamServices (LeasingBypassAudit)
+# only register the new ILeasingBypassAudit, whose callers (CipherService.SaveCollectionsAsync, CiphersController bulk,
+# OrganizationExportController export) are all listed above.
 
 # Not listed: CipherService/CiphersController/OrganizationExportController/LeasingBypassAudit ctors only store dependencies (no "via ctor only" routes).
 # CollectionCipherRepository.GetManyByCipherIdsAsync (Dapper + EF) and CipherLeaseGate/UnrestrictedCipherLeaseGate.GetOrganizationGatedCipherIds*

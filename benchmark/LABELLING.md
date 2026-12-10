@@ -42,7 +42,19 @@ if *some* request to it can execute the changed code. Follow:
   response model reaches every action that returns it (directly or nested).
 - **framework callbacks**: members called by the framework, not by code (options setup/validators, token providers,
   Identity stores, `IOperationFilter`, `ToString` used in logging, EF `OnModelCreating`/entity configurations) reach
-  whatever uses the type that registers/uses them. If that's only startup registration, list the startup entry.
+  whatever uses the type that registers/uses them. If that's only its DI registration, see the next rule.
+- **DI registrations** (rule since 2026-12-10, second): a changed service registration (`services.AddScoped<IFoo, Foo>()`,
+  `TryAddScoped`, `AddSingleton`, `AddTransient`, keyed variants, the `typeof(...)` forms, with or without a factory
+  lambda) changes what code gets when it resolves `IFoo`, so it reaches whatever calls `IFoo`'s members (the service
+  type's, the first type argument), **not** the host's startup. A registration added for a new service reaches only the
+  new code that calls it, which is traced on its own; a removed one, what called the service at `<sha>^`. Likewise a
+  framework callback or constructor with logic whose type is only created by its DI registration reaches the callers of
+  the service it's registered as. Registration by scanning (`AddScenes` registering every type that implements
+  `IScene`) is the same: a scanned type reaches what calls the interface it's found as. List the startup entry (`entry Startup.ConfigureServices  [startup, Host]`) only when
+  the change can't be pinned to a service of the solution: `Startup`/`Program` themselves, the middleware pipeline,
+  options, authentication or MVC setup, a call to another registration helper (`services.AddPolicyServices()`), a
+  statement that isn't a registration, or a service only the framework resolves (its service type is the framework's:
+  `IHostedService`, `IStartupFilter`, `IConfigureOptions<T>`, Identity's and IdentityServer's interfaces, Quartz jobs).
 - **SQL**: a changed stored procedure/function/view/table in `src/Sql` reaches routes through the Dapper repository
   method that names it (string literal `"[dbo].[Name]"`), and on to that method's callers. Mark these `# via SQL`.
   A Migrator script (`util/Migrator/DbScripts*`) or EF migration that only mirrors a `src/Sql` change adds nothing.

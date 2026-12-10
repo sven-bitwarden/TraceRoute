@@ -1,4 +1,5 @@
 # confidence: high — small change; one command with two callers (Api WebAuthnController.UpdateCredential, Identity WebAuthnGrantValidator), all enumerated by grep at SHA
+# changed 2026-12-10: removed 6 startup entries (Admin, Api, Billing, Identity, Scim, Sso), added 0 routes/entries: the registration of the new IWebAuthnChallengeCacheProvider reaches only AssertWebAuthnLoginCredential's callers, already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 4 routes/entries reached only through dependency-only constructor changes (AssertWebAuthnLoginCredentialCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: WebAuthnController.UpdateCredential (null check on Options); WebAuthnLoginAssertionOptionsTokenable (_tokenLifetime -> public TokenLifetime, used by the
 #   parameterless ctor; Options nullable annotation only); UserServiceCollectionExtensions.AddWebAuthnLoginCommands (registers IWebAuthnChallengeCacheProvider);
@@ -18,10 +19,5 @@ entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
 # AccountsController.GetWebAuthnLoginAssertionOptions -> new WebAuthnLoginAssertionOptionsTokenable(...) (tokenable ctor, no behaviour change)
 GET /accounts/webauthn/assertion-options  [Identity]
 
-# --- DI registration: AddUserServices -> AddWebAuthnLoginCommands (new registration) <- SharedWeb AddBaseServices <- Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
+# --- No startup entries (DI-registration rule): AddWebAuthnLoginCommands only registers the new IWebAuthnChallengeCacheProvider,
+# whose only caller is AssertWebAuthnLoginCredentialCommand.AssertWebAuthnLoginCredential (PUT /webauthn, WebAuthnGrantValidator, listed above).

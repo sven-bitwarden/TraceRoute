@@ -1,7 +1,6 @@
 # confidence: high — the new command has no production caller yet (only tests), and the new builder method is only called by that command
+# changed 2026-12-10: removed 1 startup entry (Api), added 0 routes/entries: the only remaining reason was the DI registration of the new IRemovePrivilegedControlsCommand, which has no production caller, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationSubscriptionChangeSetBuilder.RemovePrivilegedControlsSeats (new; only caller RemovePrivilegedControlsCommand.Run),
 #   IRemovePrivilegedControlsCommand/RemovePrivilegedControlsCommand (new, internal; git grep at SHA finds no caller of Run outside tests: dead code),
-#   AddOrganizationSubscriptions (registers the new command; called from Api Startup.ConfigureServices).
-# No route reaches the change. Only the DI registration runs, at Api startup.
-
-entry Startup.ConfigureServices  [startup, Api]
+#   AddOrganizationSubscriptions (registers the new command; a registration reaches only the callers of IRemovePrivilegedControlsCommand, of which there are none).
+# No route or entry point reaches the change.

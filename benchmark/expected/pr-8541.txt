@@ -1,4 +1,5 @@
 # confidence: high — the six changed PAM commands each have one consumer (an endpoint handler), the new notifiers are only injected into those commands, and HubHelpers has two callers;
+# changed 2026-12-10: removed 1 startup entry (Api), added 0 routes/entries: the DI registrations of the six new notifiers in AddPamServices reach only their callers, the six PAM commands behind the endpoints already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 9 routes/entries reached only through dependency-only constructor changes (ActivateAccessRequestCommand, CancelAccessRequestCommand, DecideAccessRequestCommand, RequestLeaseExtensionCommand, RevokeAccessLeaseCommand, SubmitAccessRequestCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 #   all enumerated by git grep at SHA
 # Changed members: Activate/Cancel/Decide/RequestLeaseExtension/RevokeAccessLease/SubmitAccessRequest commands (ctors gain notifier dependencies; ActivateAsync/CancelAsync/DecideAsync/
@@ -23,8 +24,8 @@ entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
 entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
 entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
 entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]  # called from Api Startup.Configure
-# AddPamServices registers the new notifiers; called from Api Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
+# AddPamServices registers the six new notifiers (otherwise comment-only changes): DI registrations of new services, which reach only their
+#   callers, the six commands' changed methods behind the endpoints above, not Api's startup.
 
 # --- Notifications: HubHelpers.SendNotificationToHubAsync handles the two new PushTypes (relayed pushes from the notifiers)
 POST /send  [Notifications]

@@ -1,4 +1,5 @@
 # confidence: medium — rename-only refactor (…Validator -> …Handler types, fields, ctor parameters, DI registrations); no logic change, but every renamed constructor/type is a changed member, so callers are traced; all enumerated by grep at SHA
+# changed 2026-12-10: removed 6 startup entries (Api, Admin, Billing, Identity, Scim, Sso), added 0 routes/entries: the startup change was only the renamed AddScoped registrations of the two auto-confirm handler services, whose callers are all already traced, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 8 routes/entries reached only through dependency-only constructor changes (Admin OrganizationsController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: AutomaticUserConfirmationPolicyEnforcementValidator -> …Handler (+ interface), AutomaticUserConfirmationOrganizationPolicyComplianceValidator -> …Handler
 #   (+ interface, IsOrganizationCompliantAsync signature, …ValidatorRequest -> …HandlerRequest); ctors + call sites in AcceptOrgUserCommand, ConfirmOrganizationUserCommand,
@@ -50,10 +51,6 @@ entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
 #   Edit POST -> CheckOrganizationPolicyComplianceAsync -> IsOrganizationCompliantAsync (conventional routing)
 POST /Organizations/Edit  [Admin]
 
-# --- Startup: AddPolicyServices registrations renamed <- SharedWeb AddBaseServices <- each host's Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
+# --- AddPolicyServices: the two renamed registrations (IAutomaticUserConfirmationPolicyEnforcementHandler, IAutomaticUserConfirmationOrganizationPolicyComplianceHandler;
+#   the …Validator interfaces at SHA^) reach the callers of those services: AcceptOrgUserCommand, ConfirmOrganizationUserCommand, RestoreOrganizationUserCommand (v1),
+#   AutomaticallyConfirmOrganizationUsersValidator, AutomaticUserConfirmationPolicyEventHandler, Admin OrganizationsController, all traced above; no startup entries.

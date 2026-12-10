@@ -1,4 +1,5 @@
 # confidence: medium — Identity/Sso/startup paths are short and fully enumerated; the Admin fan-out comes from _Layout.cshtml (rendered around every full view) and RolePermissionMapping (read by RequirePermission on many actions), enumerated per action with a script and spot-checked
+# changed 2026-12-10: removed 7 startup entries (Api, Admin, Billing, Identity, Scim, Sso, SeederApi), added 0 routes/entries: the changed registrations are of new services whose callers (Admin /sales-assisted-trial, Identity /accounts/register/finish) are already listed, plus a no-op TimeProvider TryAdd, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 1 routes/entries reached only through dependency-only constructor changes (RegisterUserCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: Admin: SalesAssistedTrialController (new, attribute-routed), SalesTrialInviteModel (new), Auth/Views/SalesAssistedTrial/Index.cshtml (new),
 #   Permission enum (+Org_InitiateSalesAssistedTrial, inserted mid-enum so later members renumber), RolePermissionMapping.RolePermissions (static initializer),
@@ -15,15 +16,11 @@ POST /accounts/register/finish  [Identity]
 
 # Dropped: GET /Account/ExternalCallback [Sso], reached only via RegisterUserCommand's ctor (gained a dependency, dependency-only)
 
-# --- Startup: AddTrialInitiationServices (<- SharedWeb AddBaseServices) and AddTokenizers (<- SharedWeb AddDefaultServices) registrations changed
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
-# SeederApi Startup.ConfigureServices calls AddTokenizers directly
-entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+# No startup entries (DI-registration rule): AddTrialInitiationServices and AddTokenizers only register new services
+#   (ISendSalesAssistedTrialInvitationCommand, ISalesAssistedRegistrationTokenableFactory, IDataProtectorTokenFactory<SalesAssistedRegistrationTokenable>),
+#   whose only callers are the new code already listed (Admin /sales-assisted-trial, Identity /accounts/register/finish).
+#   The added TryAddSingleton(TimeProvider.System) is a no-op: every host already registers the same TimeProvider.System
+#   (AddBaseServices -> AddDeviceServices before AddDefaultServices; SeederApi's AddPush).
 
 # --- Admin (conventional routing via MapDefaultControllerRoute unless attribute-routed)
 # New controller: GET/POST /sales-assisted-trial (POST -> SendSalesAssistedTrialInvitationCommand.HandleAsync -> token factory, mail view)

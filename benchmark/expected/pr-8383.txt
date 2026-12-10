@@ -1,4 +1,5 @@
 # confidence: high — a revert with a closed fan-out; every removed member's callers grepped at ebf2a4e303^ (only OrganizationIntegrationController and CreateOrganizationIntegrationCommand)
+# changed 2026-12-10: removed 1 startup entry (Api), added 0 routes/entries: the removed registrations (IHecIntegrationVerificationService and its named HttpClient, used only by that service) reach the service's callers at ebf2a4e303^, the controller's POST/PUT already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 3 routes/entries reached only through dependency-only constructor changes (OrganizationIntegrationController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationIntegrationController primary ctor (IHecIntegrationVerificationService dropped), CreateAsync/UpdateAsync bodies (HEC verification and
 #   UpdateAsync's ModelState check removed), VerifyHecAsync (removed); CreateOrganizationIntegrationCommand primary ctor (IEventService dropped) + CreateAsync (no event logged);
@@ -12,5 +13,5 @@
 POST /organizations/{organizationId:guid}/integrations  [Api]
 PUT /organizations/{organizationId:guid}/integrations/{integrationId:guid}  [Api]
 
-# --- DI registration removed: AddEventIntegrationsCommandsQueries is called only from Api Startup.ConfigureServices ---
-entry Startup.ConfigureServices  [startup, Api]
+# --- DI registrations removed in AddEventIntegrationsCommandsQueries (IHecIntegrationVerificationService + its named HttpClient, created only by
+#   HecIntegrationVerificationService.VerifyAsync): reach the service's callers at ebf2a4e303^, only the controller's VerifyHecAsync (POST/PUT above) ---

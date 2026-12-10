@@ -1,4 +1,5 @@
 # confidence: medium — every caller enumerated by grep at 639db5537f; the license model change (GetDataBytes/VerifyData/new PamSeats) fans out through LicensingService
+# changed 2026-12-10: removed 6 startup entries (Api, Admin, Billing, Identity, Sso, Scim), added 0 routes/entries: the new ICountNewPamSeatsRequiredQuery and IBulkEnablePamCommand registrations reach only their callers (BulkEnablePamCommand, v2 UpdateOrganizationUserCommand, the enable-pam action; routes already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 33 routes/entries reached only through dependency-only constructor changes (OrganizationUsersController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members:
 #   OrganizationUsersController ctor (new IBulkEnablePamCommand) + BulkEnablePamAsync (now delegates to the command, [BindOrganization]);
@@ -44,13 +45,8 @@ GET /organizations/{id:guid}/subscription  [Api]
 # --- Jobs: ValidateOrganizationsJob -> LicensingService.ValidateOrganizationsAsync -> OrganizationLicense.VerifyData (changed) / VerifySignature -> GetDataBytes ---
 entry ValidateOrganizationsJob.ExecuteJobAsync  [Quartz job]
 
-# --- DI registration (new ICountNewPamSeatsRequiredQuery in AddBillingOperations, IBulkEnablePamCommand in AddOrganizationServices via SharedWeb AddBaseServices) ---
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Sso]
-entry Startup.ConfigureServices  [startup, Scim]
+# --- DI registration (new ICountNewPamSeatsRequiredQuery in AddBillingOperations, IBulkEnablePamCommand in AddOrganizationServices): new services,
+#     reaching only their callers (BulkEnablePamCommand and v2 UpdateOrganizationUserCommand -> the three PUT routes above), no host startup ---
 
 # excluded: user-license paths (UserService.UpdateLicenseAsync, CreatePremiumSelfHostedSubscriptionCommand, UserLicense ctor -> SignLicense) call
 #   ILicensingService.VerifyLicense/SignLicense(ILicense) with a UserLicense only, so OrganizationLicense.VerifySignature/Sign never run there

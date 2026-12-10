@@ -1,6 +1,7 @@
 # confidence: medium — call paths are short and enumerated by git grep at SHA, but the Api AccountsController ctor change fans out to every action on it, and the
+# changed 2026-12-10: removed 6 startup entries (Api, Identity, Admin, Billing, Sso, Scim), added 0 routes/entries: the registration changes are IOtpTokenProvider<> (moved) and the new INewDeviceVerificationOtpStore, whose callers (NewDeviceVerificationOtpStore -> TwoFactorEmailService -> resend-new-device-otp / DeviceValidator; SendEmailOtpRequestValidator -> SendAccessGrantValidator) are all already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 35 routes/entries reached only through dependency-only constructor changes (Api AccountsController, TwoFactorEmailService), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
-#   SharedWeb registration move touches every host that calls AddDefaultServices / AddCustomIdentityServices (listed as startup entries)
+#   SharedWeb registration move reaches only the callers of the services it registers (no startup entries since the DI-registration rule)
 # Changed members: Api AccountsController ctor (+ ICurrentContext, ILogger) + ResendNewDeviceOtpAsync; OtpTokenProvider<TOptions>.GenerateTokenAsync / ValidateTokenAsync
 #   (+ BuildCacheKey, GetEntryAsync, OtpCacheEntry; IOtpTokenProvider gains optional boundValue); NewDeviceVerificationOtpStore + INewDeviceVerificationOtpStore (new);
 #   TwoFactorEmailService ctor (+ INewDeviceVerificationOtpStore) + SendNewDeviceVerificationEmailAsync (new deviceIdentifier param) + VerifyNewDeviceVerificationOtpAsync /
@@ -24,13 +25,9 @@ entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
 # SendAccessGrantValidator -> SendEmailOtpRequestValidator -> IOtpTokenProvider<DefaultOtpTokenProviderOptions>.GenerateTokenAsync / ValidateTokenAsync (cache entry format changed)
 entry SendAccessGrantValidator.ValidateAsync  [IdentityServer]
 
-# --- Startup: AddDefaultServices / AddCustomIdentityServices registration changes (IOtpTokenProvider<> moved, INewDeviceVerificationOtpStore added)
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Sso]
-entry Startup.ConfigureServices  [startup, Scim]
+# --- AddDefaultServices / AddCustomIdentityServices registration changes (IOtpTokenProvider<> moved, INewDeviceVerificationOtpStore added):
+#   per the DI-registration rule they reach the callers of IOtpTokenProvider<> (NewDeviceVerificationOtpStore, SendEmailOtpRequestValidator)
+#   and of INewDeviceVerificationOtpStore (TwoFactorEmailService's new-device methods), all traced above; no startup entries.
 
 # --- SeederApi (dev-only): QueryController -> IQueryExecutor -> keyed IQuery (AddQueries scan) -> UserEmailTokenCodeQuery.Run
 POST /query  [SeederApi]  # dev-only

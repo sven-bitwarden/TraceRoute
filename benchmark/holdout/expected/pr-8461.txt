@@ -1,9 +1,10 @@
 # confidence: high — the lease handler, its new commands/queries and the access-rule write validator each have a closed set of callers in the PAM library, all enumerated by git grep at e762ac817e
+# changed 2026-12-10: removed 1 startup entry (Api), added 0 routes: the 4 new registrations in AddPamServices (IListActiveLeasesQuery, IListLeaseHistoryQuery, IRequestLeaseExtensionCommand, IRevokeAccessLeaseCommand) reach only their callers, all in LeaseEndpointsHandler (the /leases routes, already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: LeaseEndpointsHandler primary ctor (+7 deps) and GetActive/GetHistory/GetMine/Revoke/Extend (were NotImplemented);
 #   AccessLeaseExtensionRequestModel.ToSubmission (new; bound model), AccessLeaseRevokeRequestModel (doc only); AccessLeaseExtensionSubmission (new);
 #   RequestLeaseExtensionCommand / RevokeAccessLeaseCommand / ListActiveLeasesQuery / ListLeaseHistoryQuery + interfaces (new, used only by LeaseEndpointsHandler);
 #   AccessRuleWriteValidator.ValidateAsync (new duration checks); ServiceCollectionExtensions.AddPamServices (+4 registrations).
-# PAM routes are mapped by PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure); AddPamServices is called from Api Startup.ConfigureServices.
+# PAM routes are mapped by PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure).
 
 # --- /leases (LeaseEndpoints.MapLeaseEndpoints): every lambda resolves LeaseEndpointsHandler (ctor changed) and calls a changed method
 minimal-api GET /leases/active  [Api]
@@ -21,5 +22,4 @@ minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
 minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
 entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
 
-# --- DI: AddPamServices registers the new commands and queries
-entry Startup.ConfigureServices  [startup, Api]
+# --- DI: AddPamServices registers the new commands and queries; each interface's only caller is LeaseEndpointsHandler (the /leases routes above), so no startup entry

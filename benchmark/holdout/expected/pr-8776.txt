@@ -1,4 +1,5 @@
 # confidence: high — one new minimal-API route; the changed command had no production caller before this PR and its only caller now is the new handler (git grep at a4975c5366)
+# changed 2026-12-10: removed 1 startup entry (Api), added 0 routes: the new RemovePrivilegedControlsHandler registration reaches only its caller, the new DELETE privileged-controls lambda (already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: RemovePrivilegedControlsCommand primary ctor (+ ILogger) and Run (plan check -> 409, save-failure logging);
 #   RemovePrivilegedControlsHandler (new); OrganizationPrivilegedControlsEndpointsExtensions.MapOrganizationPrivilegedControlsEndpoints (new MapDelete);
 #   SubscriptionsOrganizationServiceCollectionExtensions.AddOrganizationSubscriptions (+1 registration). README is docs only.
@@ -9,5 +10,4 @@
 minimal-api DELETE /organizations/{organizationId:guid}/billing/subscription/privileged-controls  [Api]
 entry OrganizationPrivilegedControlsEndpointsExtensions.MapOrganizationPrivilegedControlsEndpoints  [minimal API]
 
-# --- DI: AddOrganizationSubscriptions (new handler registration) is called only from Api Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
+# --- DI: AddOrganizationSubscriptions (new RemovePrivilegedControlsHandler registration): its only consumer is the new DELETE lambda above; no startup entry

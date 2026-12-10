@@ -1,4 +1,5 @@
 # confidence: high — the command has one caller (PostSubscribeSecretsManagerAsync); the rest is a constructor parameter type swap and DI registrations
+# changed 2026-12-10: removed 6 startup entries (Api, Admin, Billing, Identity, Scim, Sso), added 0 routes: the DI registrations of IAddSecretsManagerSubscriptionCommand (removed old, added new) reach only its callers (PostSubscribeSecretsManagerAsync, already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 8 routes/entries reached only through dependency-only constructor changes (Api Billing OrganizationsController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: AddSecretsManagerSubscriptionCommand + IAddSecretsManagerSubscriptionCommand (moved to Bit.Core.Billing.Organizations.Commands,
 #   rewritten: primary ctor, SignUpAsync -> RunAsync); old Core.OrganizationFeatures.OrganizationSubscriptions command/interface (removed);
@@ -11,12 +12,5 @@ POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
 
 # dropped: the controller's other 8 actions, reached only via its ctor parameter now binding the new interface type (a using change; dependency-only)
 
-# --- Startup: DI registrations changed
-# AddOrganizationSubscriptionServices (registration removed) is called only from Api Startup.ConfigureServices;
-# AddBillingOperations (registration added) is called from Api, Admin, Billing, Identity, Scim, Sso Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
+# --- DI registrations changed (old IAddSecretsManagerSubscriptionCommand registration removed, new one added): they reach only the
+#   interface's callers, at SHA^ and SHA alike just OrganizationsController.PostSubscribeSecretsManagerAsync (listed above); no startup entry

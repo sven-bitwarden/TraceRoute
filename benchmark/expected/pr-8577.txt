@@ -1,4 +1,5 @@
 # confidence: high — refactor of one query behind one action
+# changed 2026-12-10: removed 6 startup entries (Api, Identity, Admin, Billing, Sso, Scim), added 0 routes/entries: the DI registrations (IGetOrganizationInviteCommand removed, IGetOrganizationInviteQuery/IGetOrganizationInviteValidator added) reach only their callers, OrganizationUsersController.GetInvite (already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 34 routes/entries reached only through dependency-only constructor changes (OrganizationUsersController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationUsersController ctor (IGetOrganizationInviteCommand -> IGetOrganizationInviteQuery) + GetInvite; GetOrganizationInviteCommand (deleted) -> GetOrganizationInviteQuery (new);
 #   GetOrganizationInviteValidator / IGetOrganizationInviteValidator, InviteLinkRules, OrganizationInviteLinkValidationRequest (new; only used by the query/validator);
@@ -10,10 +11,6 @@ POST /organizations/users/invite-link/invite  [Api]
 
 # dropped: OrganizationUsersController's other actions, once listed only because its ctor swapped IGetOrganizationInviteCommand for IGetOrganizationInviteQuery (dependency-only)
 
-# --- DI registration: AddOrganizationInviteLinkCommandsQueries <- AddOrganizationServices <- SharedWeb AddBaseServices, called by each host's ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]  # AddBaseServices
-entry Startup.ConfigureServices  [startup, Identity]  # AddBaseServices
-entry Startup.ConfigureServices  [startup, Admin]  # AddBaseServices
-entry Startup.ConfigureServices  [startup, Billing]  # AddBaseServices
-entry Startup.ConfigureServices  [startup, Sso]  # AddBaseServices
-entry Startup.ConfigureServices  [startup, Scim]  # AddBaseServices
+# --- DI registrations in AddOrganizationInviteLinkCommandsQueries: IGetOrganizationInviteCommand removed, IGetOrganizationInviteQuery and
+#   IGetOrganizationInviteValidator added. They reach the callers of those services: GetInvite above (the removed command's only caller at SHA^
+#   was the same action), not the hosts' startup.

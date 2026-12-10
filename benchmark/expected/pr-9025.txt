@@ -1,4 +1,5 @@
 # confidence: high — small additive PR: one new action, new v2 command/validator only reachable from it, plus a DI registration change in AddOrganizationUserCommands
+# changed 2026-12-10: removed 6 startup entries (Admin, Api, Billing, Identity, Scim, Sso), added 0 routes/entries: the two new registrations (v2 IBulkEnablePamCommand, IBulkEnablePamValidator) reach only their callers (the vnext action, already listed, and the v2 command), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed: OrganizationUsersController (new field, ctor stores new dep, new action BulkEnablePamVNextAsync);
 # new BulkEnablePam.v2 command/validator/request/errors; new BulkCommandResultExtensions.Successes (only caller: v2 BulkEnablePamCommand);
 # OrganizationServiceCollectionExtensions.AddOrganizationUserCommands (two new TryAddScoped registrations).
@@ -7,10 +8,5 @@
 PUT /organizations/{orgId}/users/enable-pam/vnext  [Api]
 # Controller ctor only stores dependencies; no other routes listed via ctor.
 
-# DI registration change: AddOrganizationUserCommands <- AddOrganizationServices <- SharedWeb AddBaseServices <- Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
+# DI registrations in AddOrganizationUserCommands (new v2 IBulkEnablePamCommand + IBulkEnablePamValidator): new services, reaching only their callers
+#   (controller BulkEnablePamVNextAsync above; the validator only from the v2 command), not the startup of the hosts calling AddBaseServices

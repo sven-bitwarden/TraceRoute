@@ -1,8 +1,8 @@
 # confidence: high — one Seeder query changed; queries are only run by SeederApi's QueryExecutor (keyed IQuery resolved by name from POST /query)
+# changed 2026-12-10: removed 1 startup entry (SeederApi), added 0 routes/entries: the scan registration (keyed IQuery) is pinned to the IQuery service, whose only caller QueryExecutor (POST /query) is already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: EmergencyAccessInviteQuery (IQuery result type IEnumerable<string> -> new nested Response), Execute (URL-encodes parts, returns Response),
 #   EmergencyAccessInviteQuery.Response (new). git grep at SHA: nothing names the class except the scanning registration (IQueryExecutor doc comment only).
 
 # QueryController.Query -> IQueryExecutor.Execute(request.Template) -> keyed IQuery -> EmergencyAccessInviteQuery.Execute; response serialized to JSON
 POST /query  [SeederApi]  # dev-only
-# AddQueries (assembly scan of IQuery<,> implementations) registers the type; its generic interface changed
-entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+# AddQueries (assembly scan) registers the type as keyed IQuery; its generic interface changed, which reaches IQuery's callers (POST /query above), not SeederApi startup

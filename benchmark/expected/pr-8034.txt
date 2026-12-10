@@ -1,5 +1,6 @@
 # confidence: low — SeederApi part is direct; the src/ part only runs with GlobalSettings.TestPlayIdTrackingEnabled (the e2e/play setup), where it fans out through repository decorators.
-#   Explicit routes are the user/org/provider creation paths, which now write through the changed PlayItem_Create/PlayItem table. The ctor-only fan-out of the new provider decorators is left to the startup entries.
+# changed 2026-12-10: removed 9 startup entries (Api, Admin, Billing, Identity, Scim, Sso, Events, EventsProcessor, SeederApi), added 125 routes/entries: the new IProviderRepository registration (AddPlayIdTracking*Repositories) reaches every caller of IProviderRepository's members (ProviderService, BusinessUnitConverter, provider/billing controllers, Stripe/PayPal/BitPay handlers, ExtendedProviderAbilityCacheService -> EventService.LogUser/LogSend/LogProvider* events, ...), and AddScenes' keyed IScene scan reaches only POST /seed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
+#   Explicit routes are the user/org/provider creation paths, which now write through the changed PlayItem_Create/PlayItem table, plus (DI-registration rule) every caller of an IProviderRepository member in the tracking hosts.
 # Changed members: PlayItem.ProviderId (new) + PlayItem.Create(Provider) (new); IPlayItemService/PlayItemService.Record(Provider) (new);
 #   DapperTestProviderTrackingProviderRepository / EFTestProviderTrackingProviderRepository (new; override CreateAsync -> PlayItemService.Record);
 #   PlayServiceCollectionExtensions.AddPlayIdTrackingDapperRepositories / AddPlayIdTrackingEFRepositories (register them as IProviderRepository);
@@ -17,24 +18,17 @@ DELETE /seed/batch  [SeederApi]  # dev-only
 DELETE /seed  [SeederApi]  # dev-only
 # DeleteOldPlayDataJob -> IDestroyBatchScenesCommand.DestroyAsync -> DestroySceneCommand.DestroyAsync
 entry DeleteOldPlayDataJob.ExecuteJobAsync  [Quartz job]
-# AddScenes registers the new scene by reflection; SeederApi also calls AddTestPlayIdTracking
-entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+# AddScenes registers the new scene by reflection as a keyed IScene: reaches IScene's caller SceneExecutor (POST /seed above), not SeederApi startup.
+#   SeederApi's AddTestPlayIdTracking: its IProviderRepository callers are SingleProviderScene (POST /seed) and DestroySceneCommand (DELETE routes, job above).
 
 # --- SeederUtility CLI: CreateOrganizationStep.Execute -> OrganizationSeeder.Create (billing email derivation moved to BillingEmailSeeder)
 entry OrganizationCommand.Execute  [CLI]
 entry PresetCommand.Execute  [CLI]
 
-# --- Startup: SharedWeb AddTestPlayIdTracking -> AddPlayIdTrackingDapperRepositories / AddPlayIdTrackingEFRepositories (new IProviderRepository registration), in every host that calls it.
-#   With tracking on, every route resolving IProviderRepository constructs the new decorator (ctor-only); that fan-out (ProviderService, OrganizationService,
-#   SubscriberService, provider controllers, Billing webhook handlers, ExtendedProviderAbilityCacheService, ...) is covered by these entries, not enumerated.
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
-entry Startup.ConfigureServices  [startup, Events]
-entry Startup.ConfigureServices  [startup, EventsProcessor]
+# --- DI registration: SharedWeb AddTestPlayIdTracking -> AddPlayIdTrackingDapperRepositories / AddPlayIdTrackingEFRepositories registers the new decorator as
+#   IProviderRepository (Api, Admin, Billing, Identity, Scim, Sso, Events, EventsProcessor, SeederApi). Per the DI-registration rule that reaches every caller of an
+#   IProviderRepository member (GetByIdAsync/CreateAsync/ReplaceAsync/UpsertAsync/DeleteAsync/GetByOrganizationIdAsync/GetByGatewayCustomerIdAsync/SearchAsync/GetAbilityAsync),
+#   enumerated by git grep at SHA in the sections at the end of this file, instead of the hosts' startup. The decorator's ctor only stores deps (reaches nothing).
 
 # --- Provider creation (tracking mode): IProviderRepository.CreateAsync -> new decorator override -> PlayItemService.Record(Provider) -> IPlayItemRepository.CreateAsync -> PlayItem_Create (via SQL)
 # Admin ProvidersController.CreateMsp/CreateReseller/CreateBusinessUnit (POST) -> CreateProviderCommand -> ProviderRepositoryCreateAsync
@@ -63,3 +57,171 @@ POST /Providers/CreateOrganization  [Admin]
 POST /accounts/register/finish  [Identity]
 # Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> RegisterSSOAutoProvisionedUserAsync
 GET /Account/ExternalCallback  [Sso]
+
+# ===== DI registration of IProviderRepository: callers of its members (all at SHA) =====
+# SubscriberService.CreateStripeCustomer's Provider branch (ReplaceAsync) is unreachable: the options switch throws for any non-Organization subscriber first. Not listed.
+
+# --- Admin ProvidersController (conventional routes): Index -> SearchAsync; View/Edit/Cancel/GetEditModel/CreateOrganization/Delete/DeleteInitiation -> GetByIdAsync;
+#   Edit (POST) -> IProviderService.UpdateAsync; ResendInvite -> ResendProviderSetupInviteEmailAsync; AddExistingOrganization -> AddOrganizationsToReseller (all -> provider repository)
+ANY /Providers/Index  [Admin]
+ANY /Providers/View  [Admin]
+ANY /Providers/Edit  [Admin]
+ANY /Providers/Cancel  [Admin]
+POST /Providers/Edit  [Admin]
+ANY /Providers/ResendInvite  [Admin]
+POST /Providers/AddExistingOrganization  [Admin]
+GET /Providers/CreateOrganization  [Admin]
+POST /Providers/Delete  [Admin]
+POST /Providers/DeleteInitiation  [Admin]
+# Admin OrganizationsController: View/Edit/Delete/UnlinkOrganizationFromProvider/Edit POST (HandlePotentialProviderSeatScalingAsync) -> GetByOrganizationIdAsync
+ANY /Organizations/View  [Admin]
+ANY /Organizations/Edit  [Admin]
+POST /Organizations/Edit  [Admin]
+POST /Organizations/Delete  [Admin]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+# Admin ProviderOrganizationsController.Delete -> GetByIdAsync (+ RemoveOrganizationFromProviderCommand -> LogProviderOrganizationEventAsync, see events below)
+POST /ProviderOrganizations/Delete  [Admin]
+# Admin BusinessUnitConversionController: Index -> GetInvitedProviderAdminAsync -> GetByOrganizationIdAsync; Reset/ResendInvite -> BusinessUnitConverter.IfConversionInProgressAsync
+GET /organizations/billing/{organizationId:guid}/business-unit  [Admin]
+POST /organizations/billing/{organizationId:guid}/business-unit/reset  [Admin]
+POST /organizations/billing/{organizationId:guid}/business-unit/resend-invite  [Admin]
+# Admin ToolsController.GenerateLicense -> IGetCloudOrganizationLicenseQuery.GetLicenseAsync -> GetSubscriptionAsync -> GetByOrganizationIdAsync
+POST /Tools/GenerateLicense  [Admin]
+
+# --- Api ProvidersController: Get/Put/Setup/PostDeleteRecoverToken/Delete -> GetByIdAsync; Put -> UpdateAsync, Setup -> CompleteSetupAsync, Delete* -> ProviderService.DeleteAsync
+GET /providers/{providerId:guid}  [Api]
+PUT /providers/{providerId:guid}  [Api]
+POST /providers/{providerId:guid}  [Api]
+POST /providers/{providerId:guid}/setup  [Api]
+POST /providers/{providerId}/delete-recover-token  [Api]
+DELETE /providers/{providerId}  [Api]
+POST /providers/{providerId}/delete  [Api]
+# Api ProviderClientsController: every action -> TryGetBillableProviderAsync -> GetByIdAsync (POST "" already listed above);
+#   AddExistingOrganizationAsync -> ProviderBillingService.AddExistingOrganization -> LogProviderOrganizationEventAsync
+PUT /providers/{providerId:guid}/clients/{providerOrganizationId:guid}  [Api]
+GET /providers/{providerId:guid}/clients/addable  [Api]
+POST /providers/{providerId:guid}/clients/existing  [Api]
+# Api ProviderOrganizationsController: Add -> ProviderService.AddOrganization; Delete/PostDelete -> GetByIdAsync + RemoveOrganizationFromProvider (POST "" already listed above)
+POST /providers/{providerId:guid}/organizations/add  [Api]
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]
+# Api ProviderUsersController -> ProviderService.InviteUserAsync/ResendInvitesAsync/ConfirmUsersAsync/DeleteUsersAsync (GetByIdAsync) and SaveUserAsync (LogProviderUserEventAsync)
+POST /providers/{providerId:guid}/users/invite  [Api]
+POST /providers/{providerId:guid}/users/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+POST /providers/{providerId:guid}/users/confirm  [Api]
+PUT /providers/{providerId:guid}/users/{id:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}  [Api]
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/delete  [Api]
+DELETE /providers/{providerId:guid}/users  [Api]
+POST /providers/{providerId:guid}/users/delete  [Api]
+# Api ProviderBillingController (BaseProviderController.TryGetBillableProviderAsync -> GetByIdAsync)
+GET /providers/{providerId:guid}/billing/invoices  [Api]
+GET /providers/{providerId:guid}/billing/invoices/{invoiceId}  [Api]
+GET /providers/{providerId:guid}/billing/subscription  [Api]
+# Api ProviderBillingVNextController: every action has [InjectProvider] (attribute -> GetRequiredService<IProviderRepository>().GetByIdAsync); payment-method PUT also -> UpdateAsync
+GET /providers/{providerId:guid}/billing/vnext/address  [Api]
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]
+GET /providers/{providerId:guid}/billing/vnext/credit  [Api]
+POST /providers/{providerId:guid}/billing/vnext/credit/bitpay  [Api]
+GET /providers/{providerId:guid}/billing/vnext/payment-method  [Api]
+PUT /providers/{providerId:guid}/billing/vnext/payment-method  [Api]
+GET /providers/{providerId:guid}/billing/vnext/warnings  [Api]
+# Api OrganizationsController (AdminConsole): Delete/PostDelete/PostDeleteRecoverToken -> GetByOrganizationIdAsync
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+# Api OrganizationBillingController.SetupBusinessUnitAsync -> BusinessUnitConverter.FinalizeConversion -> ValidateFinalizationAsync (GetByOrganizationIdAsync), ReplaceAsync
+POST /organizations/{organizationId:guid}/billing/setup-business-unit  [Api]
+# Billing OrganizationsController: GetLicense -> GetCloudOrganizationLicenseQuery; PostSubscribeSecretsManagerAsync -> AddSecretsManagerSubscriptionCommand.RunAsync (GetByOrganizationIdAsync)
+GET /organizations/{id:guid}/license  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# LicensesController.OrganizationSync -> GetCloudOrganizationLicenseQuery.GetLicenseAsync
+GET /licenses/organization/{id}  [Api]
+# OrganizationBillingVNextController.GetWarningsAsync -> GetOrganizationWarningsQuery.Run (GetByOrganizationIdAsync)
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]
+# CreateSponsorshipCommand.CreateSponsorshipAsync -> IOrganizationService.CanScaleAsync (GetByOrganizationIdAsync)
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+# OrganizationService.CanScaleAsync is also called by InviteUsersAsync (SaveUsersSendInvitesAsync) and AutoAddSeatsAsync:
+#   OrganizationUsersController.Invite; ImportOrganizationUsersAndGroupsCommand (public import); v1 RestoreOrganizationUserCommand (all restore actions, public restore, Scim Put/Patch);
+#   Accept/ConfirmOrganizationInviteLinkCommand.TryExpandSeatsAsync; ProviderService.CreateOrganizationAsync, Scim PostUserCommand and Sso ExternalCallback (already listed above)
+POST /organizations/{orgId}/users/invite  [Api]
+POST /public/organization/import  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+POST /public/members/{id}/restore  [Api]
+POST /v2/{organizationId}/users  [Scim]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# InviteOrganizationUsersCommand.InviteOrganizationUsersAsync -> InviteOrganizationUserValidator -> InviteUsersPasswordManagerValidator.ValidateAsync (GetByOrganizationIdAsync)
+POST /public/members  [Api]
+
+# --- Billing host: BitPayController.PostIpn / PayPalController.PostIpn (ApplyCreditAsync) -> GetByIdAsync + ReplaceAsync;
+#   Stripe handlers (PaymentMethodAttached, PaymentSucceeded, SetupIntentSucceeded, SubscriptionDeleted, SubscriptionUpdated, UpcomingInvoice) via StripeEventProcessor.ProcessEventAsync
+POST /bitpay/ipn  [Billing]
+POST /paypal/ipn  [Billing]
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# --- ExtendedProviderAbilityCacheService.GetProviderAbilityAsync -> IProviderRepository.GetAbilityAsync, called (via GetProviderAbilitiesAsync) only by EventService
+#   LogUserEventAsync, LogSendEventAsync, LogProviderUsersEventAsync (+LogProviderUserEventAsync) and LogProviderOrganizationEventsAsync (+LogProviderOrganizationEventAsync).
+#   Provider-event callers are ProviderService/RemoveOrganizationFromProviderCommand/ProviderBillingService paths listed above, plus LogProviderAccessToOrganizationAsync:
+GET /organizations/{orgId}/collections/details  [Api]
+# LogSendEventAsync: SendsController access actions directly; NonAnonymousSendCommand.SaveSendAsync/SaveFileSendAsync/DeleteSendAsync/ConfirmFileSize/UploadFileToExistingSendAsync
+POST /sends/access/{id}  [Api]
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]
+POST /sends/access/  [Api]
+POST /sends/access/file/{fileId}  [Api]
+POST /sends/file/validate/azure  [Api]
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+POST /sends/{id}/file/{fileId}  [Api]
+PUT /sends/{id}  [Api]
+PUT /sends/{id}/remove-password  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+DELETE /sends/{id}  [Api]
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]
+# LogUserEventAsync: AuthRequestService.CreateAuthRequestAsync
+POST /auth-requests  [Api]
+POST /auth-requests/admin-request  [Api]
+# LogUserEventAsync: password/key-connector commands and UserService.ChangePasswordAsync/UpdateTempPasswordAsync/SetKeyConnectorKeyAsync
+POST /accounts/password  [Api]
+POST /accounts/set-password  [Api]
+PUT /accounts/update-temp-password  [Api]
+PUT /accounts/update-tde-offboarding-password  [Api]
+POST /accounts/set-key-connector-key  [Api]
+POST /accounts/convert-to-key-connector  [Api]
+POST /accounts/key-connector/enroll  [Api]
+# LogUserEventAsync: UserService.UpdateTwoFactorProviderAsync (logEvent true) / DisableTwoFactorProviderAsync via TwoFactorController (user providers; the organization Duo
+#   actions use OrganizationService and log organization events only) and the WebAuthn complete/delete commands. WebAuthnTokenProvider and
+#   StartTwoFactorWebAuthnRegistrationCommand pass logEvent: false, so they don't log. Sso ExternalCallback (UpdateTwoFactorProviderAsync) is listed above.
+PUT /two-factor/authenticator  [Api]
+POST /two-factor/authenticator  [Api]
+DELETE /two-factor/authenticator  [Api]
+PUT /two-factor/yubikey  [Api]
+POST /two-factor/yubikey  [Api]
+DELETE /two-factor/yubikey  [Api]
+PUT /two-factor/duo  [Api]
+POST /two-factor/duo  [Api]
+DELETE /two-factor/duo  [Api]
+PUT /two-factor/webauthn  [Api]
+POST /two-factor/webauthn  [Api]
+DELETE /two-factor/webauthn  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+PUT /two-factor/email  [Api]
+POST /two-factor/email  [Api]
+DELETE /two-factor/email  [Api]
+# LogUserEventAsync: Events CollectController.Post
+POST /collect  [Events]
+# LogUserEventAsync: Identity BaseRequestValidator (BuildSuccessResultAsync/BuildErrorResultAsync/LogFailedLoginEvent; RecoverTwoFactorAsync via TwoFactorAuthenticationValidator)
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]

@@ -1,4 +1,5 @@
 # confidence: high — new, self-contained Seeder scene plus its factory and one new RustSdkService wrapper; only the new scene calls them (grepped at dd827fd9d5)
+# changed 2026-12-10: removed 1 startup entry (SeederApi), added 0 routes/entries: the AddScenes scan's registration of the new scene (keyed IScene) reaches only SceneExecutor <- POST /seed, already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: new class OrganizationAccessTokenScene (primary ctor, Request/Result, SeedAsync); new internal static AccessTokenSeeder.Create/HashClientSecret (+ AccessTokenPayload);
 #   RustSdkService.DeriveAccessTokenKey (new; only caller AccessTokenSeeder.Create); Rust FFI derive_access_token_key (new module sm_access_token.rs, lib.rs/build.rs wiring).
 # Cargo.toml/Cargo.lock: zeroize pinned 1.9.0 -> 1.8.2 for the native libsdk. That is a dependency pin, not a changed member; it would only matter to every RustSdkService
@@ -8,5 +9,5 @@
 
 # SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync(request.Template) -> keyed IScene.SeedAsync
 POST /seed  [SeederApi]  # dev-only
-# reflection-based DI registration (AddScenes, from SeederApi Startup.ConfigureServices) picks up the new scene type
-entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+# No startup entry (DI-registration rule): the reflection-based AddScenes registration of the new scene (keyed IScene)
+# reaches only IScene's caller, SceneExecutor.ExecuteAsync <- POST /seed, listed above.

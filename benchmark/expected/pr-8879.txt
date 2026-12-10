@@ -1,4 +1,5 @@
 # confidence: high — self-contained PAM minimal-API change; every changed/removed member grepped at 23bd20547b (and ^ for removals), each has a single caller chain
+# changed 2026-12-10: removed 1 startup entry (Api), added 0 routes: the removed AddScoped<IListLeaseHistoryQuery> reaches what called that service at ^ (LeaseEndpointsHandler.GetHistory -> GET /leases/history, already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 4 routes/entries reached only through dependency-only constructor changes (LeaseEndpointsHandler), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: AccessRequestEndpoints.MapAccessRequestEndpoints (new GET approved; GET history now binds [AsParameters] AccessRequestHistoryRequestModel);
 #   AccessRequestEndpointsHandler.GetApproved (new; the old GetHistory body), GetHistory (paged; returns AccessRequestHistoryPageResponseModel);
@@ -29,5 +30,5 @@ minimal-api GET /leases/history  [Api]
 # dropped: the other lease endpoints, once listed only because LeaseEndpointsHandler's primary ctor lost IListLeaseHistoryQuery (dependency-only)
 entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
 
-# --- DI registration removed (IListLeaseHistoryQuery): AddPamServices is called only from Api Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
+# --- DI registration removed (IListLeaseHistoryQuery, in AddPamServices): reaches its only caller at ^, LeaseEndpointsHandler.GetHistory
+#     (GET /leases/history, above); no startup entry (DI-registration rule).

@@ -1,4 +1,5 @@
 # confidence: high — the new command and the moved factory have no production callers at 27dea714b8 (nor at ^); only DI registrations changed, grepped exhaustively
+# changed 2026-12-10: removed 6 startup entries (Api, Admin, Billing, Identity, Scim, Sso), added 0 routes/entries: the registrations are of IPrivilegedControlsSeatChangeSetFactory and IAddPrivilegedControlsToExistingSubscriptionCommand, which nothing calls, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: BillingCommandResult<T>.GetValueOrThrowHttpException (new; only caller is the new command);
 #   IPrivilegedControlsSeatChangeSetFactory (moved Models -> Helpers, CreateAsync now returns PrivilegedControlsSeatChange and throws);
 #   PrivilegedControlsSeatChangeSetFactory (moved from Core to Subscriptions.Organization, now internal; throws BadRequestException);
@@ -8,13 +9,6 @@
 # Dead code: nothing resolves IPrivilegedControlsSeatChangeSetFactory or IAddPrivilegedControlsToExistingSubscriptionCommand
 #   (no handler, endpoint, controller or job), so no HTTP route reaches the logic.
 
-# --- Startup: DI registrations changed
-# AddOrganizationSubscriptions is called only from Api Startup.ConfigureServices;
-# AddBillingOperations is called from Api, Admin, Billing, Identity, Scim, Sso Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
-# SeederUtility (ServiceCollectionExtension.AddStripeBilling -> AddBillingOperations) also loses the unused registration; not listed.
+# --- No startup entries (DI-registration rule): the changed registrations (AddBillingOperations drops
+# IPrivilegedControlsSeatChangeSetFactory; AddOrganizationSubscriptions adds it and IAddPrivilegedControlsToExistingSubscriptionCommand)
+# reach the callers of those service types, and there are none at 27dea714b8^ or 27dea714b8 (grepped), so nothing is reached.

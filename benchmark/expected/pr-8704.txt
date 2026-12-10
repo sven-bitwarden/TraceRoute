@@ -1,4 +1,5 @@
 # confidence: high — the new commands are used only by TargetSystemEndpointsHandler, whose only caller is TargetSystemEndpoints (one group of six minimal-API routes); grepped at SHA
+# changed 2026-12-10: removed 1 startup entry (Api), added 0 routes/entries: the registrations of the four new target-system commands reach only TargetSystemEndpointsHandler, already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: TargetSystemEndpointsHandler (primary ctor gains IUserService/IPamTargetSystemRepository/4 commands; GetAll, Post, Enable, Disable, Put, Delete implemented),
 #   TargetSystemEndpoints.MapTargetSystemEndpoints (lambdas now bind ClaimsPrincipal), new Register/SetTargetSystemStatus/Update/DeleteTargetSystemCommand (+ interfaces),
 #   ServiceCollectionExtensions.AddPamServices (registers the four commands; called from Api Startup.ConfigureServices).
@@ -18,5 +19,5 @@ minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-sy
 # Delete -> IDeleteTargetSystemCommand.DeleteAsync
 minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
 
-# AddPamServices DI registration of the new commands (only caller: Api Startup.ConfigureServices)
-entry Startup.ConfigureServices  [startup, Api]
+# No startup entry (DI-registration rule): AddPamServices only registers the four new commands, whose only caller
+# is TargetSystemEndpointsHandler (the routes above).

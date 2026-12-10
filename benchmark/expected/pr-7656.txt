@@ -1,4 +1,5 @@
 # confidence: high — one new action plus a controller primary-ctor change and one DI registration; all enumerated at SHA
+# changed 2026-12-10: removed 6 startup entries (Api, Admin, Billing, Identity, Scim, Sso), added 0 routes: the one TryAddScoped registers the new IGetOrganizationInviteLinkStatusQuery, whose only caller (GetStatus) is already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 5 routes/entries reached only through dependency-only constructor changes (OrganizationInviteLinksController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationInviteLinksController primary ctor (+IGetOrganizationInviteLinkStatusQuery), GetStatus (new action),
 #   GetOrganizationInviteLinkStatusRequestModel, OrganizationInviteLinkStatusResponseModel, OrganizationInviteLinkSsoResponseModel (new),
@@ -12,10 +13,5 @@ POST /organizations/invite-link/status  [Api]
 
 # dropped: OrganizationInviteLinksController's other actions, once listed only because its primary ctor gained a dependency (dependency-only)
 
-# DI registration: AddOrganizationInviteLinkCommandsQueries <- AddOrganizationServices <- SharedWeb AddBaseServices <- each host's Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
+# DI registration of the new IGetOrganizationInviteLinkStatusQuery (AddOrganizationInviteLinkCommandsQueries): reaches only its caller,
+#   GetStatus above (DI-registration rule); no startup entries.

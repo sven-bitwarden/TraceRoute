@@ -1,4 +1,5 @@
 # confidence: high — the PAM surface is self-contained: each changed command has exactly one caller (an endpoint handler), and the handlers are only resolved by the PAM minimal-API lambdas mapped in PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure)
+# changed 2026-12-10: removed 1 startup entry (Api), added 0 routes/entries: AddPamServices only registers new services (audit handler, queries, IAccessAuditEventEmitter) whose callers are already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 12 routes/entries reached only through dependency-only constructor changes (AccessRuleEndpointsHandler, DecideAccessRequestCommand, ActivateAccessRequestCommand, CancelAccessRequestCommand, RevokeAccessLeaseCommand, RequestLeaseExtensionCommand, SubmitAccessRequestCommand, Create/Update/DeleteAccessRuleCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: new AuditEndpoints.MapAuditEndpoints + AuditEndpointsHandler.GetTrail/GetItems, AccessAuditTrailRequirement, AccessAuditRangeRequestModel,
 #   AccessAuditTrailFilterRequestModel, AccessAuditEventKindNames, AccessAuditEventResponseModel, AccessAuditItemResponseModel, ListAccessAuditTrailQuery,
@@ -37,9 +38,10 @@ minimal-api POST /leases/{id:guid}/extend  [Api]  # Extend -> RequestLeaseExtens
 minimal-api POST /leases/ciphers/{id:guid}  [Api]  # Post -> SubmitAccessRequestCommand.SubmitAsync
 # dropped: GET pre-check, state (via ctor only)
 
-# --- Minimal-API mappers (served by Api; declared in the Services.Pam library) and startup
+# --- Minimal-API mappers (served by Api; declared in the Services.Pam library)
 entry AuditEndpoints.MapAuditEndpoints  [minimal API]
 entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
 entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]  # called from Api Startup.Configure
-# AddPamServices (new handler/query/emitter registrations) is called from Api Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Api]
+# No startup entry (DI-registration rule): AddPamServices only registers new services (AuditEndpointsHandler,
+# IListAccessAuditTrailQuery, IListAccessAuditItemsQuery, IAccessAuditEventEmitter), whose callers are the audit
+# routes and the changed commands' routes listed above.

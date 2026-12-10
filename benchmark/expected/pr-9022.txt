@@ -1,4 +1,5 @@
-# confidence: high — small, closed fan-out: the tokenable is only minted by two commands (+ seeder query) and only read by Identity AccountsController and RegisterUserCommand; DI change is in SharedWeb AddTokenizers
+# confidence: high — small, closed fan-out: the tokenable is only minted by two commands (+ seeder query) and only read by Identity AccountsController and RegisterUserCommand; the DI registration in SharedWeb AddTokenizers reaches only those callers
+# changed 2026-12-10: removed 7 startup entries (Admin, Api, Billing, Identity, Scim, Sso, SeederApi), added 0 routes/entries: the only startup reason was the DI registration of the new IRegistrationEmailVerificationTokenableFactory, which reaches its callers (already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: RegistrationEmailVerificationTokenable (JSON ctor no longer sets ExpirationDate, mint ctor now internal + RegistrationSource arg,
 #   Identifier/Name/Email/ReceiveMarketingEmails/EmailSent setters internal + [JsonInclude], new RegistrationSource property, GetTokenLifetime removed),
 #   new RegistrationEmailVerificationTokenableFactory.CreateToken, SendVerificationEmailForRegistrationCommand (ctor, GenerateToken, Run call sites),
@@ -20,15 +21,9 @@ POST /accounts/register/finish  [Identity]
 # QueryController.Query -> QueryExecutor.Execute -> keyed IQuery resolved by runtime template name "UserEmailVerificationQuery" -> Execute -> generateToken -> factory
 POST /query  [SeederApi]  # dev-only
 
-# --- Startup: SharedWeb AddTokenizers gained AddSingleton<IRegistrationEmailVerificationTokenableFactory, ...> ---
-# Called via AddDefaultServices in these hosts; SeederApi calls AddTokenizers directly.
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
-entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+# --- DI: SharedWeb AddTokenizers gained AddSingleton<IRegistrationEmailVerificationTokenableFactory, ...> ---
+# A registration of a brand-new service: it reaches the callers of IRegistrationEmailVerificationTokenableFactory.CreateToken
+# (the two commands and the seeder query above), not the hosts' startup.
 
 # Not listed:
 # - Command constructors (SendVerificationEmailForRegistrationCommand, SendTrialInitiationEmailForRegistrationCommand) only store

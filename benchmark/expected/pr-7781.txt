@@ -1,9 +1,10 @@
 # confidence: high — one new, self-contained Seeder scene class; nothing calls it directly, it is discovered by reflection
+# changed 2026-12-10: removed 1 startup entry (SeederApi), added 0 routes: AddScenes' reflection scan only adds a keyed IScene registration for the new scene, which reaches IScene's caller (SceneExecutor -> POST /seed, already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: SingleOrganizationScene (new IScene: primary ctor, Request, SeedAsync), SingleOrganizationSceneResult (new struct).
 # git grep at SHA: no code names SingleOrganizationScene. SeederApi ServiceCollectionExtensions.AddScenes registers every IScene<,> implementation
 #   in the Seeder assembly as a keyed IScene (by type name); SceneExecutor.ExecuteAsync resolves it and calls SeedAsync.
 
 # SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync(request.Template) -> keyed IScene.SeedAsync
 POST /seed  [SeederApi]  # dev-only
-# reflection-based DI registration (AddScenes) picks up the new scene type
-entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+# reflection-based DI registration (AddScenes) picks up the new scene type as a keyed IScene: reaches IScene's only caller,
+#   SceneExecutor.ExecuteAsync (POST /seed above); no startup entry (DI-registration rule).

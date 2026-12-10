@@ -1,4 +1,5 @@
 # confidence: high — purely additive; every new type/member has no production caller at SHA (grep), only the DI registration runs
+# changed 2026-12-10: removed 6 startup entries (Admin, Api, Billing, Identity, Scim, Sso), added 0 routes/entries: the only startup change was the AddScoped registration of the new IPreAccessEnforcerQuery, which nothing calls, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: BasePolicyRequirementFactory<T> (now also implements IPreAccessPolicyRequirementFactory; new EnforcePreAccess),
 #   new IPreAccessPolicyRequirementFactory, IPreAccessEnforcerQuery/PreAccessEnforcerQuery, IPreAccessPolicyEnforcer/PreAccessPolicyEnforcer,
 #   PreAccessPolicyDecision, PreAccessOrganizationNotFoundException; PolicyServiceCollectionExtensions.AddPolicyServices (new AddScoped<IPreAccessEnforcerQuery, PreAccessEnforcerQuery>).
@@ -7,10 +8,5 @@
 # BasePolicyRequirementFactory's existing members (Create, ExemptRoles, ...) are unchanged; the added interface/method does not alter any existing
 #   policy requirement evaluation, so the many routes that use IPolicyRequirementQuery are not listed.
 
-# DI registration change: AddPolicyServices <- SharedWeb AddBaseServices <- Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
+# DI registration change: AddPolicyServices gained AddScoped<IPreAccessEnforcerQuery, PreAccessEnforcerQuery>, a new service with no callers
+#   at SHA, so under the DI-registration rule it reaches nothing (no startup entries).

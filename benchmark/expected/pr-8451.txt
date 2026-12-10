@@ -1,4 +1,5 @@
-# confidence: high — dev-only Seeder code; every changed member has a short, fully enumerated chain to SeederApi POST /seed, SeederApi startup, or the SeederUtility CLI commands
+# confidence: high — dev-only Seeder code; every changed member has a short, fully enumerated chain to SeederApi POST /seed or the SeederUtility CLI commands
+# changed 2026-12-10: removed 1 startup entry (SeederApi), added 0 routes: the only Startup change is the new TryAddSingleton<Func<ILicensingService>> registration, resolved only by SingleUserScene (-> POST /seed, already listed), DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: SingleUserScene primary ctor (ILicensingService -> Func<ILicensingService>, + IGlobalSettings) + SeedAsync (new cloud-mode guard, factory);
 #   SelfHostLicenseService.WriteLicenseAsync/WriteLicenseCoreAsync (factory param); GenerateSelfHostUserLicenseStep primary ctor + ExecuteAsync;
 #   SeederDependencies record (LicensingService is now a factory); RecipeBuilderExtensions.CreateIndividualUser (passes method group);
@@ -7,8 +8,8 @@
 
 # --- SeederApi (dev-only): SeedController.SeedAsync -> SceneExecutor.ExecuteAsync -> keyed IScene (AddScenes registers SingleUserScene by name) -> SingleUserScene.SeedAsync -> SelfHostLicenseService.WriteLicenseAsync
 POST /seed  [SeederApi]  # dev-only
-# new Func<ILicensingService> DI registration (resolved by SingleUserScene's ctor)
-entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only
+# new Func<ILicensingService> DI registration in SeederApi Startup: resolved only by SingleUserScene's ctor (RecipeBuilderExtensions passes a method group,
+#   not the registration), so it reaches POST /seed above; no startup entry (DI-registration rule).
 
 # --- SeederUtility CLI: SeederServiceFactory.Create -> SeederServiceScope ctor (changed) -> ToDependencies -> SeederDependencies (changed record)
 #   -> IndividualUserRecipe/OrganizationRecipe -> RecipeOrchestrator (ExecuteAsync(IndividualUserOptions) changed; preset path -> PresetLoader -> CreateIndividualUser -> GenerateSelfHostUserLicenseStep -> WriteLicenseAsync)
