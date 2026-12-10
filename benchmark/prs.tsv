@@ -204,7 +204,7 @@
 7397	ea32fd1642	refactor(UsersController): Remove unused feature service and simplify revoke use
 7722	f6be80f0ab	[PM-37170] feat: Add churn-mitigation offer query, command, and API endpoints (#
 7724	7275fefccf	[BEEEP] - Model Binding for Org and Org User Validation (#7724)
-# spent holdout, moved here 2026-12-10 to read its 10 silent misses (holdout a-d below, drawn and labelled blind):
+# draw spent holdout: the 50 PRs of holdout a-d below, moved here 2026-12-10 to read its misses (10 silent, all #9023)
 # holdout a: 15 PRs merged 2026-08-03 to 2026-12-09, draw.py seed 20261212 (PRs 1-15 of the draw), blind
 8461	e762ac817e	[PAM-187] Access Leasing: API (#8461)
 8891	c7434ed1ed	Auth/PM-39393 - Remove obsolete TwoFactorController POST endpoints (#8891)

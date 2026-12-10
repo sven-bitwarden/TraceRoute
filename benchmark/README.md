@@ -111,6 +111,8 @@ so only the base side is overlaid. Only TraceRoute's run is timed, not the check
 | 2026-12-10 | Same tool, all 50 holdout PRs ([per PR](results/2026-12-10-holdout-8e39c7e-50.tsv)) | 608/57/1834 | 25% | 91% | 70/20/213 | 18 s | mean 29%, median 13% (7%) |
 | 2026-12-10 | Tool: serializers read public properties code also reads; type-parameter receivers narrow (fae0032), 200 tuning PRs ([per PR](results/2026-12-10-tuning-fae0032.tsv), `JOBS=4`) | 3371/110/3699 | 48% | 97% | 278/61/534 | 21 s | mean 26%, median 1% (8%) |
 | 2026-12-10 | Same, holdout, 50 PRs ([per PR](results/2026-12-10-holdout-fae0032.tsv), `JOBS=4`) | 608/57/1834 | 25% | 91% | 70/20/213 | 21 s | mean 29%, median 13% (7%) |
+| 2026-12-10 | Holdout a-d spent into tuning (250 PRs); #9023's label drops 10 constructor-only routes; 14 labels gain `GET /config` (feature-flag-key rule), same tool ([per PR](results/2026-12-10-tuning-fae0032-250.tsv), `JOBS=4`) | 3979/170/5533 | 42% | 96% | 348/81/747 | 26 s | mean 26%, median 2% (8%) |
+| 2026-12-10 | First blind score, **holdout e-f**: 50 new holdout PRs, same tool ([per PR](results/2026-12-10-holdout-ef-fae0032.tsv), `JOBS=4`) | 1146/39/1871 | 38% | 97% | 39/18/224 | 18 s | mean 28%, median 2% (5%) |
 
 **Suite run** (since 2026-12-10) is what the tool is for: the share of the server's 738 controller routes
 (`routes.txt`, from `trace-route --all-routes` at 2e8822023f; 743 at the oldest PR's commit) that CI would run for a
@@ -146,6 +148,16 @@ The tool followed (8e39c7e):
   through a `Dictionary<string, object>` (median suite run 1% to 80%). Its second still followed `data.ToToken()` to every
   token's `Protect`, and Duo's ends at a framework token provider: #7743 and #7500 selected 6 whole hosts. Constructing a
   generic caller for the walked type fixed that.
+- The holdout a-d was spent on 2026-12-10 (`# draw spent holdout` in `prs.tsv`) to read its 10 silent misses: all
+  were #9023's, routes its label listed only because `RegisterUserCommand`'s constructor gained a dependency, which the
+  constructor rule's relabelling had missed. Its other 47 missed routes and 20 entries were all inside whole-host
+  selections (a shared Admin `_Layout.cshtml`, SeederUtility's commands under its `Program.Main`, middleware under its
+  host's startup), so CI ran them. A new holdout e-f (50 PRs, seeds 20261216-7) was drawn and labelled blind; its
+  first score has recall 97% with 5 silent misses, and the suite run is 28% (median 2%) against labels of 5%.
+- The feature-flag-key rule (2026-12-10, `LABELLING.md`): new holdout labellers listed `GET /config` for a changed
+  `FeatureFlagKeys` constant, since `IFeatureService.GetAll` serves every known flag there; 13 tuning labels and one
+  holdout label gained it. The tool doesn't follow that yet: 10 of the tuning set's 11 silent misses are `GET /config`
+  (the other is #8873).
 - `score.py` compares templates without a trailing slash: ASP.NET ignores it, and #8485's label kept
   `[HttpPost("access/")]`'s.
 
