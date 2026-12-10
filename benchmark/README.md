@@ -81,26 +81,57 @@ so only the base side is overlaid. Only TraceRoute's run is timed, not the check
 
 ## Results
 
-| Date | Change | Routes ok/missed/false | Precision | Recall | Entries ok/missed/extra | Slowest PR |
-|---|---|---|---|---|---|---|
-| 2026-12-08 | Baseline (test/generated-code skipping only) | 278/87/1053 | 21% | 76% | 0/34/0 | 517 s (#8851) |
-| 2026-12-08 | Own reference search, generic type-argument tracking, conventional routes, derived-controller actions, entry points | 355/10/0 | 100% | 97% | 27/7/22 | 49 s (#8834) |
-| 2026-12-08 | Same tool, second draw added (20 PRs) | 476/32/2 | 100% | 94% | 54/7/26 | 49 s (#8834) |
-| 2026-12-08 | Walk continues past actions (callers that are actions), `nameof` isn't a call | 498/10/2 | 100% | 98% | 54/7/26 | 45 s (#8834) |
-| 2026-12-09 | Attribute usages are callers of the attribute's members | 508/0/2 | 100% | 100% | 54/7/26 | 51 s (#8898) |
-| 2026-12-09 | Same tool, third draw added (30 PRs) | 590/0/4 | 99% | 100% | 65/8/26 | 51 s (#8898) |
-| 2026-12-09 | Same tool, fourth draw added (40 PRs) | 773/0/33 | 96% | 100% | 99/11/31 | 66 s (#8836) |
-| 2026-12-09 | CI mode, draws 1-10 (100 PRs), before the changes below | 1753/119/3110 | 36% | 94% | 244/33/336 | 34 s (#8915) |
-| 2026-12-09 | CI mode, 100 PRs: EF model mapping, SQL comments and added columns, no source generators ([per PR](results/2026-12-09-tuning-ef-sql.tsv)) | 1823/49/1682 | 52% | 97% | 246/31/224 | 27 s (#8750) |
-| 2026-12-09 | CI mode, 100 PRs: fewer widenings (dead types, scanning, files traced by path, controller types) ([per PR](results/2026-12-09-tuning-5234738.tsv), `JOBS=4`) | 1823/49/1640 | 53% | 97% | 248/29/296 | 25 s (#8750) |
-| 2026-12-10 | First blind score, draw 11: 35 new PRs from the same window ([per PR](results/2026-12-10-tuning-5234738.tsv), `JOBS=4`) | 594/94/966 | 38% | 86% | 71/22/136 | 44 s |
-| 2026-12-10 | First blind score, draw 12: 35 PRs from before it (Apr-Jul) | 718/140/538 | 57% | 84% | 86/9/60 | 30 s |
-| 2026-12-10 | **Holdout**, 30 PRs, totals only ([per PR](results/2026-12-10-holdout-5234738.tsv), `JOBS=4`) | 497/61/1010 | 33% | 89% | 74/14/141 | 38 s |
-| 2026-12-10 | Labels: constructor rule (dependency-only changes reach nothing), same tool, all 170 tuning PRs ([per PR](results/2026-12-10-tuning-5234738-ctor-labels.tsv)) | 2637/111/3642 | 42% | 96% | 398/59/499 | 56 s |
-| 2026-12-10 | Same, holdout ([per PR](results/2026-12-10-holdout-5234738-ctor-labels.tsv)) | 412/59/1095 | 27% | 87% | 73/14/142 | 38 s |
-| 2026-12-10 | Tool: dependency-only constructor changes ignored, 170 tuning PRs ([per PR](results/2026-12-10-tuning-554cddb.tsv), `JOBS=4`) | 2637/111/3008 | 47% | 96% | 398/59/453 | 40 s |
-| 2026-12-10 | Same, holdout ([per PR](results/2026-12-10-holdout-554cddb.tsv), `JOBS=4`) | 412/59/1045 | 28% | 87% | 73/14/141 | 37 s |
-| 2026-12-10 | Performance: project cache, batched git reads, server GC, ReadyToRun; serial, same scores per PR ([per PR](results/2026-12-10-tuning-perf.tsv)) | 2637/111/3008 | 47% | 96% | 398/59/453 | 12 s (median 9 s) |
+| Date | Change | Routes ok/missed/false | Precision | Recall | Entries ok/missed/extra | Slowest PR | Suite run (expected) |
+|---|---|---|---|---|---|---|---|
+| 2026-12-08 | Baseline (test/generated-code skipping only) | 278/87/1053 | 21% | 76% | 0/34/0 | 517 s (#8851) | - |
+| 2026-12-08 | Own reference search, generic type-argument tracking, conventional routes, derived-controller actions, entry points | 355/10/0 | 100% | 97% | 27/7/22 | 49 s (#8834) | - |
+| 2026-12-08 | Same tool, second draw added (20 PRs) | 476/32/2 | 100% | 94% | 54/7/26 | 49 s (#8834) | - |
+| 2026-12-08 | Walk continues past actions (callers that are actions), `nameof` isn't a call | 498/10/2 | 100% | 98% | 54/7/26 | 45 s (#8834) | - |
+| 2026-12-09 | Attribute usages are callers of the attribute's members | 508/0/2 | 100% | 100% | 54/7/26 | 51 s (#8898) | - |
+| 2026-12-09 | Same tool, third draw added (30 PRs) | 590/0/4 | 99% | 100% | 65/8/26 | 51 s (#8898) | - |
+| 2026-12-09 | Same tool, fourth draw added (40 PRs) | 773/0/33 | 96% | 100% | 99/11/31 | 66 s (#8836) | - |
+| 2026-12-09 | CI mode, draws 1-10 (100 PRs), before the changes below | 1753/119/3110 | 36% | 94% | 244/33/336 | 34 s (#8915) | - |
+| 2026-12-09 | CI mode, 100 PRs: EF model mapping, SQL comments and added columns, no source generators ([per PR](results/2026-12-09-tuning-ef-sql.tsv)) | 1823/49/1682 | 52% | 97% | 246/31/224 | 27 s (#8750) | - |
+| 2026-12-09 | CI mode, 100 PRs: fewer widenings (dead types, scanning, files traced by path, controller types) ([per PR](results/2026-12-09-tuning-5234738.tsv), `JOBS=4`) | 1823/49/1640 | 53% | 97% | 248/29/296 | 25 s (#8750) | - |
+| 2026-12-10 | First blind score, draw 11: 35 new PRs from the same window ([per PR](results/2026-12-10-tuning-5234738.tsv), `JOBS=4`) | 594/94/966 | 38% | 86% | 71/22/136 | 44 s | - |
+| 2026-12-10 | First blind score, draw 12: 35 PRs from before it (Apr-Jul) | 718/140/538 | 57% | 84% | 86/9/60 | 30 s | - |
+| 2026-12-10 | **Holdout**, 30 PRs, totals only ([per PR](results/2026-12-10-holdout-5234738.tsv), `JOBS=4`) | 497/61/1010 | 33% | 89% | 74/14/141 | 38 s | - |
+| 2026-12-10 | Labels: constructor rule (dependency-only changes reach nothing), same tool, all 170 tuning PRs ([per PR](results/2026-12-10-tuning-5234738-ctor-labels.tsv)) | 2637/111/3642 | 42% | 96% | 398/59/499 | 56 s | - |
+| 2026-12-10 | Same, holdout ([per PR](results/2026-12-10-holdout-5234738-ctor-labels.tsv)) | 412/59/1095 | 27% | 87% | 73/14/142 | 38 s | - |
+| 2026-12-10 | Tool: dependency-only constructor changes ignored, 170 tuning PRs ([per PR](results/2026-12-10-tuning-554cddb.tsv), `JOBS=4`) | 2637/111/3008 | 47% | 96% | 398/59/453 | 40 s | - |
+| 2026-12-10 | Same, holdout ([per PR](results/2026-12-10-holdout-554cddb.tsv), `JOBS=4`) | 412/59/1045 | 28% | 87% | 73/14/141 | 37 s | - |
+| 2026-12-10 | Performance: project cache, batched git reads, server GC, ReadyToRun; serial, same scores per PR ([per PR](results/2026-12-10-tuning-perf.tsv)) | 2637/111/3008 | 47% | 96% | 398/59/453 | 12 s (median 9 s) | - |
+| 2026-12-10 | Labels: DI-registration rule, same tool as above, 170 tuning PRs ([per PR](results/2026-12-10-tuning-perf-di-labels.tsv)) | 2734/135/2911 | 48% | 95% | 262/58/589 | 12 s | mean 39%, median 13% (9%) |
+| 2026-12-10 | Same, holdout ([per PR](results/2026-12-10-holdout-554cddb-di-labels.tsv)) | 414/57/1043 | 28% | 88% | 59/14/155 | 37 s | mean 56%, median 80% (10%) |
+| 2026-12-10 | Tool: DI registrations and scanned types reach their service's callers, not startup (8e39c7e), 170 tuning PRs ([per PR](results/2026-12-10-tuning-8e39c7e.tsv), `JOBS=4`) | 2761/108/3265 | 46% | 96% | 259/61/483 | 28 s | mean 26%, median 1% (9%) |
+| 2026-12-10 | Same, **holdout** ([per PR](results/2026-12-10-holdout-8e39c7e.tsv), `JOBS=4`): silent misses 0 to 10 | 414/57/1043 | 28% | 88% | 59/14/121 | 18 s | mean 34%, median 14% (10%) |
+
+**Suite run** (since 2026-12-10) is what the tool is for: the share of the server's 738 controller routes
+(`routes.txt`, from `trace-route --all-routes` at 2e8822023f; 743 at the oldest PR's commit) that CI would run for a
+PR. That's the listed routes, plus every route of a host in `hosts`, or everything when the PR widens. In brackets is
+the share the labels select. Route precision hid the real cost: on the 170 tuning PRs, the false routes outside
+whole hosts add up to under 1% of the suite, while whole-host selections made up 38 of the old 39%:
+- registration code: 18 points
+- callbacks or constructors whose path ran through a registration: 7
+- SQL: 5
+- `Startup`/`Program` changes: 4
+- widening PRs: 3
+- project, package, settings and view files: 2
+
+The DI-registration rule (2026-12-10, second, `LABELLING.md`) says a changed registration reaches what calls the
+registered service, not the startup of every host. Relabelling changed 41 of the 65 labels that had a startup entry.
+The tool followed (8e39c7e):
+- Tuning: median suite run 13% to 1%, mean 39% to 26%; PRs running half the suite or more, 66 to 41.
+- Holdout: median 80% to 14%, mean 56% to 34%.
+- Route recall held at 96% and 88%, but the holdout's silent misses rose from 0 to 10. Its 57 missed routes are the
+  same ones as before; 10 of them had been covered only because their whole host was selected. Nobody has read which.
+- The first cut sent `UserService`'s framework overrides to `IUserService`'s callers (#8915: 59 Api routes to 342).
+  Implementations that extend a framework type now keep their registration.
+- What's left on tuning: framework callbacks and overrides (7 points; Identity token providers, Swagger filters,
+  `UserService`'s `UserManager` overrides), SQL (5), registration code the rule keeps host-wide (5: options, auth
+  handlers, framework services), `Startup` changes (4), widening (3), files (2).
+- `score.py` compares templates without a trailing slash: ASP.NET ignores it, and #8485's label kept
+  `[HttpPost("access/")]`'s.
 
 The constructor rule (2026-12-10, see `LABELLING.md`): a constructor change that only adds, removes or swaps injected
 dependencies reaches nothing; a broken registration is for DI validation (`ValidateOnBuild`) to catch. Six relabellers

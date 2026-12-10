@@ -17,6 +17,10 @@ method that maps them (a "minimal API" entry point).
 "untraced" counts what the tool couldn't account for; a PR with any would make CI widen its test selection.
 "Silent misses" are missed routes CI would confidently skip: the PR doesn't widen and the route's host isn't host-wide
 (in "hosts", which runs the host's whole suite). They must stay at 0.
+"Suite" is the share of the server's routes (routes.txt, every route at one recent commit, from `trace-route
+--all-routes`) that CI would run: the routes listed plus every route of a host-wide host, or all of them when the PR
+widens. Next to it, the share the expected file selects (its routes plus its startup entries' hosts). It's what the tool
+saves: a selection that runs most of the suite saves little, however precise its routes are.
 "ignored" counts where traces ended in dead code or migrations. A "# draw" comment line in prs.tsv starts a new
 group, and each group gets its own totals. PRs without an expected file or an output are skipped.
 """
@@ -28,7 +32,12 @@ from datetime import date
 from pathlib import Path
 
 COLUMNS = ["pr", "group", "routes_ok", "routes_missed", "routes_false", "entries_ok", "entries_missed", "entries_extra",
-           "silent_misses", "untraced", "ignored", "hosts_wide", "seconds"]
+           "silent_misses", "untraced", "ignored", "hosts_wide", "seconds", "suite", "suite_expected"]
+
+
+def route(line):
+    """ "VERB /template  [Host]" as ASP.NET matches it: a trailing slash in a template (`[HttpPost("access/")]`) doesn't count."""
+    return re.sub(r"(?<=\S)/(?=  \[)", "", line)
 
 
 def expected(path):
@@ -42,7 +51,7 @@ def expected(path):
         elif line.startswith("entry "):
             entries.add(line[len("entry "):])
         else:
-            routes.add(line)
+            routes.add(route(line))
     return routes, minimal, entries
 
 
@@ -52,9 +61,27 @@ def actual(path):
         routes = {f"{e['name']}  [{e['binding']}]" for e in result["exports"]} | {f"*  [{h}]" for h in result["hosts"]}
         entries = {f"{e['name']}  [{e['kind']}]" for e in result["entryPoints"]}
         return routes, entries, result["untraced"], result.get("ignored", []), set(result["hosts"])
-    routes = {f"{e['verb']} {e['template']}  [{e['host']}]" for e in result["endpoints"]}
+    routes = {route(f"{e['verb']} {e['template']}  [{e['host']}]") for e in result["endpoints"]}
     entries = {f"{e['name']}  [{e['kind']}, {e['host']}]" for e in result["hosts"] + result["entryPoints"]}
     return routes, entries, result["untraced"], result.get("ignored", []), {e["host"] for e in result["hosts"]}
+
+
+def inventory(bench):
+    """Every route, by host, for the server suites; None for the SDK's."""
+    for path in (bench / "routes.txt", bench.parent / "routes.txt" if bench.name == "holdout" else None):
+        if path and path.exists():
+            routes = [line for line in path.read_text().splitlines() if line.strip()]
+            return len(routes), Counter(re.search(r"\[(\w+)\]$", line)[1] for line in routes)
+    return None
+
+
+def share(routes, hosts, widens, universe):
+    """The share of the suite a selection runs: its routes, every route of its whole hosts, everything when it widens."""
+    total, by_host = universe
+    if widens:
+        return 1.0
+    others = {r for r in routes if not r.endswith(tuple(f"[{h}]" for h in hosts))}
+    return min(1.0, (len(others) + sum(by_host[h] for h in hosts)) / total)
 
 
 def same_entry(expected, actual):
@@ -72,13 +99,14 @@ def main():
     holdout = bench.resolve().name == "holdout"
     if holdout and details:
         sys.exit("The holdout only reports totals: fixing what it shows would make it one more tuning set.")
-    groups = [["all", [0] * 7, 0, 0, []]]
+    universe = inventory(bench)
+    groups = [["all", [0] * 7, 0, 0, [], [], []]]
     rows = []
     show = print if not holdout else (lambda *_: None)
-    show(f"{'PR':>5}  {'routes ok/missed/false':>22}  {'precision':>9}  {'recall':>6}  {'entries ok/missed/extra':>23}  {'minimal API':>14}  {'untraced':>8}  {'ignored':>7}  {'time':>5}")
+    show(f"{'PR':>5}  {'routes ok/missed/false':>22}  {'precision':>9}  {'recall':>6}  {'entries ok/missed/extra':>23}  {'minimal API':>14}  {'untraced':>8}  {'ignored':>7}  {'suite':>11}  {'time':>5}")
     for line in (bench / "prs.tsv").read_text().splitlines():
         if line.startswith("# draw"):
-            groups.append([line[2:].split(":")[0], [0] * 7, 0, 0, []])
+            groups.append([line[2:].split(":")[0], [0] * 7, 0, 0, [], [], []])
         if line.startswith("#"):
             continue
         pr = line.split("\t")[0]
@@ -98,17 +126,24 @@ def main():
         e_extra = {a for a in act_entries if not any(same_entry(e, a) for e in exp_entries)}
         flagged = any("[minimal API," in e for e in act_entries)
         minimal = f"{len(exp_minimal)} {'flagged' if flagged else 'unseen'}" if exp_minimal else "-"
+        suite = (share(act_routes, host_wide, bool(untraced), universe),
+                 share(exp_routes, {m[1] for e in exp_entries if (m := re.search(r"\[startup, (\w+)\]$", e))}, False, universe)) if universe else None
+        shown = f"{suite[0]:.0%} ({suite[1]:.0%})" if suite else "-"
         show(f"{pr:>5}  {f'{len(ok)}/{len(missed)}/{len(false)}':>22}  {ratio(len(ok), len(ok) + len(false)):>9}  "
-              f"{ratio(len(ok), len(exp_routes)):>6}  {f'{len(e_ok)}/{len(e_missed)}/{len(e_extra)}':>23}  {minimal:>14}  {len(untraced):>8}  {len(ignored):>7}  {seconds:>4}s")
+              f"{ratio(len(ok), len(exp_routes)):>6}  {f'{len(e_ok)}/{len(e_missed)}/{len(e_extra)}':>23}  {minimal:>14}  {len(untraced):>8}  {len(ignored):>7}  {shown:>11}  {seconds:>4}s")
         silent = 0 if untraced else sum(not r.endswith(tuple(f"[{h}]" for h in host_wide)) for r in missed)
         rows.append([pr, groups[-1][0], len(ok), len(missed), len(false), len(e_ok), len(e_missed), len(e_extra), silent,
-                     len(untraced), len(ignored), len(host_wide), seconds])
+                     len(untraced), len(ignored), len(host_wide), seconds,
+                     *((f"{suite[0]:.3f}", f"{suite[1]:.3f}") if suite else ("-", "-"))])
         for group in {id(g): g for g in (groups[0], groups[-1])}.values():
             for i, n in enumerate((len(ok), len(missed), len(false), len(e_ok), len(e_missed), len(e_extra), silent)):
                 group[1][i] += n
             group[2], group[3] = group[2] + 1, group[3] + bool(untraced)
             if seconds != "?":
                 group[4].append(int(seconds))
+            if suite:
+                group[5].append(suite[0])
+                group[6].append(suite[1])
         if details:
             for label, items in (("missed", missed), ("false", false), ("missed entry", e_missed), ("extra entry", e_extra)):
                 for item in sorted(items):
@@ -123,11 +158,13 @@ def main():
                        + "\t".join(COLUMNS) + "\n" + "".join("\t".join(map(str, row)) + "\n" for row in rows))
 
     show()
-    for name, (ok, missed, false, e_ok, e_missed, e_extra, silent), prs, widen, seconds in groups[1:] + groups[:1]:
+    for name, (ok, missed, false, e_ok, e_missed, e_extra, silent), prs, widen, seconds, suites, ideal in groups[1:] + groups[:1]:
         if prs:
             slowest = f", slowest {max(seconds)} s, median {sorted(seconds)[len(seconds) // 2]} s" if seconds else ""
+            suite = (f", suite run: mean {sum(suites) / len(suites):.0%} (expected {sum(ideal) / len(ideal):.0%}), "
+                     f"median {sorted(suites)[len(suites) // 2]:.0%}, half or more on {sum(s >= 0.5 for s in suites)} of {prs} PRs (expected {sum(s >= 0.5 for s in ideal)})") if suites else ""
             print(f"{name}: routes {ok}/{missed}/{false} (precision {ratio(ok, ok + false)}, recall {ratio(ok, ok + missed)}), "
-                  f"silent misses {silent}, entries {e_ok}/{e_missed}/{e_extra}, widen on {widen} of {prs} PRs{slowest}")
+                  f"silent misses {silent}, entries {e_ok}/{e_missed}/{e_extra}, widen on {widen} of {prs} PRs{slowest}{suite}")
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ def rows(path):
 
 def main():
     old, new = rows(sys.argv[1]), rows(sys.argv[2])
-    columns = [c for c in next(iter(new.values())) if c not in ("pr", "group", "seconds")]
+    columns = [c for c in next(iter(new.values())) if c in next(iter(old.values())) and c not in ("pr", "group", "seconds")]
     for pr in sorted(old.keys() & new.keys(), key=int):
         changes = [f"{c} {old[pr][c]} -> {new[pr][c]}" for c in columns if old[pr].get(c) != new[pr].get(c)]
         if changes:
