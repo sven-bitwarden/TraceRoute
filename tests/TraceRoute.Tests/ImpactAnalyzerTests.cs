@@ -482,6 +482,37 @@ public class ImpactAnalyzerTests
         Assert.Null(Assert.Single(report.Impacts).Note);
     }
 
+    [Theory]
+    [InlineData("public void Delete() { }", new string[0])]
+    [InlineData("public void Delete() => _ = _clock;", new[] { "DELETE /items" })]
+    public async Task ConstructorThatOnlyStoresANewDependency_ReachesNothing_WhatUsesItDoes(string delete, string[] routes)
+    {
+        const string before = """
+            namespace Core;
+            public interface IClock { }
+            public class ItemService { public ItemService() { } public void Delete() { } }
+            public class ItemRequest { } public class ItemResponse { }
+            """;
+        var after = before.Replace(
+            "public ItemService() { } public void Delete() { }",
+            "readonly IClock _clock; public ItemService(IClock clock) { this._clock = clock ?? throw new System.ArgumentNullException(nameof(clock)); } " + delete);
+
+        var report = await AnalyzeChangeAsync(before, after, ("Api", "Api/C.cs", ModelsController));
+
+        Assert.Equal(routes, RoutesOf(report));
+        Assert.All(report.Impacts.Where(i => i.Change.Display != "ItemService.Delete"), i => Assert.Equal("only stores injected dependencies: DI validation catches a broken registration", i.Note));
+    }
+
+    [Theory]
+    [InlineData("UsersController(IRestoreCommand command, IRestoreCommand audit)", new string[0])]
+    [InlineData("UsersController(RestoreCommand command)", new[] { "GET /organizations/{orgId}/users/{id}", "PATCH /organizations/{orgId}/users/{id}/restore", "PUT /organizations/{orgId}/users/{id}/restore" })]
+    public async Task PrimaryConstructorGainingADependency_ReachesNothing_ChangingOnesTypeReachesTheActions(string constructor, string[] routes)
+    {
+        var report = await AnalyzeAsync(CommandBefore, Controller.Replace("UsersController(IRestoreCommand command)", constructor));
+
+        Assert.Equal(routes, RoutesOf(report));
+    }
+
     [Fact]
     public async Task PropertyNoCodeReads_ReachesTheActionsThatBindOrReturnItsType()
     {
@@ -625,6 +656,7 @@ public class ImpactAnalyzerTests
 
         Assert.Equal(["Mailer", "Mailer.On"], report.Impacts.Select(i => i.Change.Display).Order());
         Assert.Contains("GET /on", RoutesOf(report));
+        Assert.Contains("GET /count", RoutesOf(report)); // a parameter whose type now binds elsewhere isn't a dependency-only change
     }
 
     const string EfStubs = """

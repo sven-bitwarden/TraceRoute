@@ -96,9 +96,16 @@ Order of work:
      `[BindOrganization]` counts for `BindOrganizationAttribute` (#8933). A change to an attribute's own declaration
      starts from those decorated members.
    - **Implicit callers**, for code that runs without a call by name (`CallerGraph.ImplicitCallersAsync`):
-     - A constructor's callers are also its type's instance members: DI constructs most services, and a broken
-       constructor (or registration) breaks every use of the object. A controller's constructor reaches its actions.
-       A static constructor's are all the type's members (#8137's `AssemblyHelpers`).
+     - A constructor's callers are also its type's instance members: a constructor with logic runs for every use of
+       the object. A controller's constructor reaches its actions. A static constructor's are all the type's members
+       (#8137's `AssemblyHelpers`).
+     - Except a change that only adds, removes or renames stored dependencies (`ImpactAnalyzer.OnlyChangesDependencies`):
+       an explicit constructor that only assigns its parameters (`?? throw` allowed) or passes them to `base`/`this`,
+       a class's primary-constructor parameter list, or a private field holding one. It's `ignored`: the members that
+       use a new dependency changed too, and a broken registration is DI validation's job (`ValidateOnBuild`, plus
+       `AddControllersAsServices` for controllers), not e2e selection's (decided 2026-12-10). A parameter on both sides
+       must keep its type and storage; a declaration whose names only bind elsewhere (a `using` swap) is still traced,
+       since its text can't show what moved. Records are left out: their parameters are data.
      - A member the framework calls (implements or overrides a member declared outside the solution, carries a
        runtime attribute other than `[NonAction]`, or follows a convention) has its *type* as a caller. A
        `[NonAction]` helper counted, and walked to its controller type, which had no callers, so #8647 widened. The conventions are Newtonsoft's
@@ -262,8 +269,8 @@ Order of work:
   so not loaded. Documentation, repository tooling, test files and the solution file are ignored (see
   `ChangeSet.NotShipped`), and so is a type that nothing names and reflection has nothing to find by. Everything
   else that isn't traced is `untraced`.
-- **Labels since draw 5 count constructor and binding paths** (see `benchmark/README.md`). The tool reports them, so
-  on draws 1-4, which left them out, those routes score as false.
+- **Constructor rule (2026-12-10):** labels don't count dependency-only constructor changes, and neither does the
+  tool (see Implicit callers). Every label was brought in line with it on 2026-12-10, with a `# changed` note.
 
 ## Litmus test (2026-12-08)
 
