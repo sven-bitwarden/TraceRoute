@@ -28,6 +28,9 @@ trace() {
   local worktree=$1 restored="" pr sha start
   while IFS=$'\t' read -r pr sha; do
     git -C "$worktree" checkout -q -f --detach "$sha"
+    # Older commits pin an SDK this machine may not have (8.0.100, rolling forward within 8.0 only); CI would install
+    # it. Let the installed one load them instead: the next forced checkout undoes the edit.
+    [ -f "$worktree/global.json" ] && python3 -c 'import json, sys; p = sys.argv[1]; j = json.load(open(p)); j.setdefault("sdk", {})["rollForward"] = "latestMajor"; json.dump(j, open(p, "w"), indent=2)' "$worktree/global.json"
     if [ -z "$restored" ] || ! git -C "$worktree" diff --quiet "$restored" "$sha" -- '*.csproj' '*.props' '*.targets' global.json NuGet.config; then
       dotnet restore "$worktree" -v q -nologo -p:NuGetAudit=false -p:RestoreUseStaticGraphEvaluation=true > /dev/null || echo "restore of $sha failed" >&2
     fi
