@@ -94,11 +94,13 @@ public sealed class RustWorkspace
 {
     readonly Dictionary<string, List<string>> callers = [];
     readonly Dictionary<string, bool> dynTraits = [];
+    readonly HashSet<string> shipped;
 
     public RustWorkspace(ScipIndex index, IReadOnlyDictionary<string, string> sources)
     {
         Index = index;
         Sources = sources;
+        shipped = Cargo.Shipped(sources.Where(s => s.Key.EndsWith("Cargo.toml", StringComparison.Ordinal)).ToDictionary());
         Files = sources.Where(s => s.Key.EndsWith(".rs", StringComparison.Ordinal))
             .ToDictionary(s => s.Key, s => new RustFile(s.Key, s.Value, index), StringComparer.Ordinal);
         foreach (var file in Files.Values.Where(f => !f.IsTestFile))
@@ -111,6 +113,9 @@ public sealed class RustWorkspace
     }
 
     public ScipIndex Index { get; }
+
+    /// <summary>Whether a file belongs to a crate linked into a binding (see <see cref="Cargo.Shipped"/>).</summary>
+    public bool IsShipped(string path) => shipped.Any(folder => path.StartsWith(folder + "/", StringComparison.Ordinal));
 
     /// <summary>The Rust files and Cargo manifests at the commit, by repo-relative path.</summary>
     public IReadOnlyDictionary<string, string> Sources { get; }

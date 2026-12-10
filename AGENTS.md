@@ -196,6 +196,62 @@ Order of work:
    type's own declaration seeds the actions of all its subclasses too. With no route template on either the action or
    the controller, it falls back to conventional `{controller}/{action}`, once for each bare `[HttpX]`, or `ANY`.
 
+## SDK: sdk-internal's Rust (added 2026-12-10)
+
+The same CLI traces bitwarden/sdk-internal: in a repo with a root `Cargo.toml`, `trace-route <base> [<head>]` lists the
+**exports** (functions the clients call through wasm-bindgen, `[wasm]`, or UniFFI, `[uniffi]`) that can run the
+changed Rust; `--routes <file|->` lists the exports that call given server routes (TraceRoute's JSON or route lines);
+and a server trace with `--sdk <sdk-repo>` appends the exports calling the routes it found (JSON: `sdk`). Code is in
+`Sdk/`; output in `Output/SdkOutput.cs` (JSON: `exports`, `hosts` = bindings affected as a whole, `entryPoints` =
+binaries' `main`, `untraced`, `ignored`).
+
+- **Names come from rust-analyzer**, not from us: `rust-analyzer scip` (stable toolchain's binary; the repo's pinned
+  toolchain builds) writes a SCIP index of every definition (with its item's span) and reference, resolved through
+  macros, traits and generics. `ScipIndex` is a hand-rolled protobuf reader (0.3 s for 60 MB). `SdkIndexer` caches it by
+  commit under `~/.cache/trace-route/scip` (`$TRACE_ROUTE_CACHE`); a miss exports the commit with `git archive` and
+  indexes it with every feature on, compiling build scripts and proc macros into one shared target folder. Cold: 50-150 s
+  (CPU-bound, ~7 GB). Warm: ~1 s for a whole trace.
+- **Only the base commit is indexed.** Rust only compiles if whatever named a removed or renamed item changed too, so
+  the head's new code is only called by changes, which are traced themselves; removed and modified items are traced
+  where they were. An added item is `ignored` ("whatever calls it changed too") unless it's an export (reported
+  directly) or a `Drop` impl (it runs wherever its type's values die): code that compiled without a trait impl can't
+  call it.
+- **`RustSource`** is a small lexer and item parser (fn, struct, enum, trait, impl with its trait and self type, mod,
+  use, const, static, macro_rules, item-level macro calls, extern blocks; attributes, `pub`, spans). It matches 99% of
+  SCIP's definitions; the rest are macro-generated. `RustDiff` compares items by kind and name (an impl by its whole
+  header: keying `impl From<X> for E` by trait name made every later `From` impl look changed), ignoring comments and
+  tests (`#[cfg(test)]`, `#[test]`, `tests/`). An impl, trait or module whose header or attributes changed changes all
+  its members (`#[wasm_export]` added to an impl).
+- **Callers** (`RustWorkspace.Callers`): the item around each reference (SCIP's innermost definition, so a field or
+  variant; the parser's item when SCIP's span misses its attributes), outside tests and `use` declarations. A reference
+  in an impl's header or attributes is used by every method of the impl. Plus:
+  - a field's or variant's type: variants always; fields only of types that serialization or the FFI reads (derive
+    serde/Tsify, uniffi or wasm attributes), so a service struct's private `Arc<dyn Repository>` field doesn't make
+    every user of the service a caller of the repository;
+  - a trait impl method's self type (only a workspace type): `?`'s `From`, `.try_into()`, `Display`, generic helpers
+    like `KeyStore::decrypt` name no impl, so the method runs wherever its type is used; and the trait's method when
+    the trait is used as `dyn` somewhere (a workspace trait only), since calls through it reach every impl.
+  - Symbols outside the workspace (std's `String`, `Debug::fmt`) are never walked: their references are everywhere.
+- **Exports** (`RustFile.Exports`): `pub fn`s of an inherent impl, and free `pub fn`s, marked `#[wasm_bindgen]` (also
+  in `cfg_attr`), `#[bitwarden_ffi::wasm_export]` (wasm), or `#[uniffi::export]` (not `with_foreign` traits, which
+  Swift/Kotlin implement). Not `extern` blocks or `wasm_import`s (JavaScript that Rust calls). The walk continues past
+  an export: UniFFI's wrappers in `bitwarden-uniffi` call the crates' wasm-exported clients.
+- **Imports**: a name imported from a different path on each side rebinds the file's items that use it; other import
+  edits only matter to code that changed with them (tracing every user of every name in a changed `use` group made
+  #1721 reach every client).
+- **Generated API clients**: OpenAPI Generator writes `/// VERB /template` over each trait method; `ApiOperations`
+  keys them by host (crate `bitwarden-api-api` → `Api`, `-identity` → `Identity`), verb and template with parameter
+  names, constraints and case dropped, the same key a server route gets. `#[automock]` claims the trait method's
+  span, so its symbol is derived from the trait's (`FoldersApi#post().`), which only has references.
+- **Non-Rust files**: `Cargo.toml`/`Cargo.lock` (`Cargo`): a dependency's version or features reach every item of the
+  crates using it (directly or through the lock file's graph); package metadata, lints and dev-dependencies reach
+  nothing; a build profile, `rust-toolchain.toml` or `.cargo/config.toml` reaches every export (`hosts`). Packaging of
+  the binding crates (`bitwarden-wasm-internal`, `bitwarden-uniffi`) reaches its binding. Tests, docs, CI, scripts and
+  the e2e harnesses are `ignored`; anything else is `untraced`.
+- **Benchmark**: `benchmark/sdk` (tuning) and `benchmark/sdk/holdout`, labelled blind from `benchmark/sdk/LABELLING.md`;
+  `run.sh <sdk-repo> <out> benchmark/sdk` (no checkout needed). Labels use `Type.method  [wasm]`, and `*  [binding]`
+  for every export of a binding.
+
 ## Decisions
 
 - **No MSBuildLocator.** Roslyn 5.x's `MSBuildWorkspace` runs an out-of-proc BuildHost. Loading the server's

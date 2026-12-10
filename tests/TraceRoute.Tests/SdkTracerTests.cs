@@ -1,4 +1,3 @@
-using System.Text;
 using TraceRoute.Sdk;
 
 namespace TraceRoute.Tests;
@@ -97,84 +96,26 @@ public class SdkTracerTests
         Assert.Empty(tracer.Report().Untraced);
     }
 
-    /// <summary>Writes SCIP protobuf: definitions with their item's span as the enclosing range, and references.</summary>
-    sealed class ScipBuilder
+    [Fact]
+    public void MacroCallOutsideAnyItem_IsTracedFromWhatItDefines()
     {
-        readonly Dictionary<string, List<byte[]>> documents = [];
-
-        public ScipBuilder Define(string path, string text, string name, string symbol)
-        {
-            var item = RustSource.Parse(text).SelectMany(i => i.Descendants().Prepend(i)).First(i => i.Name == name && i.Kind != "impl");
-            return Add(path, symbol, 1, item.NamePos, name.Length, [item.Start.Line, item.Start.Column, item.End.Line, item.End.Column + 1]);
-        }
-
-        public ScipBuilder Reference(string path, string text, string needle, string symbol, int occurrence = 1)
-        {
-            var at = -1;
-            for (var n = 0; n < occurrence; n++) at = text.IndexOf(needle, at + 1, StringComparison.Ordinal);
-            var line = text[..at].Count(c => c == '\n');
-            var pos = new Pos(line, at - (text.LastIndexOf('\n', Math.Max(at - 1, 0)) + 1));
-            return Add(path, symbol, 0, pos, needle.TakeWhile(char.IsLetterOrDigit).Count(), []);
-        }
-
-        ScipBuilder Add(string path, string symbol, int roles, Pos pos, int length, int[] enclosing)
-        {
-            var occurrence = new List<byte>();
-            Field(occurrence, 1, Packed([pos.Line, pos.Column, pos.Column + length]));
-            Field(occurrence, 2, Encoding.UTF8.GetBytes($"rust-analyzer cargo {symbol.Replace(" ", " 1.0.0 ")}"));
-            if (roles != 0) Varint(occurrence, 3 << 3, roles);
-            if (enclosing.Length > 0) Field(occurrence, 7, Packed(enclosing));
-            if (!documents.TryGetValue(path, out var list)) documents[path] = list = [];
-            list.Add([.. occurrence]);
-            return this;
-        }
-
-        public ScipIndex Build()
-        {
-            var index = new List<byte>();
-            foreach (var (path, occurrences) in documents)
-            {
-                var document = new List<byte>();
-                Field(document, 1, Encoding.UTF8.GetBytes(path));
-                foreach (var occurrence in occurrences) Field(document, 2, occurrence);
-                Field(index, 2, [.. document]);
+        const string Settings = """
+            register_setting_key!(pub const PIN_KEY: String = "pin");
+            #[bitwarden_ffi::wasm_export]
+            impl PinClient {
+                pub fn set(&self) { store(PIN_KEY) }
             }
-            var file = Path.GetTempFileName();
-            File.WriteAllBytes(file, [.. index]);
-            try
-            {
-                return ScipIndex.Load(file);
-            }
-            finally
-            {
-                File.Delete(file);
-            }
-        }
+            """;
+        var index = new ScipBuilder()
+            .DefineAt("crates/core/src/pin.rs", Settings, "PIN_KEY:", "core PIN_KEY.")
+            .Define("crates/core/src/pin.rs", Settings, "set", "core impl#[PinClient]set().")
+            .Reference("crates/core/src/pin.rs", Settings, "PIN_KEY)", "core PIN_KEY.")
+            .Build();
+        var workspace = new RustWorkspace(index, new Dictionary<string, string> { ["crates/core/src/pin.rs"] = Settings });
+        var tracer = new SdkTracer(workspace);
 
-        static byte[] Packed(int[] values)
-        {
-            var bytes = new List<byte>();
-            foreach (var value in values) Raw(bytes, (ulong)value);
-            return [.. bytes];
-        }
+        tracer.TraceChanges(RustDiff.Compare("crates/core/src/pin.rs", workspace.Files["crates/core/src/pin.rs"].Items, RustSource.Parse(Settings.Replace("\"pin\"", "\"pin_v2\""))), null);
 
-        static void Field(List<byte> into, int field, byte[] value)
-        {
-            Raw(into, (ulong)(field << 3 | 2));
-            Raw(into, (ulong)value.Length);
-            into.AddRange(value);
-        }
-
-        static void Varint(List<byte> into, int key, int value)
-        {
-            Raw(into, (ulong)key);
-            Raw(into, (ulong)value);
-        }
-
-        static void Raw(List<byte> into, ulong value)
-        {
-            for (; value >= 0x80; value >>= 7) into.Add((byte)(value | 0x80));
-            into.Add((byte)value);
-        }
+        Assert.Equal(["PinClient.set  [wasm]"], Exports(tracer.Report()));
     }
 }

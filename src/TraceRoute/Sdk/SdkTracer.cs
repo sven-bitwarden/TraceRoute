@@ -51,7 +51,7 @@ public sealed class SdkTracer(RustWorkspace workspace)
             if (change.Item.Kind == "use") continue; // see TraceImports
             if (change.Item.Kind == "macro call")
             {
-                Untraced("a macro invoked outside any item changed", change.Path, change.Display);
+                TraceMacroCall(change);
                 continue;
             }
             var symbol = change.Old is { } old ? @base?.Symbol(old) : null;
@@ -69,11 +69,27 @@ public sealed class SdkTracer(RustWorkspace workspace)
             {
                 Ignored("added: whatever calls it changed too", change.Path, change.Display);
             }
+            else if (!workspace.IsShipped(change.Path))
+            {
+                Ignored("in a crate no binding links", change.Path, change.Display);
+            }
             else
             {
                 Untraced("not in rust-analyzer's index (compiled out, or not part of a crate)", change.Path, change.Display);
             }
         }
+    }
+
+    /// <summary>An item-level macro call (<c>register_setting_key!(pub const X ...)</c>) is traced from the items it defines.</summary>
+    void TraceMacroCall(RustChange change)
+    {
+        var defined = change.Old is { } old
+            ? workspace.Index.DefinitionsByPath.GetValueOrDefault(change.Path)?.Where(d => old.Contains(d.Name)).Select(d => d.Symbol).ToList() ?? []
+            : [];
+        if (defined.Count > 0) Trace(change.Display, change.Path, defined);
+        else if (change.Old is null) Ignored("added: whatever uses what it defines changed too", change.Path, change.Display);
+        else if (!workspace.IsShipped(change.Path)) Ignored("in a crate no binding links", change.Path, change.Display);
+        else Untraced("a macro invoked outside any item changed, and defines nothing the index knows", change.Path, change.Display);
     }
 
     /// <summary>

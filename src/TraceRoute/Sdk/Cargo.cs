@@ -3,10 +3,11 @@ using System.Text.RegularExpressions;
 namespace TraceRoute.Sdk;
 
 /// <summary>
-/// Changes to Cargo manifests and the lock file, traced to the crates whose code they can change: a dependency's
+/// Changes to Cargo manifests and the lock file, traced to the crates whose code they can change: a dependency's new
 /// version or features reach every item of the crates that depend on it (directly, or through the lock file's graph),
-/// since which of its functions they call isn't tracked. Package metadata, lints and dev-dependencies reach nothing;
-/// a build profile reaches every export.
+/// since which of its functions they call isn't tracked. An added or removed dependency reaches nothing by itself: only
+/// changed code can start or stop using it. Package metadata, lints and dev-dependencies reach nothing; a build profile
+/// reaches every export.
 /// </summary>
 public static partial class Cargo
 {
@@ -16,7 +17,7 @@ public static partial class Cargo
         if (path == "Cargo.lock")
         {
             var (before, after) = (Lock(old), Lock(@new));
-            var changed = before.Keys.Union(after.Keys).Where(p => before.GetValueOrDefault(p)?.Version != after.GetValueOrDefault(p)?.Version).ToHashSet();
+            var changed = before.Keys.Intersect(after.Keys).Where(p => before[p].Version != after[p].Version).ToHashSet();
             var users = after.Values.Concat(before.Values).SelectMany(p => p.Dependencies.Select(d => (Dependency: d, User: p.Name))).ToLookup(x => x.Dependency, x => x.User);
             var reached = new HashSet<string>(changed);
             for (var queue = new Queue<string>(changed); queue.TryDequeue(out var package);)
@@ -38,20 +39,27 @@ public static partial class Cargo
                 {
                     tracer.WholeBinding("wasm", path, "a build profile changed");
                     tracer.WholeBinding("uniffi", path, "a build profile changed");
-                }
-                else if (section == "package" && lines.All(l => PackageMetadata().IsMatch(l)))
-                {
                     continue;
                 }
-                else if (section == "workspace.dependencies")
+                if (section is "package" or "workspace.package" && lines.All(l => PackageMetadata().IsMatch(l))) continue;
+                var dependencies = section.EndsWith("dependencies", StringComparison.Ordinal);
+                HashSet<string>? modified = section.Contains("dependencies.") // [dependencies.x]: x's own table
+                    ? (before.ContainsKey(section) && after.ContainsKey(section) ? [section[(section.LastIndexOf('.') + 1)..]] : [])
+                    : dependencies ? Names(o).Intersect(Names(n)).Where(name => Line(o, name) != Line(n, name)).ToHashSet() : null;
+                if (modified is { Count: 0 }) continue; // only added or removed dependencies
+                if (path == "Cargo.toml" && modified is not null)
                 {
-                    var names = lines.Select(l => l.Split('=')[0].Trim().Trim('"')).ToHashSet();
                     crates.UnionWith(manifests.Where(m => m.Key != "Cargo.toml" && Sections(m.Value).Any(s => s.Key.EndsWith("dependencies", StringComparison.Ordinal) && !s.Key.Contains("dev-")
-                        && s.Value.Any(l => names.Contains(l.Split(['=', '.'])[0].Trim())))).Select(m => Path.GetDirectoryName(m.Key)!));
+                        && Names(s.Value).Overlaps(modified))).Select(m => Path.GetDirectoryName(m.Key)!));
                 }
                 else if (path != "Cargo.toml")
                 {
                     crates.Add(Path.GetDirectoryName(path)!);
+                }
+                else
+                {
+                    tracer.WholeBinding("wasm", path, $"the workspace's [{section}] changed");
+                    tracer.WholeBinding("uniffi", path, $"the workspace's [{section}] changed");
                 }
             }
         }
@@ -73,6 +81,31 @@ public static partial class Cargo
             .SelectMany(f => f.Items.SelectMany(i => i.Descendants().Prepend(i)).Where(i => i is { IsTest: false, Kind: "fn" or "struct" or "enum" or "trait" or "const" or "static" or "macro" }).Select(f.Symbol))
             .OfType<string>(),
     ];
+
+    /// <summary>
+    /// The crate folders linked into a binding: the binding crates (<c>bitwarden-wasm-internal</c>,
+    /// <c>bitwarden-uniffi</c>) and the workspace crates they depend on, transitively, dev-dependencies aside.
+    /// </summary>
+    public static HashSet<string> Shipped(IReadOnlyDictionary<string, string> manifests)
+    {
+        var members = Members(manifests);
+        var shipped = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>(members.Where(m => m.Key is "bitwarden-wasm-internal" or "bitwarden-uniffi").Select(m => m.Value));
+        while (queue.TryDequeue(out var folder))
+        {
+            if (!shipped.Add(folder) || !manifests.TryGetValue($"{folder}/Cargo.toml", out var manifest)) continue;
+            foreach (var (section, lines) in Sections(manifest).Where(s => s.Key.Contains("dependencies") && !s.Key.Contains("dev-dependencies")))
+            {
+                var names = section.Contains("dependencies.") ? [section[(section.LastIndexOf('.') + 1)..]] : Names(lines);
+                foreach (var name in names) if (members.TryGetValue(name, out var dependency)) queue.Enqueue(dependency);
+            }
+        }
+        return shipped;
+    }
+
+    static HashSet<string> Names(IEnumerable<string> lines) => lines.Select(l => l.Split(['=', '.'])[0].Trim().Trim('"')).ToHashSet();
+
+    static string? Line(List<string> lines, string name) => lines.FirstOrDefault(l => l.Split(['=', '.'])[0].Trim().Trim('"') == name);
 
     /// <summary>Workspace members: package name to folder.</summary>
     static Dictionary<string, string> Members(IReadOnlyDictionary<string, string> manifests) =>
