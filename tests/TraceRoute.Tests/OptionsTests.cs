@@ -20,4 +20,14 @@ public class OptionsTests
         Assert.Equal("HEAD", options.HeadRef);
         Assert.False(Options.Parse(["main"])!.AllRoutes);
     }
+
+    [Fact]
+    public void Without_TakesRuleNames_CommaSeparated_AnyCase()
+    {
+        var without = Options.Parse(["main", "--without", "serializer, ParameterNarrowing"])!.Without;
+
+        Assert.Equal("Serializer, ParameterNarrowing", without.ToString());
+        Assert.Equal(0UL, Options.Parse(["main"])!.Without.Bits);
+        Assert.Throws<ArgumentException>(() => Options.Parse(["main", "--without", "Telepathy"]));
+    }
 }

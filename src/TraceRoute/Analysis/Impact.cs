@@ -4,13 +4,17 @@ namespace TraceRoute.Analysis;
 
 /// <param name="Action">"Controller.Action".</param>
 /// <param name="Chain">Display names from the action down to the changed member.</param>
-public sealed record RouteHit(Route Route, string Action, IReadOnlyList<string> Chain);
+/// <param name="Needs">The rules every path to it takes (see <see cref="Hit.Needs"/>).</param>
+/// <param name="Uses">The rules any path to it takes.</param>
+public sealed record RouteHit(Route Route, string Action, IReadOnlyList<string> Chain, Rules Needs = default, Rules Uses = default);
 
 /// <param name="Entry">"Class.Member" of the entry point.</param>
 /// <param name="Kind">What sort of entry point it is, e.g. "Quartz job" (see <see cref="EntryPoint.Kind"/>).</param>
 /// <param name="Host">The project that declares the entry point.</param>
 /// <param name="Chain">Display names from the entry point down to the changed member.</param>
-public sealed record EntryHit(string Entry, string Kind, string Host, IReadOnlyList<string> Chain);
+/// <param name="Needs">The rules every path to it takes (see <see cref="Hit.Needs"/>).</param>
+/// <param name="Uses">The rules any path to it takes.</param>
+public sealed record EntryHit(string Entry, string Kind, string Host, IReadOnlyList<string> Chain, Rules Needs = default, Rules Uses = default);
 
 /// <param name="Reason">Why the trace ends here, e.g. "nothing calls it" or "named in a Razor view".</param>
 /// <param name="Members">Where it ends, by display name; empty when it's the changed member itself.</param>

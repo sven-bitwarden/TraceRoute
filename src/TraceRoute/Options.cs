@@ -15,7 +15,8 @@ public sealed record Options(
     string? RoutesPath = null,
     string? SdkPath = null,
     bool NoCache = false,
-    bool AllRoutes = false)
+    bool AllRoutes = false,
+    Analysis.Rules Without = default)
 {
     public const string Usage = """
         Usage:
@@ -36,6 +37,7 @@ public sealed record Options(
           --json <file>       also write the result as JSON for CI; - writes it to stdout instead of the text
           --sdk <dir>         also list the SDK exports (sdk-internal at <dir>, as checked out) that call the routes found
           --routes <file>     server routes for an SDK repo: TraceRoute's JSON, or "VERB /template  [Host]" lines; - reads stdin
+          --without <rules>   switch off rules of the walk (comma-separated, e.g. Serializer,ParameterNarrowing), to measure them
           -h, --help          show this help
         """;
 
@@ -45,6 +47,7 @@ public sealed record Options(
     {
         string? repo = null, solution = null, json = null, routes = null, sdk = null;
         var (includeTests, verbose, maxDepth, noCache, allRoutes) = (false, false, 64, false, false);
+        var without = new Analysis.Rules();
         var positional = new List<string>();
 
         for (var i = 0; i < args.Length; i++)
@@ -63,6 +66,11 @@ public sealed record Options(
                 case "--no-cache": noCache = true; break;
                 case "--all-routes": allRoutes = true; break;
                 case "-v" or "--verbose": verbose = true; break;
+                case "--without":
+                    without = Analysis.Rules.Of(Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(name =>
+                        Enum.TryParse<Analysis.Rule>(name, ignoreCase: true, out var rule) ? rule
+                        : throw new ArgumentException($"Unknown rule {name}; one of: {string.Join(", ", Enum.GetNames<Analysis.Rule>())}.")));
+                    break;
                 case "--max-depth":
                     maxDepth = int.TryParse(Value(), out var depth) && depth > 0 ? depth : throw new ArgumentException("--max-depth needs a positive number.");
                     break;
@@ -83,6 +91,6 @@ public sealed record Options(
             _ => throw new ArgumentException("Expected a diff file, or one or two commits."),
         };
         var repoPath = Path.GetFullPath(repo ?? Directory.GetCurrentDirectory());
-        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json, routes, sdk, noCache, allRoutes);
+        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json, routes, sdk, noCache, allRoutes, without);
     }
 }

@@ -22,6 +22,19 @@ namespace TraceRoute.Output;
 /// </summary>
 public static class Report
 {
+    /// <summary>With <c>-v</c>, the rules every path to the route takes, and those only some take.</summary>
+    static void WriteRules(IEnumerable<(Rules Needs, Rules Uses)> hits, TextWriter output, bool verbose, string indent)
+    {
+        if (!verbose)
+        {
+            return;
+        }
+        var all = hits.ToList();
+        var needs = all.Aggregate(Rules.All, (rules, hit) => rules.And(hit.Needs));
+        var some = new Rules(all.Aggregate(default(Rules), (rules, hit) => rules.Or(hit.Uses)).Bits & ~needs.Bits);
+        output.WriteLine($"{indent}rules: {(needs.Bits == 0 ? "-" : needs)}{(some.Bits == 0 ? "" : $"; on some paths: {some}")}");
+    }
+
     public static void Write(ImpactReport report, TextWriter output, bool verbose)
     {
         if (report.Impacts.Count == 0)
@@ -33,6 +46,7 @@ public static class Report
         foreach (var route in report.ByRoute())
         {
             output.WriteLine($"{route.Key.Verb} {route.Key.Template}  [{route.Key.Host}]");
+            WriteRules(route.Select(x => (x.Hit.Needs, x.Hit.Uses)), output, verbose, indent: "  ");
             foreach (var action in route.GroupBy(x => x.Hit.Action).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
                 output.WriteLine($"  {action.Key}");
@@ -48,6 +62,7 @@ public static class Report
             foreach (var entry in byEntry)
             {
                 output.WriteLine($"  {entry.Key.Entry}  [{entry.Key.Kind}, {entry.Key.Host}]");
+                WriteRules(entry.Select(x => (x.Hit.Needs, x.Hit.Uses)), output, verbose, indent: "    ");
                 WriteChanges(entry.Select(x => (x.Change, x.Hit.Chain)), output, verbose, indent: "  ");
             }
             output.WriteLine();

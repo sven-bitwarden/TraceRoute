@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -8,7 +9,9 @@ using TraceRoute.Endpoints;
 namespace TraceRoute.Analysis;
 
 /// <param name="Chain">The call path from the root, the action or entry point the walk reached (first), down to the changed member (last).</param>
-public sealed record Hit(IReadOnlyList<ISymbol> Chain)
+/// <param name="Needs">The rules every path from the changed member to the root takes: without one of them, the walk wouldn't find it.</param>
+/// <param name="Uses">The rules any path takes.</param>
+public sealed record Hit(IReadOnlyList<ISymbol> Chain, Rules Needs, Rules Uses)
 {
     public ISymbol Root => Chain[0];
 }
@@ -30,7 +33,8 @@ public sealed record DeadEnd(ISymbol Symbol, string Reason, bool Ignored);
 /// Code that runs without a call by name is followed too (see <see cref="ImplicitCallersAsync"/>).
 /// </summary>
 /// <param name="newProperties">The properties (<c>Type.Name</c>) only this side of the change declares.</param>
-public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProperties = null)
+/// <param name="without">Rules switched off, to measure what they find or remove (<c>--without</c>).</param>
+public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProperties = null, Rules without = default)
 {
     readonly ConcurrentDictionary<ISymbol, Lazy<Task<IReadOnlyList<Caller>>>> _callers = new(SymbolIdentity.Instance);
     readonly ConcurrentDictionary<ISymbol, Lazy<Task<IReadOnlyList<ISymbol>>>> _decorated = new(SymbolIdentity.Instance);
@@ -47,14 +51,16 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
 
     /// <summary>
     /// A breadth-first walk up the callers. Each level's callers are searched concurrently, then claimed in order, so
-    /// the result is deterministic. Each step remembers which type the code runs as (see <see cref="Node"/>).
+    /// the result is deterministic. Each step remembers which type the code runs as (see <see cref="Node"/>), and every
+    /// step is kept with the rule that made it, so each hit knows which rules its paths need and use.
     /// </summary>
     public async Task<Reach> FindReachAsync(ISymbol start, int maxDepth, CancellationToken ct)
     {
         var first = new Node(start, start is { IsStatic: false, ContainingType: { } owner } and not INamedTypeSymbol ? owner : null);
         var parents = new Dictionary<Node, Node?>(Node.Comparer) { [first] = null };
+        var steps = new Dictionary<Node, List<(Node From, Rule Rule)>>(Node.Comparer);
         var reported = new HashSet<ISymbol>(SymbolIdentity.Instance);
-        List<Hit> actions = [], entryPoints = [];
+        List<(Node Node, bool Action)> roots = [];
         List<DeadEnd> deadEnds = [];
         var depthLimited = false;
 
@@ -67,11 +73,11 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
                 // aliases, wrappers, a job run from an admin action). An entry point reached through another one is the same entry.
                 if (Controllers.IsAction(node.Symbol))
                 {
-                    actions.Add(new Hit(PathFrom(node, parents)));
+                    roots.Add((node, true));
                 }
-                else if (EntryPoint.Kind(node.Symbol) is not null && PathFrom(node, parents) is var path && !path.Skip(1).Any(s => EntryPoint.Kind(s) is not null))
+                else if (EntryPoint.Kind(node.Symbol) is not null && !PathFrom(node, parents).Skip(1).Any(s => EntryPoint.Kind(s) is not null))
                 {
-                    entryPoints.Add(new Hit(path));
+                    roots.Add((node, false));
                 }
             }
             if (depth >= maxDepth)
@@ -89,23 +95,67 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
                 {
                     deadEnds.Add(DeadEndOf(node.Symbol));
                 }
-                var steps = found.SelectMany(caller => node.Step(caller, runtime)).ToList();
+                var stepped = found.Where(caller => !without.Has(caller.Rule))
+                    .SelectMany(caller => node.Step(caller, runtime, without).Select(n => (Node: n, caller.Rule))).ToList();
                 if (node.Passed is { } passed)
                 {
-                    steps = await PassingAsync(node.Symbol, passed, steps, ct);
+                    stepped = await PassingAsync(node.Symbol, passed, stepped, ct);
                 }
-                next.AddRange(steps.Where(caller => parents.TryAdd(caller, node)));
+                foreach (var (caller, rule) in stepped)
+                {
+                    (CollectionsMarshal.GetValueRefOrAddDefault(steps, caller, out _) ??= []).Add((node, rule));
+                    if (parents.TryAdd(caller, node))
+                    {
+                        next.Add(caller);
+                    }
+                }
             }
             level = next;
         }
-        return new Reach(actions, entryPoints, deadEnds, depthLimited);
+
+        var (needs, uses) = RulesOf(first, parents.Keys, steps);
+        var hits = roots.Select(root => (root.Action, Hit: new Hit(PathFrom(root.Node, parents), needs[root.Node.Symbol], uses[root.Node.Symbol]))).ToList();
+        return new Reach([.. hits.Where(h => h.Action).Select(h => h.Hit)], [.. hits.Where(h => !h.Action).Select(h => h.Hit)], deadEnds, depthLimited);
+    }
+
+    /// <summary>
+    /// For each member the walk reached, the rules every path to it from <paramref name="first"/> takes, and those any
+    /// path takes: a fixpoint over the steps, since calls can be recursive. A member reached as several nodes (as
+    /// different types) needs what all of them need.
+    /// </summary>
+    static (Dictionary<ISymbol, Rules> Needs, Dictionary<ISymbol, Rules> Uses) RulesOf(Node first, IEnumerable<Node> nodes, Dictionary<Node, List<(Node From, Rule Rule)>> steps)
+    {
+        var order = nodes.ToList();
+        var needs = order.ToDictionary(n => n, n => n == first ? default : Rules.All, Node.Comparer);
+        var uses = order.ToDictionary(n => n, _ => default(Rules), Node.Comparer);
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            foreach (var node in order.Where(n => steps.ContainsKey(n)))
+            {
+                var need = node == first ? default : Rules.All;
+                var use = default(Rules);
+                foreach (var (from, rule) in steps[node])
+                {
+                    need = need.And(needs[from].With(rule));
+                    use = use.Or(uses[from].With(rule));
+                }
+                changed |= need != needs[node] || use != uses[node];
+                (needs[node], uses[node]) = (need, use);
+            }
+        }
+        return (Combined(needs, (a, b) => a.And(b)), Combined(uses, (a, b) => a.Or(b)));
+
+        static Dictionary<ISymbol, Rules> Combined(Dictionary<Node, Rules> rules, Func<Rules, Rules, Rules> combine) =>
+            rules.GroupBy(r => r.Key.Symbol, SymbolIdentity.Instance).ToDictionary(g => g.Key, g => g.Select(r => r.Value).Aggregate(combine), SymbolIdentity.Instance);
     }
 
     /// <summary>A call site's member, and what the call is made on.</summary>
     /// <param name="Receiver">The static type of the object the member is called on; null when it's unknown, static or <c>this</c>.</param>
     /// <param name="OnThis">Called on <c>this</c> (or <c>base</c>), so the caller runs on the same object.</param>
     /// <param name="Parameter">Called on one of the caller's own parameters, so the caller's callers decide what it is.</param>
-    sealed record Caller(ISymbol Symbol, ITypeSymbol? Receiver = null, bool OnThis = false, IParameterSymbol? Parameter = null);
+    /// <param name="Rule">The rule that found the caller.</param>
+    sealed record Caller(ISymbol Symbol, Rule Rule, ITypeSymbol? Receiver = null, bool OnThis = false, IParameterSymbol? Parameter = null);
 
     /// <summary>The walked object reaches a method as the argument for its parameter at <paramref name="Ordinal"/>, and is a <paramref name="Type"/>.</summary>
     sealed record Passing(int Ordinal, INamedTypeSymbol Type);
@@ -130,17 +180,25 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         /// caller as constructed for this node's type and its bases that <c>T</c> allows, so its own callers are only
         /// those for that type (#7743: not every token's <c>Protect</c>).
         /// </returns>
-        public IEnumerable<Node> Step(Caller caller, IReadOnlyList<INamedTypeSymbol>? runtimeTypes)
+        /// <param name="without">Narrowings switched off.</param>
+        public IEnumerable<Node> Step(Caller caller, IReadOnlyList<INamedTypeSymbol>? runtimeTypes, Rules without)
         {
+            if (without.Has(Rule.ClosedWorld))
+            {
+                runtimeTypes = null;
+            }
             if (As is null)
             {
-                return [new Node(caller.Symbol, caller.OnThis ? caller.Symbol.ContainingType : null)];
+                return [new Node(caller.Symbol, caller.OnThis && !without.Has(Rule.ThisNarrowing) ? caller.Symbol.ContainingType : null)];
             }
             if (caller.OnThis)
             {
-                return caller.Symbol.ContainingType is { } type && CanBe(type) ? [new Node(caller.Symbol, Symbols.IsBase(type, As) ? As : type)] : [];
+                return without.Has(Rule.ThisNarrowing) ? [new Node(caller.Symbol, null)]
+                    : caller.Symbol.ContainingType is { } type && CanBe(type) ? [new Node(caller.Symbol, Symbols.IsBase(type, As) ? As : type)]
+                    : [];
             }
-            if (caller.Receiver is ITypeParameterSymbol { TypeParameterKind: TypeParameterKind.Type } parameter
+            if (!without.Has(Rule.TypeParameterNarrowing)
+                && caller.Receiver is ITypeParameterSymbol { TypeParameterKind: TypeParameterKind.Type } parameter
                 && caller.Symbol.ContainingType is { IsGenericType: true } generic
                 && SymbolIdentity.Instance.Equals(parameter.ContainingSymbol, generic.OriginalDefinition))
             {
@@ -150,11 +208,12 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
                     .OfType<ISymbol>()
                     .Select(member => new Node(member, null));
             }
-            return caller.Receiver is null || CanBe(caller.Receiver) ? [new Node(caller.Symbol, null, PassedAs(caller.Parameter))] : [];
+            return caller.Receiver is null || without.Has(Rule.ReceiverNarrowing) || CanBe(caller.Receiver) ? [new Node(caller.Symbol, null, PassedAs(caller.Parameter))] : [];
 
             // query.Run() on GetCountFromQuery's own parameter: what its callers pass decides whether it runs this Run.
             Passing? PassedAs(IParameterSymbol? parameter) =>
-                parameter is { ContainingSymbol: IMethodSymbol method } && SymbolIdentity.Instance.Equals(method.OriginalDefinition, caller.Symbol.OriginalDefinition)
+                !without.Has(Rule.ParameterNarrowing) && parameter is { ContainingSymbol: IMethodSymbol method }
+                && SymbolIdentity.Instance.Equals(method.OriginalDefinition, caller.Symbol.OriginalDefinition)
                     ? new Passing(parameter.Ordinal, As)
                     : null;
 
@@ -210,21 +269,26 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         }
         if (callers.Count == 0 && symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary } or IFieldSymbol { IsStatic: true } or IPropertySymbol { IsStatic: true })
         {
-            callers.AddRange((await ViewHostsAsync(symbol.Name, ct)).Select(entry => new Caller(entry)));
+            callers.AddRange((await ViewHostsAsync(symbol.Name, ct)).Select(entry => new Caller(entry, Rule.RazorView)));
         }
 
         // Stable order keeps the reported call chains deterministic.
         return
         [
-            .. callers.DistinctBy(c => (SymbolIdentity.Key(c.Symbol), c.Receiver?.ToDisplayString(), c.OnThis, c.Parameter?.Ordinal))
+            .. callers.DistinctBy(c => (SymbolIdentity.Key(c.Symbol), c.Rule, c.Receiver?.ToDisplayString(), c.OnThis, c.Parameter?.Ordinal))
                 .OrderBy(c => c.Symbol.ToDisplayString(), StringComparer.Ordinal)
+                .ThenBy(c => c.Rule)
                 .ThenBy(c => c.OnThis)
                 .ThenBy(c => c.Receiver?.ToDisplayString(), StringComparer.Ordinal)
                 .ThenBy(c => c.Parameter?.Ordinal ?? -1),
         ];
     }
 
-    /// <summary>The members at <see cref="References.SitesAsync"/>, with what each call is made on.</summary>
+    /// <summary>
+    /// The members at <see cref="References.SitesAsync"/>, with what each call is made on. A call is a
+    /// <see cref="Rule.Dispatch"/> when it's made on a type the member's own type derives from (an interface, a base, or
+    /// <c>this</c> in a base type).
+    /// </summary>
     async Task<List<Caller>> CallersAtSitesAsync(ISymbol symbol, IReadOnlyList<ISymbol> contracts, bool anyMention, CancellationToken ct)
     {
         var callers = new List<Caller>();
@@ -232,12 +296,13 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         {
             var model = (await document.GetSemanticModelAsync(ct))!;
             var (receiver, onThis, parameter) = symbol.IsStatic || symbol is INamedTypeSymbol ? (null, false, null) : await References.ReceiverAtAsync(model, position, ct);
-            foreach (var caller in await References.CallersAtAsync(model, position, symbol is INamedTypeSymbol, ct))
+            var (members, found) = await References.CallersAtAsync(model, position, symbol is INamedTypeSymbol, ct);
+            foreach (var caller in members.Where(c => !SymbolIdentity.Instance.Equals(c, symbol.OriginalDefinition)))
             {
-                if (!SymbolIdentity.Instance.Equals(caller, symbol.OriginalDefinition))
-                {
-                    callers.Add(new Caller(InContextOf(caller, symbol.ContainingType), receiver, onThis, parameter));
-                }
+                var rule = found ?? (symbol is INamedTypeSymbol ? anyMention ? Rule.AnyMention : Rule.Origin
+                    : (onThis ? caller.ContainingType : receiver) is INamedTypeSymbol on && symbol.ContainingType is { } own && !Symbols.IsBase(own, on) ? Rule.Dispatch
+                    : Rule.Call);
+                callers.Add(new Caller(InContextOf(caller, symbol.ContainingType), rule, receiver, onThis, parameter));
             }
         }
         return callers;
@@ -265,10 +330,10 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
     {
         if (symbol is INamedTypeSymbol named)
         {
-            return Symbols.IsAttribute(named) ? (await DecoratedAsync(named, ct)).Select(decorated => new Caller(decorated))
-                : Controllers.IsControllerLike(named) ? (await Controllers.ActionsOnAsync(named, solution, ct)).Select(action => new Caller(action))
+            return Symbols.IsAttribute(named) ? (await DecoratedAsync(named, ct)).Select(decorated => new Caller(decorated, Rule.Attribute))
+                : Controllers.IsControllerLike(named) ? (await Controllers.ActionsOnAsync(named, solution, ct)).Select(action => new Caller(action, Rule.Controller))
                 : calledInCode ? []
-                : FrameworkArguments(named).Select(argument => new Caller(argument));
+                : FrameworkArguments(named).Select(argument => new Caller(argument, Rule.FrameworkArgument));
         }
         if (symbol.ContainingType is not { } type || IsRoot(symbol))
         {
@@ -276,18 +341,18 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         }
         if (Symbols.IsAttribute(type))
         {
-            return (await DecoratedAsync(type, ct)).Select(decorated => new Caller(decorated));
+            return (await DecoratedAsync(type, ct)).Select(decorated => new Caller(decorated, Rule.Attribute));
         }
         // A serializer reads a public property whether or not code does; one nothing calls already reaches every origin of its type.
         IEnumerable<Caller> serialized = symbol is IPropertySymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public } property && calledInCode && !Serializers.Ignore(property)
-            ? (await Serializers.OfAsync(type)).Select(site => new Caller(site.Caller, OnThis: site.OnThis))
+            ? (await Serializers.OfAsync(type)).Select(site => new Caller(site.Caller, Rule.Serializer, OnThis: site.OnThis))
             : [];
         return serialized.Concat(symbol switch
         {
-            IMethodSymbol { MethodKind: MethodKind.Constructor, IsStatic: false } => Symbols.InstanceMembers(type).Select(member => new Caller(member, OnThis: true)),
-            IMethodSymbol { MethodKind: MethodKind.StaticConstructor } => Symbols.DeclaredMembers(type).Where(member => !SymbolIdentity.Instance.Equals(member, symbol)).Select(member => new Caller(member)),
-            _ when FrameworkCalls.Reach(symbol) => [new Caller(type)],
-            IPropertySymbol { IsStatic: false } or IFieldSymbol { IsStatic: false } or IEventSymbol { IsStatic: false } when !calledInCode => [new Caller(type)],
+            IMethodSymbol { MethodKind: MethodKind.Constructor, IsStatic: false } => Symbols.InstanceMembers(type).Select(member => new Caller(member, Rule.Constructor, OnThis: true)),
+            IMethodSymbol { MethodKind: MethodKind.StaticConstructor } => Symbols.DeclaredMembers(type).Where(member => !SymbolIdentity.Instance.Equals(member, symbol)).Select(member => new Caller(member, Rule.StaticConstructor)),
+            _ when FrameworkCalls.Reach(symbol) => [new Caller(type, Rule.FrameworkCallback)],
+            IPropertySymbol { IsStatic: false } or IFieldSymbol { IsStatic: false } or IEventSymbol { IsStatic: false } when !calledInCode => [new Caller(type, Rule.Reflection)],
             _ => [],
         });
     }
@@ -353,13 +418,13 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         {
             if (@base.TypeKind == TypeKind.Interface && Registrations.IsSolutions(@base) && Symbols.CalledOn(@base) is [not INamedTypeSymbol, ..] members)
             {
-                callers.AddRange(members.Select(member => new Caller(member)));
+                callers.AddRange(members.Select(member => new Caller(member, Rule.Scanning)));
                 continue;
             }
             foreach (var (document, position) in await References.NamedAsTypeAsync(@base, ct))
             {
                 var model = (await document.GetSemanticModelAsync(ct))!;
-                callers.AddRange((await References.CallersAtAsync(model, position, typeUsage: false, ct)).Select(caller => new Caller(caller)));
+                callers.AddRange((await References.CallersAtAsync(model, position, typeUsage: false, ct)).Members.Select(caller => new Caller(caller, Rule.Scanning)));
             }
         }
         return callers;
@@ -430,11 +495,11 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
     /// when the walk is on a cipher query's <c>Run</c>) doesn't count. A caller that only passes on its own parameter
     /// gets the walked object as an argument in turn. Callers that don't call it by name, and unknown arguments, count.
     /// </summary>
-    async Task<List<Node>> PassingAsync(ISymbol callee, Passing passed, List<Node> callers, CancellationToken ct)
+    async Task<List<(Node Node, Rule Rule)>> PassingAsync(ISymbol callee, Passing passed, List<(Node Node, Rule Rule)> callers, CancellationToken ct)
     {
         var arguments = await _arguments.GetOrAdd((callee, passed.Ordinal), key => new(() => ArgumentsAsync(key.Item1, key.Item2, ct))).Value;
-        var kept = new List<Node>();
-        foreach (var caller in callers)
+        var kept = new List<(Node, Rule)>();
+        foreach (var (caller, rule) in callers)
         {
             var sites = arguments.Where(a => SymbolIdentity.Instance.Equals(a.Caller.OriginalDefinition, caller.Symbol.OriginalDefinition)).ToList();
             var possible = sites.Where(a => a.Type is null || Symbols.CanBeBoth(a.Type, passed.Type)).ToList();
@@ -443,11 +508,11 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
                 continue;
             }
             var passedOn = possible.Select(a => a.PassedOn).ToList();
-            kept.Add(possible.Count > 0 && passedOn.All(p => p is { ContainingSymbol: IMethodSymbol method }
+            kept.Add((possible.Count > 0 && passedOn.All(p => p is { ContainingSymbol: IMethodSymbol method }
                     && SymbolIdentity.Instance.Equals(method.OriginalDefinition, caller.Symbol.OriginalDefinition)
                     && p.Ordinal == passedOn[0]!.Ordinal)
                 ? caller with { Passed = passed with { Ordinal = passedOn[0]!.Ordinal } }
-                : caller);
+                : caller, rule));
         }
         return kept;
     }
@@ -459,7 +524,7 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         {
             var model = (await document.GetSemanticModelAsync(ct))!;
             var (type, passedOn) = await References.ArgumentAtAsync(model, position, ordinal, ct);
-            arguments.AddRange((await References.CallersAtAsync(model, position, false, ct)).Select(caller => new Argument(caller, type, passedOn)));
+            arguments.AddRange((await References.CallersAtAsync(model, position, false, ct)).Members.Select(caller => new Argument(caller, type, passedOn)));
         }
         return arguments;
     }

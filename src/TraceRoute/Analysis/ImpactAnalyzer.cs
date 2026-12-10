@@ -13,7 +13,8 @@ namespace TraceRoute.Analysis;
 /// everything else in the head solution.
 /// </summary>
 /// <param name="isExcluded">Takes a repo-relative path; its changes are counted, not traced.</param>
-public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution, string repoRoot, Func<string, bool> isExcluded, int maxDepth)
+/// <param name="without">Rules of the walk switched off (see <see cref="CallerGraph"/>).</param>
+public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution, string repoRoot, Func<string, bool> isExcluded, int maxDepth, Rules without = default)
 {
     /// <summary>The database projects' folders and scripts, as in the working tree.</summary>
     readonly Lazy<(List<string> Folders, List<string> Scripts)> _database = new(() => SqlObjects.DatabaseProjects(repoRoot));
@@ -25,8 +26,8 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
         {
             diffs[file] = await DiffAsync(file, ct);
         }
-        var baseGraph = new CallerGraph(baseSolution, Properties(ChangeKind.Removed));
-        var headGraph = new CallerGraph(headSolution, Properties(ChangeKind.Added));
+        var baseGraph = new CallerGraph(baseSolution, Properties(ChangeKind.Removed), without);
+        var headGraph = new CallerGraph(headSolution, Properties(ChangeKind.Added), without);
         var traces = new List<Task<Impact>>();
         var outOfScope = 0;
         // A Migrator script that mirrors a database-project change in the same PR is traced through that change.
@@ -132,29 +133,30 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
         {
             return mapped.Count == 0
                 ? Impact.IgnoredBecause(change, file, "changes only EF indexes, entities that are gone, or properties only one side has")
-                : await ReachAsync(graph, change, file, mapped, ct);
+                : await ReachAsync(graph, change, file, mapped, ct, Rule.EfModel);
         }
         if (declared is IMethodSymbol && RegisteredServices(change, model) is { } services)
         {
             return services.Count == 0
                 ? Impact.IgnoredBecause(change, file, "only removes registrations of services that are gone")
-                : await ReachAsync(graph, change, file, [.. services.SelectMany(Symbols.CalledOn)], ct);
+                : await ReachAsync(graph, change, file, [.. services.SelectMany(Symbols.CalledOn)], ct, Rule.Registration);
         }
-        IReadOnlyList<ISymbol> starts = declared switch
+        (IReadOnlyList<ISymbol> Members, Rule? Seed) traced = declared switch
         {
             // A controller's own declaration (its [Route], filters, base class) affects every action on it and on its subclasses.
-            INamedTypeSymbol type when Controllers.IsControllerLike(type) => await Controllers.DeclaredActionsAsync(type, graph.Solution, ct),
+            INamedTypeSymbol type when Controllers.IsControllerLike(type) => (await Controllers.DeclaredActionsAsync(type, graph.Solution, ct), Rule.Controller),
             // An attribute's own declaration (its base class, [AttributeUsage]) affects whatever it decorates.
-            INamedTypeSymbol type when Symbols.IsAttribute(type) => await graph.DecoratedAsync(type, ct),
+            INamedTypeSymbol type when Symbols.IsAttribute(type) => (await graph.DecoratedAsync(type, ct), Rule.Attribute),
             // Only adding interfaces changes what calls through them reach, nothing else: start from their members.
-            INamedTypeSymbol when AddedInterfaces(change, model) is { Count: > 0 } added => [.. added.SelectMany(Symbols.CalledOn)],
+            INamedTypeSymbol when AddedInterfaces(change, model) is { Count: > 0 } added => ([.. added.SelectMany(Symbols.CalledOn)], Rule.AddedInterface),
             // Any other type's (base list, attributes, primary constructor) affects whatever uses its members, or the type itself.
-            INamedTypeSymbol type => Symbols.DeclaredMembers(type) is { Count: > 0 } members ? members : [type],
-            _ => Symbols.Member(declared) is { } member ? [member] : [],
+            INamedTypeSymbol type => (Symbols.DeclaredMembers(type) is { Count: > 0 } members ? members : [type], Rule.TypeDeclaration),
+            _ => (Symbols.Member(declared) is { } member ? [member] : [], null),
         };
+        var (starts, seed) = traced;
         return starts.Count == 0
             ? Impact.NotTraced(change, file, "not traced: not inside a member")
-            : await ReachAsync(graph, change, file, starts, ct);
+            : await ReachAsync(graph, change, file, starts, ct, seed);
     }
 
     /// <summary>What the statements an EF model configuration change adds or removes map; null when one maps the whole model.</summary>
@@ -327,7 +329,7 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
         var starts = await graph.References.NamedInStringsAsync(SqlObjects.Affected(own, columns, _database.Value.Scripts), ct);
         return starts.Count == 0
             ? Impact.IgnoredBecause(change, file.Path, "no C# names it or anything that uses it")
-            : await ReachAsync(graph, change, file.Path, starts, ct);
+            : await ReachAsync(graph, change, file.Path, starts, ct, Rule.Sql);
     }
 
     /// <summary>
@@ -348,7 +350,7 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
             ];
             return users.Count == 0
                 ? Impact.NotTraced(change, path, "no code names the mail template")
-                : await ReachAsync(graph, change, path, users, ct);
+                : await ReachAsync(graph, change, path, users, ct, Rule.MailTemplate);
         }
         if (graph.Hosts.ProjectOf(Path.GetFullPath(Path.Combine(repoRoot, path))) is not { } project)
         {
@@ -357,10 +359,11 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
         var entries = await graph.Hosts.EntriesAsync(project, ct);
         return entries.Count == 0
             ? Impact.IgnoredBecause(change, path, "no executable includes its project")
-            : await ReachAsync(graph, change, path, entries, ct);
+            : await ReachAsync(graph, change, path, entries, ct, Rule.ProjectFile);
     }
 
-    async Task<Impact> ReachAsync(CallerGraph graph, MemberChange change, string file, IReadOnlyList<ISymbol> starts, CancellationToken ct)
+    /// <param name="seed">How the change got to <paramref name="starts"/>, when they aren't the changed member itself.</param>
+    async Task<Impact> ReachAsync(CallerGraph graph, MemberChange change, string file, IReadOnlyList<ISymbol> starts, CancellationToken ct, Rule? seed = null)
     {
         var routes = new List<RouteHit>();
         var entryPoints = new List<EntryHit>();
@@ -374,16 +377,22 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
             foreach (var hit in reach.Actions)
             {
                 var chain = hit.Chain.Select(Symbols.Display).ToList();
+                var (needs, uses) = Seeded(hit);
                 var action = (IMethodSymbol)hit.Root.OriginalDefinition;
                 foreach (var controller in await Controllers.ExposingControllersAsync(action, graph.Solution, ct))
                 {
                     var label = $"{Symbols.TypeName(controller)}.{action.Name}";
-                    routes.AddRange(Controllers.RoutesFor(controller, action, Host(graph.Solution, controller)).Select(route => new RouteHit(route, label, chain)));
+                    routes.AddRange(Controllers.RoutesFor(controller, action, Host(graph.Solution, controller)).Select(route => new RouteHit(route, label, chain, needs, uses)));
                 }
             }
-            entryPoints.AddRange(reach.EntryPoints.Select(hit =>
-                new EntryHit(Symbols.Display(hit.Root), EntryPoint.Kind(hit.Root)!, Host(graph.Solution, hit.Root), [.. hit.Chain.Select(Symbols.Display)])));
+            foreach (var hit in reach.EntryPoints)
+            {
+                var (needs, uses) = Seeded(hit);
+                entryPoints.Add(new EntryHit(Symbols.Display(hit.Root), EntryPoint.Kind(hit.Root)!, Host(graph.Solution, hit.Root), [.. hit.Chain.Select(Symbols.Display)], needs, uses));
+            }
         }
+
+        (Rules Needs, Rules Uses) Seeded(Hit hit) => seed is { } rule ? (hit.Needs.With(rule), hit.Uses.With(rule)) : (hit.Needs, hit.Uses);
 
         // Grouped by reason; a change whose only dead end is itself is named by the reason alone.
         List<Finding> Findings(bool ignored) =>

@@ -75,30 +75,31 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
     /// <summary>
     /// The members whose code is at <paramref name="position"/>. Usually the enclosing member. For a type named in a
     /// signature, that member; in a base list, the derived type; in an attribute, what it decorates; in a DI
-    /// registration of a service of the solution's, what code calls on the service.
+    /// registration of a service of the solution's, what code calls on the service. <c>Rule</c> names the rule that
+    /// found them when it isn't the code at the position itself.
     /// </summary>
-    public async Task<IEnumerable<ISymbol>> CallersAtAsync(SemanticModel model, int position, bool typeUsage, CancellationToken ct)
+    public async Task<(IEnumerable<ISymbol> Members, Rule? Rule)> CallersAtAsync(SemanticModel model, int position, bool typeUsage, CancellationToken ct)
     {
         var node = (await model.SyntaxTree.GetRootAsync(ct)).FindToken(position).Parent!;
         if (typeUsage && Registrations.Registering(node, model) is { } service)
         {
-            return Symbols.CalledOn(service); // DI hands it out as the service: what calls that is what uses it
+            return (Symbols.CalledOn(service), Rule.Registration); // DI hands it out as the service: what calls that is what uses it
         }
         if (typeUsage && node.FirstAncestorOrSelf<BaseListSyntax>()?.Parent is BaseTypeDeclarationSyntax derived)
         {
-            return HandedTo(model, node, ct) is { Count: > 0 } members ? members : [model.GetDeclaredSymbol(derived, ct)!];
+            return (HandedTo(model, node, ct) is { Count: > 0 } members ? members : [model.GetDeclaredSymbol(derived, ct)!], Rule.Subtype);
         }
         if (typeUsage && node.FirstAncestorOrSelf<AttributeListSyntax>()?.Parent is BaseTypeDeclarationSyntax decorated
             && model.GetDeclaredSymbol(decorated, ct) is { } type)
         {
-            return Controllers.IsControllerLike(type) ? await Controllers.DeclaredActionsAsync(type, solution, ct) : [type];
+            return (Controllers.IsControllerLike(type) ? await Controllers.DeclaredActionsAsync(type, solution, ct) : [type], Rule.Attribute);
         }
         var enclosing = model.GetEnclosingSymbol(position, ct);
         if (enclosing is INamedTypeSymbol && node.FirstAncestorOrSelf<MemberDeclarationSyntax>(m => m is not BaseTypeDeclarationSyntax) is { } member)
         {
             if (typeUsage && member is BasePropertyDeclarationSyntax or BaseFieldDeclarationSyntax && !member.Modifiers.Any(SyntaxKind.StaticKeyword))
             {
-                return [enclosing]; // a model holding one: what serializes or binds the holder reaches it, not who reads the property
+                return ([enclosing], Rule.ModelHolder); // a model holding one: what serializes or binds the holder reaches it, not who reads the property
             }
             enclosing = member is BaseFieldDeclarationSyntax field
                 ? model.GetDeclaredSymbol(field.Declaration.Variables[0], ct)
@@ -106,12 +107,12 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
         }
         if (Symbols.Member(enclosing) is not { } caller)
         {
-            return [];
+            return ([], null);
         }
         // EF model configuration runs once, for the whole context; what a statement maps matters to the queries of its entities.
         return EfModel.IsConfiguration(caller) && EfModel.StatementOf(node) is { } statement && await MappedByAsync(statement, model, ct) is { } mapped
-            ? mapped
-            : [caller];
+            ? (mapped, Rule.EfModel)
+            : ([caller], null);
     }
 
     /// <summary>
@@ -291,7 +292,7 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
                 {
                     continue;
                 }
-                foreach (var member in await CallersAtAsync(model!, token.SpanStart, typeUsage: false, ct))
+                foreach (var member in (await CallersAtAsync(model!, token.SpanStart, typeUsage: false, ct)).Members)
                 {
                     foreach (var user in tables.Contains(null) ? [member] : await ForTableAsync(member, tables.OfType<string>().ToHashSet(), ct))
                     {

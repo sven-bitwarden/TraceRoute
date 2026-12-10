@@ -175,6 +175,13 @@ Order of work:
      implementations are all in the solution, so a receiver counts only when one of them is a receiver's subtype.
      (#8349: `ApplicationCacheHostedService.Dispose` reached 108 routes through `IAmazonSimpleEmailService.Dispose`.)
      Runtime proxies (Castle, `DispatchProxy`) would break that; the server only uses them in tests.
+     A call on one of the caller's own parameters (`query.Run()` in `GetCountFromQuery<T>(IQuery<T> query)`) is
+     decided by what its callers pass (`Node.Passed`, `CallerGraph.PassingAsync`): only call sites whose argument
+     can be the walked type count, and one that passes on its own parameter carries that up a level. Unknown
+     arguments (omitted, `null`) and callers that don't call by name keep counting. Before it (2026-12-10), a
+     changed EF query's `Run` reached all 8 callers of `GetCountFromQuery`, each passing another query, and through
+     `UserService.DeleteAsync` (a `UserManager` override) six hosts' startups (#8422). Only parameters narrow:
+     a local copied from one, a field, or a lambda's parameter doesn't.
    - Actions and entry points are recorded and the walk continues past both. An entry reached through another entry
      isn't reported again (`BaseJob.Execute` behind a job's `ExecuteJobAsync`).
    - Dead ends are classified (`CallerGraph.DeadEndOf`): an ordinary method nothing calls is dead code
@@ -304,6 +311,13 @@ binaries' `main`, `untraced`, `ignored`).
 
 ## Decisions
 
+- **Every route records the rules that found it** (2026-12-10, `Rule`, `Rules`). Each step of the walk is tagged
+  with its rule (`Call`, `Dispatch`, `Serializer`, `Registration`...), and each change's start with its seed (`Sql`,
+  `ProjectFile`...). The walk keeps every step, not just the first parent, and computes per member the rules
+  *every* path takes (`needs`: without one, it isn't found) and those *any* path takes (`uses`), as a fixpoint
+  (calls recurse). The JSON lists both per endpoint and entry point; `-v` prints them. A route several changes reach
+  needs only what all of them need. Narrowings never appear on a path (they remove callers): `--without <rules>`
+  switches any rule off to measure it. So a benchmark can blame a false route on a rule, and credit a found one.
 - **No MSBuildLocator.** Roslyn 5.x's `MSBuildWorkspace` runs an out-of-proc BuildHost. Loading the server's
   `.slnx` works without it.
 - **Test projects aren't loaded by default**, so they're neither callers nor changes. They're matched by project file

@@ -9,7 +9,8 @@ public class JsonReportTests
 {
     static MemberChange Change(string display) => new(ChangeKind.Modified, display, null, null);
 
-    static RouteHit Hit(string verb, string template, string action) => new(new Route(verb, template, "Api"), action, []);
+    static RouteHit Hit(string verb, string template, string action, Rule[]? needs = null, Rule[]? uses = null) =>
+        new(new Route(verb, template, "Api"), action, [], Rules.Of(needs ?? []), Rules.Of(uses ?? needs ?? []));
 
     static Impact Traced(string display, string file, RouteHit[] routes, EntryHit[]? entries = null, Finding[]? untraced = null, Finding[]? ignored = null) =>
         new(Change(display), file, routes, entries ?? [], untraced ?? [], ignored ?? []);
@@ -22,20 +23,21 @@ public class JsonReportTests
     }
 
     [Fact]
-    public void Endpoints_GroupEveryActionAndChangeBehindTheRoute()
+    public void Endpoints_GroupEveryActionAndChangeBehindTheRoute_NeedingWhatEveryPathNeeds()
     {
         var report = new ImpactReport(
             [
-                Traced("Command.Run", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put"), Hit("POST", "/items", "ItemsController.Post")]),
-                Traced("Command.Check", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put"), Hit("PUT", "/items/{id}", "LegacyController.Put")]),
+                Traced("Command.Run", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put", [Rule.Call, Rule.Serializer]), Hit("POST", "/items", "ItemsController.Post", [Rule.Call])]),
+                Traced("Command.Check", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put", [Rule.Call], [Rule.Call, Rule.Dispatch]), Hit("PUT", "/items/{id}", "LegacyController.Put", [Rule.Call])]),
             ],
             0);
 
         var json = Write(report);
 
         Assert.Equal(
-            """[{"host":"Api","verb":"POST","template":"/items","actions":["ItemsController.Post"],"changes":["Command.Run"]},"""
-            + """{"host":"Api","verb":"PUT","template":"/items/{id}","actions":["ItemsController.Put","LegacyController.Put"],"changes":["Command.Check","Command.Run"]}]""",
+            """[{"host":"Api","verb":"POST","template":"/items","actions":["ItemsController.Post"],"changes":["Command.Run"],"needs":["Call"],"uses":["Call"]},"""
+            + """{"host":"Api","verb":"PUT","template":"/items/{id}","actions":["ItemsController.Put","LegacyController.Put"],"changes":["Command.Check","Command.Run"],"""
+            + """ "needs":["Call"],"uses":["Call","Dispatch","Serializer"]}]""".TrimStart(),
             JsonSerializer.Serialize(json.GetProperty("endpoints")));
         Assert.Equal(0, json.GetProperty("untraced").GetArrayLength());
     }
@@ -53,10 +55,10 @@ public class JsonReportTests
         var json = Write(report);
 
         Assert.Equal(
-            """[{"host":"Admin","kind":"startup","name":"Startup.ConfigureServices","changes":["Registrations.Add"]}]""",
+            """[{"host":"Admin","kind":"startup","name":"Startup.ConfigureServices","changes":["Registrations.Add"],"needs":[],"uses":[]}]""",
             JsonSerializer.Serialize(json.GetProperty("hosts")));
         Assert.Equal(
-            """[{"host":"Jobs","kind":"Quartz job","name":"NightlyJob.Execute","changes":["Notifier.Notify"]}]""",
+            """[{"host":"Jobs","kind":"Quartz job","name":"NightlyJob.Execute","changes":["Notifier.Notify"],"needs":[],"uses":[]}]""",
             JsonSerializer.Serialize(json.GetProperty("entryPoints")));
     }
 

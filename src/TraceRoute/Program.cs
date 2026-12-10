@@ -115,7 +115,8 @@ try
             SolutionLoader.Apply(loaded, repoRoot, changes.HeadOverlay.Where(f => !IsExcluded(f.Path))),
             repoRoot,
             IsExcluded,
-            options.MaxDepth);
+            options.MaxDepth,
+            options.Without);
 
         report = await analyzer.AnalyzeAsync(files, log, cancel.Token);
         log.WriteLine($"Done in {clock.Elapsed.TotalSeconds:0.0} s.");

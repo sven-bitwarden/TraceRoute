@@ -136,12 +136,15 @@ public class ImpactAnalyzerTests
     static Task<ImpactReport> AnalyzeChangeAsync(string before, string after, params (string Project, string Path, string Source)[] others) =>
         AnalyzeChangeAsync(64, before, after, others);
 
-    static async Task<ImpactReport> AnalyzeChangeAsync(int maxDepth, string before, string after, params (string Project, string Path, string Source)[] others)
+    static Task<ImpactReport> AnalyzeChangeAsync(int maxDepth, string before, string after, params (string Project, string Path, string Source)[] others) =>
+        AnalyzeChangeAsync(maxDepth, default, before, after, others);
+
+    static async Task<ImpactReport> AnalyzeChangeAsync(int maxDepth, Rules without, string before, string after, params (string Project, string Path, string Source)[] others)
     {
         const string path = "Core/Changed.cs";
         var baseSolution = TestSolution.Create([("Core", path, before), .. others, ("Api", "Api/Mvc.cs", TestSolution.MvcStubs)]);
         var headSolution = SolutionLoader.Apply(baseSolution, TestSolution.Root, [new FileVersion(path, after)]);
-        var analyzer = new ImpactAnalyzer(baseSolution, headSolution, TestSolution.Root, _ => false, maxDepth);
+        var analyzer = new ImpactAnalyzer(baseSolution, headSolution, TestSolution.Root, _ => false, maxDepth, without);
         return await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
     }
 
@@ -529,6 +532,49 @@ public class ImpactAnalyzerTests
         var report = await AnalyzeChangeAsync(before, before.Replace("""Run() => "a";""", """Run() => "b";"""), ("Api", "Api/C.cs", controller));
 
         Assert.Equal(["GET /any", "GET /cipher"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task EachRoute_RecordsTheRulesItsPathsTake_AndSwitchingOneOffChangesWhatTheyFind()
+    {
+        const string before = """
+            namespace Core;
+            public interface IQuery { int Run(); }
+            public class CipherQuery : IQuery { public int Run() => 1; public int Size { get; set; } }
+            public class CountQuery : IQuery { public int Run() => 2; }
+            public static class Repository
+            {
+                public static int Execute(IQuery query) => query.Run();
+                public static int Cipher() => Execute(new CipherQuery());
+                public static int Direct() => new CipherQuery().Run();
+                public static int Count() => Execute(new CountQuery());
+                public static string Json() => System.Text.Json.JsonSerializer.Serialize(new CipherQuery());
+            }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class QueriesController : ControllerBase
+            {
+                [HttpGet("cipher")] public int Cipher() => Core.Repository.Cipher();
+                [HttpGet("direct")] public int Direct() => Core.Repository.Direct() + new Core.CipherQuery().Size;
+                [HttpGet("count")] public int Count() => Core.Repository.Count();
+                [HttpGet("json")] public string Json() => Core.Repository.Json();
+            }
+            """;
+        var after = before.Replace("public int Run() => 1; public int Size { get; set; }", "public int Run() => 3; public int Size { get; set; } = 1;");
+
+        Task<ImpactReport> Analyze(params Rule[] without) => AnalyzeChangeAsync(64, Rules.Of(without), before, after, ("Api", "Api/C.cs", controller));
+        var all = await Analyze();
+        var needs = all.Impacts.SelectMany(i => i.Routes).GroupBy(r => r.Route.ToString())
+            .ToDictionary(g => g.Key, g => g.Aggregate(Rules.All, (rules, r) => rules.And(r.Needs)).ToString());
+
+        Assert.Equal("Call, Dispatch", needs["GET /cipher"]); // query.Run() through the interface, on a parameter that gets a CipherQuery
+        Assert.Equal("Call", needs["GET /direct"]); // Run and Size both reached by plain calls
+        Assert.Equal("Call, Serializer", needs["GET /json"]); // Size is read where a CipherQuery is serialized
+        Assert.False(needs.ContainsKey("GET /count"));
+        Assert.Equal(["GET /cipher", "GET /count", "GET /direct", "GET /json"], RoutesOf(await Analyze(Rule.ParameterNarrowing)));
+        Assert.Equal(["GET /direct", "GET /json"], RoutesOf(await Analyze(Rule.Dispatch)));
+        Assert.Equal(["GET /cipher", "GET /direct"], RoutesOf(await Analyze(Rule.Serializer)));
     }
 
     [Fact]

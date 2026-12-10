@@ -17,7 +17,8 @@ public sealed record Remark(string Reason, string? File = null, string? Member =
 /// <summary>
 /// The machine-readable result, the contract for CI. Sections:
 /// <list type="bullet">
-/// <item><c>endpoints</c>: routes that can reach a change, with the actions and changed members behind them.</item>
+/// <item><c>endpoints</c>: routes that can reach a change, with the actions and changed members behind them, and the
+/// rules (see <see cref="Rule"/>) every path to it needs and any path uses: what found it.</item>
 /// <item><c>hosts</c>: entry points that affect every request to their host (startup), so the host's whole suite applies.</item>
 /// <item><c>entryPoints</c>: other entry points that reach a change (jobs, hubs, IdentityServer, minimal-API mappers).</item>
 /// <item><c>untraced</c>: changes the tool couldn't follow to an end. Non-empty means the selection is incomplete.</item>
@@ -41,11 +42,13 @@ public static class JsonReport
     public static void Write(ImpactReport report, IEnumerable<Remark> untraced, IEnumerable<Remark> ignored, TextWriter output, Sdk.SdkReport? sdk = null)
     {
         var endpoints = report.ByRoute()
-            .Select(g => new Endpoint(g.Key.Host, g.Key.Verb, g.Key.Template, Sorted(g.Select(x => x.Hit.Action)), Sorted(g.Select(x => x.Change.Display))))
+            .Select(g => new Endpoint(g.Key.Host, g.Key.Verb, g.Key.Template, Sorted(g.Select(x => x.Hit.Action)), Sorted(g.Select(x => x.Change.Display)),
+                Needs(g.Select(x => x.Hit.Needs)), Uses(g.Select(x => x.Hit.Uses))))
             .ToList();
 
         var entries = report.ByEntry()
-            .Select(g => new Entry(g.Key.Host, g.Key.Kind, g.Key.Entry, Sorted(g.Select(x => x.Change.Display))))
+            .Select(g => new Entry(g.Key.Host, g.Key.Kind, g.Key.Entry, Sorted(g.Select(x => x.Change.Display)),
+                Needs(g.Select(x => x.Hit.Needs)), Uses(g.Select(x => x.Hit.Uses))))
             .ToList();
 
         output.WriteLine(JsonSerializer.Serialize(
@@ -73,9 +76,14 @@ public static class JsonReport
 
     static List<string> Sorted(IEnumerable<string> items) => [.. items.Distinct().Order(StringComparer.Ordinal)];
 
+    /// <summary>What every hit needs: a rule one change's path doesn't take isn't needed for the route.</summary>
+    static List<string> Needs(IEnumerable<Rules> hits) => [.. hits.Aggregate(Rules.All, (all, hit) => all.And(hit)).Each.Select(r => r.ToString())];
+
+    static List<string> Uses(IEnumerable<Rules> hits) => [.. hits.Aggregate(default(Rules), (any, hit) => any.Or(hit)).Each.Select(r => r.ToString())];
+
     sealed record Result(int Version, List<Endpoint> Endpoints, List<Entry> Hosts, List<Entry> EntryPoints, List<Remark> Untraced, List<Remark> Ignored, object? Sdk);
 
-    sealed record Endpoint(string Host, string Verb, string Template, List<string> Actions, List<string> Changes);
+    sealed record Endpoint(string Host, string Verb, string Template, List<string> Actions, List<string> Changes, List<string> Needs, List<string> Uses);
 
-    sealed record Entry(string Host, string Kind, string Name, List<string> Changes);
+    sealed record Entry(string Host, string Kind, string Name, List<string> Changes, List<string> Needs, List<string> Uses);
 }
