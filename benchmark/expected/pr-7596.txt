@@ -1,4 +1,5 @@
 # confidence: high — feature-flag removal in two classes; WebAuthnController's ctor changed (all its actions) and SsoRequestValidator is reached only through BaseRequestValidator's three IdentityServer validators
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 4 routes/entries reached only through dependency-only constructor changes (WebAuthnController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: WebAuthnController ctor (IPolicyService, IFeatureService removed), ValidateIfUserCanUsePasskeyLogin (flag branch removed),
 #   ValidateRequireSsoPolicyDisabledOrNotApplicable (removed); FeatureFlagKeys.PolicyRequirements (removed; only these two classes read it at SHA^);
@@ -16,3 +17,6 @@ POST /webauthn  [Api]
 entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
 entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
 entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

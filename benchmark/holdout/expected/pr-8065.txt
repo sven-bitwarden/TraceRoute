@@ -1,4 +1,5 @@
 # confidence: high — two removed anonymous actions, one response model whose base class changed, and a command used only by a removed action; callers grepped at SHA and SHA^
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: SendsController.Access and GetSendFileDownloadData (removed); SendsController ctor + _featureService field (IAnonymousSendCommand dropped,
 #   IFeatureService swapped from Bit.Core.Services to the SDK interface: dependency-only, so AccessUsingAuth / GetSendFileDownloadDataUsingAuth are not listed for it);
 #   SendAccessResponseModel (base class now Bit.HttpExtensions.ResponseModel instead of Bit.Core.Models.Api.ResponseModel: different ctor guard and JSON ordering attribute; doc comment);
@@ -13,3 +14,6 @@ POST /sends/{encodedSendId}/access/file/{fileId}  [Api]
 
 # --- Serialization: SendAccessResponseModel (base class changed) is returned only by AccessUsingAuth at SHA
 POST /sends/access/  [Api]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

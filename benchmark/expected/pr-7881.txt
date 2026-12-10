@@ -1,4 +1,5 @@
 # confidence: medium — Identity/Sso/startup paths are short and fully enumerated; the Admin fan-out comes from _Layout.cshtml (rendered around every full view) and RolePermissionMapping (read by RequirePermission on many actions), enumerated per action with a script and spot-checked
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 7 startup entries (Api, Admin, Billing, Identity, Scim, Sso, SeederApi), added 0 routes/entries: the changed registrations are of new services whose callers (Admin /sales-assisted-trial, Identity /accounts/register/finish) are already listed, plus a no-op TimeProvider TryAdd, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 1 routes/entries reached only through dependency-only constructor changes (RegisterUserCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: Admin: SalesAssistedTrialController (new, attribute-routed), SalesTrialInviteModel (new), Auth/Views/SalesAssistedTrial/Index.cshtml (new),
@@ -102,3 +103,6 @@ ANY /Users/Edit  [Admin]  # UsersController.Edit [V]
 POST /Users/Edit  [Admin]  # UsersController.Edit 
 POST /Users/Delete  [Admin]  # UsersController.Delete [P]
 POST /Users/ToggleNewDeviceVerification  [Admin]  # UsersController.ToggleNewDeviceVerification [P]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

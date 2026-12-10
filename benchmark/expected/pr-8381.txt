@@ -1,4 +1,5 @@
 # confidence: high — one behavioural change site (Saml2OptionsExtensions.CouldHandleAsync), whose only caller is SsoAuthenticationMiddleware.Invoke (git grep at SHA); the rest is file moves and new helpers called only from it
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: Saml2OptionsExtensions.CouldHandleAsync (WantAssertionsSigned branch now flag-gated: PM42982 on -> Saml2AssertionSignatureVerifier.EnsureAssertionsSigned);
 #   Saml2AssertionSignatureVerifier (new: EnsureAssertionsSigned, IsAuthnResponse, GetAssertionElements, IsSignedByIdentityProvider, HasErrorStatus);
 #   Saml2EncryptedAssertionDecryptor (new: static DecryptMethod reflection, TryDecryptAssertion); Saml2ResponseTypes (new consts); FeatureFlagKeys.PM42982_WantAssertionsSigned (new const);
@@ -9,3 +10,6 @@
 # SsoAuthenticationMiddleware.Invoke -> Saml2Options.CouldHandleAsync -> EnsureAssertionsSigned -> IsSignedByIdentityProvider -> Saml2EncryptedAssertionDecryptor.TryDecryptAssertion
 # Runs on every Sso request; the changed code only on SAML ACS posts under /saml2/{scheme} when the org wants signed assertions (Sustainsys handler endpoints, not controller routes).
 entry SsoAuthenticationMiddleware.Invoke  [middleware]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

@@ -40,6 +40,9 @@ if *some* request to it can execute the changed code. Follow:
 - **model binding and serialization**: a changed request model (property, validation, `IValidatableObject.Validate`,
   ctor) reaches every action that binds it (parameter type, also nested inside another bound model). A changed
   response model reaches every action that returns it (directly or nested).
+- **feature-flag keys** (rule since 2026-12-10, third): adding, removing or changing a `FeatureFlagKeys` constant (or one
+  of another `[FlagKeyCollection]` class) changes the flags `IFeatureService.GetAll` returns, by reflection or a source
+  generator, so it reaches `GET /config  [Api]` (`ConfigResponseModel.FeatureStates`), besides whatever reads the constant.
 - **framework callbacks**: members called by the framework, not by code (options setup/validators, token providers,
   Identity stores, `IOperationFilter`, `ToString` used in logging, EF `OnModelCreating`/entity configurations) reach
   whatever uses the type that registers/uses them. If that's only its DI registration, see the next rule.

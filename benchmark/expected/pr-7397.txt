@@ -1,7 +1,11 @@
 # confidence: high — one action body changed (flag branch removed); the constructor change only drops injected dependencies
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: Scim UsersController.Put (feature-flag check and v1 revoke branch removed, now always IRevokeOrganizationUserCommandV2);
 #   UsersController ctor (drops IRevokeOrganizationUserCommand v1 and IFeatureService; dependency-only, reaches nothing per the constructor rule);
 #   FeatureFlagKeys.ScimRevokeV2 (removed; only UsersController.Put read it at SHA^).
 
 # Scim UsersController [Route("v2/{organizationId}/users")] Put [HttpPut("{id}")]
 PUT /v2/{organizationId}/users/{id}  [Scim]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

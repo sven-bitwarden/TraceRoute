@@ -1,4 +1,5 @@
 # confidence: high — tiny change, every changed identifier grepped at 810db837a6; no controller or minimal API reaches any changed C# member
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # PR 9020 (810db837a6): reverse Premium trial flag + User columns. Expected: ZERO HTTP routes.
 #
 # Changed non-test C# members: ReversePremiumTrialGroup enum members, FeatureFlagKeys.PM35254_ReversePremiumTrial (unreferenced),
@@ -17,3 +18,6 @@ entry PresetCommand.ExecuteAsync  [CLI]
 #   - DatabaseContext.OnModelCreating -> ApplyConfigurationsFromAssembly -> UserEntityTypeConfiguration.Configure (EF reflection, every EF host)
 #   - Dapper/AutoMapper reflection over User props; User_Create/User_Update/UserView SQL changes (non-C#)
 # SeederApi POST /seed does NOT reach UserBulkRow.From (Scenes don't use recipes/BulkCommitter).
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

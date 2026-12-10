@@ -1,4 +1,5 @@
 # confidence: high — the PAM surface is self-contained: each changed command has exactly one caller (an endpoint handler), and the handlers are only resolved by the PAM minimal-API lambdas mapped in PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure)
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 1 startup entry (Api), added 0 routes/entries: AddPamServices only registers new services (audit handler, queries, IAccessAuditEventEmitter) whose callers are already listed, DI-registration rule of 2026-12-10; prompted by TraceRoute's output: no
 # changed 2026-12-10: removed 12 routes/entries reached only through dependency-only constructor changes (AccessRuleEndpointsHandler, DecideAccessRequestCommand, ActivateAccessRequestCommand, CancelAccessRequestCommand, RevokeAccessLeaseCommand, RequestLeaseExtensionCommand, SubmitAccessRequestCommand, Create/Update/DeleteAccessRuleCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: new AuditEndpoints.MapAuditEndpoints + AuditEndpointsHandler.GetTrail/GetItems, AccessAuditTrailRequirement, AccessAuditRangeRequestModel,
@@ -45,3 +46,6 @@ entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]  # called from Api S
 # No startup entry (DI-registration rule): AddPamServices only registers new services (AuditEndpointsHandler,
 # IListAccessAuditTrailQuery, IListAccessAuditItemsQuery, IAccessAuditEventEmitter), whose callers are the audit
 # routes and the changed commands' routes listed above.
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

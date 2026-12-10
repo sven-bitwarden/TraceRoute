@@ -1,4 +1,5 @@
 # confidence: high — change is confined to two Api controllers plus a static helper (PartialCipherSupport.IsSupportedBy) with exactly two call sites; intra-controller private-helper closure enumerated mechanically and spot-checked
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: PartialCipherSupport.IsSupportedBy/_minimumVersion/MeetsMinimumVersion (Core),
 #   Constants.PamPartialCipherMinimumVersion, FeatureFlagKeys.PamBrowserPartialCiphers (new consts, used only here),
 #   CiphersController ctor/_featureService (ctor only stores) + ClientSupportsPartialCiphers property,
@@ -64,3 +65,6 @@ POST /ciphers/share  [Api]
 # Not reached (no ClientSupportsPartialCiphers path): delete/delete-admin/bulk delete, move, purge,
 #   bulk-collections, attachment renew/get/download/share/azure-validate, PostFileForExistingAttachment.
 # CiphersController ctor change only stores IFeatureService; no ctor-only routes added.
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

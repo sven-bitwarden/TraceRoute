@@ -1,4 +1,5 @@
 # confidence: high — changes are confined to four actions of two controllers plus a new response model and a new static helper only they call
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: SlackIntegrationController.RedirectAsync (returns OrganizationIntegrationOAuthRedirectResponseModel), CreateAsync (nullable code/state, new error param, redirects to vault),
 #   RedirectToVault (new private); same for TeamsIntegrationController.RedirectAsync/CreateAsync/RedirectToVault;
 #   OrganizationIntegrationOAuthRedirectResponseModel (new); IntegrationOAuthCallbackRedirect (new static class, BuildUrl + consts);
@@ -13,3 +14,6 @@ GET /organizations/integrations/slack/create  [Api]
 # --- TeamsIntegrationController ([Route("organizations")]) ---
 GET /organizations/{organizationId:guid}/integrations/teams/redirect  [Api]
 GET /organizations/integrations/teams/create  [Api]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

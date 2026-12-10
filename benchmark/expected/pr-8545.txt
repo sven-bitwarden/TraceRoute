@@ -1,4 +1,5 @@
 # confidence: high — everything changed sits on one Admin controller: SalesAssistedTrialController (GET/POST Index), its model and view, and ISendSalesAssistedTrialInvitationCommand, whose only production caller is that controller (git grep at SHA)
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: SalesAssistedTrialController.Index (GET default Products, POST passes model.Products), SalesAssistedTrialInviteModel.Products
 #   (was Product) + Validate, Views/SalesAssistedTrial/Index.cshtml (checkboxes, feature flag), SendSalesAssistedTrialInvitationCommand.HandleAsync
 #   + ValidatePrivilegedControlsConfiguration (new), SalesAssistedTrialInvitationEmailView.Route (and doc comments),
@@ -9,3 +10,6 @@
 GET /sales-assisted-trial  [Admin]
 # POST binds SalesAssistedTrialInviteModel (Validate changed), calls ISendSalesAssistedTrialInvitationCommand.HandleAsync -> email view Route, re-renders Index.cshtml
 POST /sales-assisted-trial  [Admin]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

@@ -1,4 +1,5 @@
 # confidence: high — there is one short call chain (Sso SsoAuthenticationMiddleware.Invoke -> Saml2OptionsExtensions.CouldHandleAsync -> new CouldHandleWithOaepGateAsync/CouldHandleLegacyAsync -> EnsureAcceptedKeyTransportAlgorithms, NoopCookieManager), and no controller action calls any changed member.
+# changed 2026-12-10: added GET /config [Api]: the PR adds or removes a FeatureFlagKeys constant, which changes the flags IFeatureService.GetAll returns (ConfigResponseModel.FeatureStates), feature-flag-key rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: Saml2OptionsExtensions.CouldHandleAsync (modified), CouldHandleLegacyAsync (new, the old body), CouldHandleWithOaepGateAsync (new);
 #   Saml2EncryptedAssertionInspector.EnsureAcceptedKeyTransportAlgorithms, KeyTransportAlgorithmNotAcceptedMessage, _dsigNamespace and private helpers (new);
 #   NoopCookieManager (new class; CouldHandleWithOaepGateAsync creates it and passes it to Sustainsys ToHttpRequestData, so Sustainsys code calls its methods);
@@ -29,3 +30,6 @@ entry SsoAuthenticationMiddleware.Invoke  [middleware]
 # GET /now  [Sso]
 # minimal-api GET /version  [Sso]
 # entry Startup.Configure  [minimal API]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]
