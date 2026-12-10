@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace TraceRoute.Sdk;
 
@@ -19,7 +20,7 @@ public readonly record struct Token(string Text, Pos Pos, bool IsLiteral = false
 /// <see cref="Text"/> is its tokens without comments, for comparing two versions; for an impl, trait, module or extern
 /// block it's only the attributes and header, and the members are <see cref="Children"/>.
 /// </summary>
-public sealed record RustItem(
+public sealed partial record RustItem(
     string Kind,
     string Name,
     Pos NamePos,
@@ -39,7 +40,11 @@ public sealed record RustItem(
     /// <summary>Test code: <c>#[cfg(test)]</c> (alone or in an <c>all(...)</c>) or a test attribute.</summary>
     public bool IsTest => Attributes.Any(a =>
         a is "# [ test ]" or "# [ wasm_bindgen_test ]" || a.EndsWith(": : test ]", StringComparison.Ordinal) || a.StartsWith("# [ cfg ( test", StringComparison.Ordinal)
-        || a.StartsWith("# [ cfg ( all ( test", StringComparison.Ordinal));
+        || a.StartsWith("# [ cfg ( all ( test", StringComparison.Ordinal) || TestSupport().IsMatch(a));
+
+    /// <summary><c>#[cfg(any(test, feature = "test-support"))]</c>: test helpers that the bindings don't enable.</summary>
+    [GeneratedRegex(@"^# \[ cfg \( any \( test , feature = ""[\w-]*test[\w-]*"" \) \) \]$")]
+    private static partial Regex TestSupport();
 
     public IEnumerable<RustItem> Descendants() => Children.SelectMany(child => child.Descendants().Prepend(child));
 }

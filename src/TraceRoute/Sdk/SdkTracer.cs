@@ -65,6 +65,12 @@ public sealed class SdkTracer(RustWorkspace workspace)
                 // destructor: that runs wherever the type's values go out of scope.
                 Trace(change.Display, change.Path, types);
             }
+            else if (change.Old is null && change.Impl?.Trait is { } trait && change.Item.Kind == "fn"
+                && workspace.DynTraitMethods(trait, change.Item.Name).ToList() is [_, ..] methods)
+            {
+                // Nor a new impl of a trait held as dyn: changed code registers it, and it runs wherever code calls through it.
+                Trace(change.Display, change.Path, methods);
+            }
             else if (change.Old is null)
             {
                 Ignored("added: whatever calls it changed too", change.Path, change.Display);

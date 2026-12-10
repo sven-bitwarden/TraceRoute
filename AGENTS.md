@@ -215,7 +215,8 @@ binaries' `main`, `untraced`, `ignored`).
   the head's new code is only called by changes, which are traced themselves; removed and modified items are traced
   where they were. An added item is `ignored` ("whatever calls it changed too") unless it's an export (reported
   directly) or a `Drop` impl (it runs wherever its type's values die): code that compiled without a trait impl can't
-  call it.
+  call it. Except an added method of an impl of a trait the base holds as `dyn` (`UnlockHandler`): changed code
+  registers it, and it runs from the base's calls through the trait (`RustWorkspace.DynTraitMethods`; #1718).
 - **`RustSource`** is a small lexer and item parser (fn, struct, enum, trait, impl with its trait and self type, mod,
   use, const, static, macro_rules, item-level macro calls, extern blocks; attributes, `pub`, spans). It matches 99% of
   SCIP's definitions; the rest are macro-generated. `RustDiff` compares items by kind and name (an impl by its whole
@@ -228,10 +229,22 @@ binaries' `main`, `untraced`, `ignored`).
   - a field's or variant's type: variants always; fields only of types that serialization or the FFI reads (derive
     serde/Tsify, uniffi or wasm attributes), so a service struct's private `Arc<dyn Repository>` field doesn't make
     every user of the service a caller of the repository;
-  - a trait impl method's self type (only a workspace type): `?`'s `From`, `.try_into()`, `Display`, generic helpers
-    like `KeyStore::decrypt` name no impl, so the method runs wherever its type is used; and the trait's method when
-    the trait is used as `dyn` somewhere (a workspace trait only), since calls through it reach every impl.
+  - for a trait impl method, when calls through the trait's method can reach it (`Dispatches`: a workspace trait held
+    as `dyn` somewhere, or with this as its only non-test impl, so generic code `C: Trait` can only mean it): the
+    trait's method, and nothing else. Concrete calls resolve to the impl's own method, so the trait method's callers
+    are exactly the dynamic and generic ones. Adding the self type here too (as before 2026-12-10) reached every user
+    of `IpcClientImpl` or `Client`: about 1,140 of 3,478 false exports on the tuning set.
+  - otherwise the self type (only a workspace type): `?`'s `From`, `.try_into()`, `Display`, generic helpers like
+    `KeyStore::decrypt<T: Decryptable>` name no impl, so the method runs wherever its type is used. Plus calls from
+    blanket adapters over the trait (`impl<H: RpcHandler> ErasedRpcHandler for H`), which erase the type behind
+    another trait (held as `dyn`, so a handler runs from `JsIpcClient.start`). Other generic code isn't followed: it's
+    called with other types too (following every generic caller: 487 more false, nothing more found).
   - Symbols outside the workspace (std's `String`, `Debug::fmt`) are never walked: their references are everywhere.
+- **Proc macros can hide definitions.** `#[bitwarden_ffi::wasm_export]` on an impl leaves its methods without SCIP
+  definitions (references in their bodies remain). `RustFile.Symbol` names them as rust-analyzer would
+  (`module/impl#[Type]method().`, from the self type's symbol), so they're exports and callers again (#1229).
+- **Test code**: `#[cfg(test)]`, `#[test]`, `tests/`, and `#[cfg(any(test, feature = "...test..."))]` test-support
+  helpers, which the bindings don't enable (a fake `CryptoProvider` there made the real one look like one of two).
 - **Exports** (`RustFile.Exports`): `pub fn`s of an inherent impl, and free `pub fn`s, marked `#[wasm_bindgen]` (also
   in `cfg_attr`), `#[bitwarden_ffi::wasm_export]` (wasm), or `#[uniffi::export]` (not `with_foreign` traits, which
   Swift/Kotlin implement). Not `extern` blocks or `wasm_import`s (JavaScript that Rust calls). The walk continues past

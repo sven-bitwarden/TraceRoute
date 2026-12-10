@@ -19,6 +19,11 @@ public sealed class RustFile(string path, string text, ScipIndex? index)
     /// <summary>Test code by location: a tests/, benches/ or examples/ folder.</summary>
     public bool IsTestFile { get; } = Regex.IsMatch(path, @"(^|/)(tests|benches|examples)/");
 
+    /// <summary>The source from <paramref name="start"/> up to <paramref name="end"/>, such as an item's signature.</summary>
+    public string Between(Pos start, Pos end) => start.Line == end.Line
+        ? Lines[start.Line][start.Column..end.Column]
+        : string.Join('\n', [Lines[start.Line][start.Column..], .. Lines[(start.Line + 1)..end.Line], Lines[end.Line][..end.Column]]);
+
     /// <summary>The items containing <paramref name="pos"/>, outermost first.</summary>
     public List<RustItem> Chain(Pos pos)
     {
@@ -34,11 +39,21 @@ public sealed class RustFile(string path, string text, ScipIndex? index)
         var symbol = index?.DefinitionsByPath.GetValueOrDefault(path)?
             .FirstOrDefault(d => d.Name.Line == item.NamePos.Line && d.Symbol.EndsWith(suffix, StringComparison.Ordinal) && Scip.Name(d.Symbol) == item.Name)?.Symbol;
         if (symbol is not null || item.Kind != "fn" || index is null) return symbol;
-        // A trait method under #[automock] has no definition of its own (the mock's claims its name), only references.
         var chain = Chain(item.NamePos);
-        return chain.Count > 1 && chain[^2].Kind == "trait" && Symbol(chain[^2]) is { } trait && index.References.ContainsKey($"{trait}{item.Name}().")
-            ? $"{trait}{item.Name}()."
-            : null;
+        var parent = chain.Count > 1 ? chain[^2] : null;
+        // A trait method under #[automock] has no definition of its own (the mock's claims its name), only references.
+        if (parent?.Kind == "trait" && Symbol(parent) is { } trait && index.References.ContainsKey($"{trait}{item.Name}()."))
+        {
+            return $"{trait}{item.Name}().";
+        }
+        // Neither has a method of an impl a proc macro rewrote (#[bitwarden_ffi::wasm_export]): it gets the symbol
+        // rust-analyzer would give it, after the self type's module, so references in its body still have a caller.
+        if (parent is { Kind: "impl", Trait: null } && ReferenceAt(parent.SelfPos) is { } self)
+        {
+            var descriptors = Scip.Descriptors(self);
+            return $"{self[..^descriptors.Length]}{descriptors[..(descriptors.LastIndexOf('/') + 1)]}impl#[{parent.Name}]{item.Name}().";
+        }
+        return null;
     }
 
     /// <summary>The symbol referenced at a position, such as an impl's trait or self type.</summary>
@@ -94,6 +109,7 @@ public sealed class RustWorkspace
 {
     readonly Dictionary<string, List<string>> callers = [];
     readonly Dictionary<string, bool> dynTraits = [];
+    readonly Dictionary<string, int> impls = [];
     readonly HashSet<string> shipped;
 
     public RustWorkspace(ScipIndex index, IReadOnlyDictionary<string, string> sources)
@@ -132,28 +148,15 @@ public sealed class RustWorkspace
     /// without code naming the field); variants always.</item>
     /// <item>for a method of a trait impl, its self type: implicit calls (<c>?</c>'s <c>From</c>, <c>try_into</c>,
     /// <c>Display</c>, <c>Drop</c>, generic helpers like <c>KeyStore::decrypt</c>) run wherever the type is used. And the
-    /// trait's method when the trait is used as <c>dyn</c>: calls through it reach every impl.</item>
+    /// trait's method when a call through it can run this impl (see <see cref="Dispatches"/>), or else the calls to it
+    /// from code generic over the trait.</item>
     /// </list>
     /// </summary>
     public IReadOnlyList<string> Callers(string symbol)
     {
         if (callers.TryGetValue(symbol, out var cached)) return cached;
         var result = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var reference in Index.References.GetValueOrDefault(symbol) ?? [])
-        {
-            if (!Files.TryGetValue(reference.Path, out var file) || file.IsTestFile) continue;
-            var chain = file.Chain(reference.Pos);
-            if (chain.Any(i => i.IsTest) || chain.LastOrDefault() is null or { Kind: "use" }) continue;
-            var inner = chain[^1];
-            if (inner.Kind == "impl" && reference.Pos < inner.BodyStart)
-            {
-                result.UnionWith(inner.Children.Where(c => c.Kind == "fn").Select(file.Symbol).OfType<string>());
-                continue;
-            }
-            var definition = Index.Enclosing(reference.Path, reference.Pos);
-            var enclosing = definition is not null && inner.Contains(definition.Start) ? definition.Symbol : file.Symbol(inner);
-            if (enclosing is not null && enclosing != symbol) result.Add(enclosing);
-        }
+        foreach (var reference in Index.References.GetValueOrDefault(symbol) ?? []) result.UnionWith(Users(reference, symbol, null));
 
         var descriptors = Scip.Descriptors(symbol);
         if (Scip.Parent(symbol) is { } parent && (descriptors.EndsWith('#') || IsData(parent)))
@@ -162,11 +165,43 @@ public sealed class RustWorkspace
         }
         if (TraitImpl(symbol) is var (self, trait))
         {
-            if (self is not null && Index.Definitions.ContainsKey(self)) result.Add(self);
-            if (trait is not null && Index.Definitions.ContainsKey(trait) && IsUsedAsDyn(trait)) result.Add($"{trait}{Scip.Name(symbol)}().");
+            var method = trait is not null && Index.Definitions.ContainsKey(trait) ? $"{trait}{Scip.Name(symbol)}()." : null;
+            if (method is not null && Dispatches(trait!))
+            {
+                result.Add(method);
+            }
+            else
+            {
+                if (self is not null && Index.Definitions.ContainsKey(self)) result.Add(self);
+                foreach (var reference in method is null ? [] : Index.References.GetValueOrDefault(method) ?? []) result.UnionWith(Users(reference, method!, Scip.Name(trait!)));
+            }
         }
         return callers[symbol] = [.. result];
     }
+
+    /// <summary>
+    /// The items whose code holds a reference to <paramref name="symbol"/>, outside tests and <c>use</c>. With
+    /// <paramref name="bound"/>, only in blanket impls over that trait (<c>impl&lt;H: Bound&gt; Erased for H</c>): the
+    /// adapters that erase a type behind another trait, so calls through that one can run any impl of the bound. Other
+    /// generic code (<c>KeyStore::encrypt&lt;T: Bound&gt;</c>, <c>impl&lt;T: Bound&gt; Bound for Option&lt;T&gt;</c>) is
+    /// called with other types too, and where it's called with this one the self type is named.
+    /// </summary>
+    IEnumerable<string> Users(ScipReference reference, string symbol, string? bound)
+    {
+        if (!Files.TryGetValue(reference.Path, out var file) || file.IsTestFile) return [];
+        var chain = file.Chain(reference.Pos);
+        if (chain.Any(i => i.IsTest) || chain.LastOrDefault() is null or { Kind: "use" }) return [];
+        if (bound is not null && !chain.Any(i => i.Kind == "impl" && IsBlanket(file.Between(i.Start, i.BodyStart), i.Name, bound))) return [];
+        var inner = chain[^1];
+        if (inner.Kind == "impl" && reference.Pos < inner.BodyStart) return inner.Children.Where(c => c.Kind == "fn").Select(file.Symbol).OfType<string>();
+        var definition = Index.Enclosing(reference.Path, reference.Pos);
+        var enclosing = definition is not null && inner.Contains(definition.Start) ? definition.Symbol : file.Symbol(inner);
+        return enclosing is not null && enclosing != symbol ? [enclosing] : [];
+    }
+
+    /// <summary>Whether an impl's header makes its self type a type parameter bound by <paramref name="bound"/>.</summary>
+    static bool IsBlanket(string header, string self, string bound) =>
+        Regex.IsMatch(header, $@"\bimpl\s*<[^>]*\b{Regex.Escape(self)}\b") && Regex.IsMatch(header, $@"\b{Regex.Escape(self)}\s*:[^{{;]*?\b{Regex.Escape(bound)}\b");
 
     /// <summary>For a method in <c>impl Trait for Type</c>: the type's and the trait's symbols.</summary>
     (string? Self, string? Trait)? TraitImpl(string symbol)
@@ -176,6 +211,22 @@ public sealed class RustWorkspace
         var impl = file.Chain(definition.Name).LastOrDefault(i => i.Kind == "impl");
         if (impl?.Trait is null) return null;
         return (file.ReferenceAt(impl.SelfPos), file.ReferenceAt(impl.TraitPos));
+    }
+
+    /// <summary>
+    /// Whether a call through the trait's method can run this impl's: code holds the trait as <c>dyn Trait</c>, or this
+    /// is its only impl outside tests, so generic code (<c>C: Trait</c>) has no other to call.
+    /// </summary>
+    bool Dispatches(string trait)
+    {
+        if (IsUsedAsDyn(trait)) return true;
+        if (!impls.TryGetValue(trait, out var count))
+        {
+            impls[trait] = count = (Index.References.GetValueOrDefault(trait) ?? []).Count(r =>
+                Files.TryGetValue(r.Path, out var file) && !file.IsTestFile && file.Chain(r.Pos) is var chain
+                && chain.LastOrDefault() is { Kind: "impl" } impl && impl.TraitPos == r.Pos && !chain.Any(i => i.IsTest));
+        }
+        return count == 1;
     }
 
     /// <summary>Whether code holds the trait as <c>dyn Trait</c> anywhere, so a call can reach any impl.</summary>
@@ -188,6 +239,14 @@ public sealed class RustWorkspace
         return dynTraits[trait] = dyn;
     }
 
+    /// <summary>
+    /// The method <paramref name="method"/> of the traits named <paramref name="trait"/> that code holds as <c>dyn</c>:
+    /// where a method of a new impl runs from, once changed code registers it.
+    /// </summary>
+    public IEnumerable<string> DynTraitMethods(string trait, string method) =>
+        TypesNamed(trait[(trait.LastIndexOf(':') + 1)..]).Where(IsUsedAsDyn).Select(t => $"{t}{method}().")
+            .Where(m => Index.Definitions.ContainsKey(m) || Index.References.ContainsKey(m));
+
     /// <summary>A type that serialization or the FFI reads field by field: derives serde or tsify, or is a uniffi or wasm type.</summary>
     bool IsData(string type)
     {
@@ -198,5 +257,5 @@ public sealed class RustWorkspace
 
     /// <summary>Type definitions with this name: an added impl's self type, which the index of the base can't resolve.</summary>
     public IEnumerable<string> TypesNamed(string name) =>
-        Index.Definitions.Keys.Where(s => s.EndsWith($"/{name}#", StringComparison.Ordinal) && !Scip.IsModule(s));
+        Index.Definitions.Keys.Where(s => s.EndsWith('#') && Scip.Name(s) == name && Scip.Parent(s) is null && !Scip.Descriptors(s).Contains(']'));
 }

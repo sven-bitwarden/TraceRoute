@@ -65,6 +65,13 @@ public class RustSourceTests
         Assert.True(items[6].Children.Single().IsTest);
     }
 
+    [Theory]
+    [InlineData("#[cfg(any(test, feature = \"test-support\"))]", true)]
+    [InlineData("#[cfg(any(test, feature = \"wasm\"))]", false)]
+    [InlineData("#[cfg(feature = \"test-support\")]", false)]
+    public void TestSupportCode_IsTestCode(string attribute, bool isTest) =>
+        Assert.Equal(isTest, RustSource.Parse($"{attribute}\npub struct Fake;").Single().IsTest);
+
     [Fact]
     public void Exports_AreThePublicFunctionsOfMarkedImplsAndFunctions_NotImportsOrForeignTraits()
     {

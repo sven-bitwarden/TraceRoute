@@ -118,4 +118,110 @@ public class SdkTracerTests
 
         Assert.Equal(["PinClient.set  [wasm]"], Exports(tracer.Report()));
     }
+
+    [Fact]
+    public void TraitWithOneImpl_IsCalledThroughGenericCode_AndAProcMacroImplsMethodsStillExport()
+    {
+        const string Ipc = """
+            pub trait Crypto { fn send(&self); }
+            pub struct Noise;
+            impl Crypto for Noise { fn send(&self) { } }
+            pub trait Client { fn send(&self); }
+            pub struct ClientImpl<C> { crypto: C }
+            impl<C> Client for ClientImpl<C> where C: Crypto { fn send(&self) { self.crypto.send() } }
+            pub struct JsClient { client: Box<dyn Client> }
+            #[bitwarden_ffi::wasm_export]
+            impl JsClient {
+                pub fn new() -> JsClient { JsClient { client: Box::new(ClientImpl { crypto: Noise }) } }
+                pub fn send(&self) { self.client.send() }
+            }
+            """;
+        const string Path = "crates/ipc/src/lib.rs";
+        var index = new ScipBuilder() // rust-analyzer has no definitions for the methods #[wasm_export] rewrites
+            .Define(Path, Ipc, "Crypto", "ipc Crypto#").Define(Path, Ipc, "Noise", "ipc Noise#")
+            .Define(Path, Ipc, "Client", "ipc Client#").Define(Path, Ipc, "ClientImpl", "ipc ClientImpl#").Define(Path, Ipc, "JsClient", "ipc JsClient#")
+            .DefineAt(Path, Ipc, "send(&self); }", "ipc Crypto#send().")
+            .DefineAt(Path, Ipc, "send(&self) { }", "ipc impl#[Noise][Crypto]send().")
+            .DefineAt(Path, Ipc, "send(&self) { self.crypto", "ipc impl#[ClientImpl][Client]send().")
+            .Reference(Path, Ipc, "Crypto for", "ipc Crypto#").Reference(Path, Ipc, "Noise {", "ipc Noise#")
+            .Reference(Path, Ipc, "Client for", "ipc Client#").Reference(Path, Ipc, "ClientImpl<C> where", "ipc ClientImpl#")
+            .Reference(Path, Ipc, "Crypto { fn send(&self) { self", "ipc Crypto#")
+            .Reference(Path, Ipc, "send() } }", "ipc Crypto#send().")
+            .Reference(Path, Ipc, "Client> }", "ipc Client#")
+            .Reference(Path, Ipc, "JsClient {\n", "ipc JsClient#")
+            .Reference(Path, Ipc, "Noise }", "ipc Noise#")
+            .Reference(Path, Ipc, "send() }\n}", "ipc Client#send().")
+            .Build();
+        var tracer = new SdkTracer(new RustWorkspace(index, new Dictionary<string, string> { [Path] = Ipc }));
+
+        tracer.Trace("Noise::send", Path, ["rust-analyzer cargo ipc 1.0.0 impl#[Noise][Crypto]send()."]);
+
+        // Not JsClient.new: it names Noise, but the one impl's callers are the calls through the trait.
+        var hit = Assert.Single(tracer.Report().Hits);
+        Assert.Equal("JsClient.send  [wasm]", hit.Export.ToString());
+        Assert.Equal(["JsClient::send", "Client::send", "ClientImpl::send", "Crypto::send", "Noise::send"], hit.Chain);
+    }
+
+    const string Handlers = """
+        pub trait Handler { fn handle(&self); }
+        pub trait Erased { fn handle(&self); }
+        impl<H> Erased for H where H: Handler { fn handle(&self) { Handler::handle(self) } }
+        pub struct Registry { handlers: Vec<Box<dyn Erased>> }
+        impl Registry { fn run(&self) { for h in &self.handlers { h.handle() } } }
+        #[bitwarden_ffi::wasm_export]
+        impl IpcClient {
+            pub fn start(&self) { self.registry.run() }
+            pub fn register(&self) { self.registry.add(Discover) }
+        }
+        pub struct Discover;
+        impl Handler for Discover { fn handle(&self) { } }
+        pub struct Other;
+        impl Handler for Other { fn handle(&self) {} }
+        """;
+
+    static RustWorkspace HandlerWorkspace() => new(new ScipBuilder()
+        .Define("crates/ipc/src/lib.rs", Handlers, "Handler", "ipc Handler#").Define("crates/ipc/src/lib.rs", Handlers, "Erased", "ipc Erased#")
+        .Define("crates/ipc/src/lib.rs", Handlers, "Discover", "ipc Discover#").Define("crates/ipc/src/lib.rs", Handlers, "Other", "ipc Other#")
+        .Define("crates/ipc/src/lib.rs", Handlers, "run", "ipc impl#[Registry]run().")
+        .Define("crates/ipc/src/lib.rs", Handlers, "start", "ipc impl#[IpcClient]start().")
+        .Define("crates/ipc/src/lib.rs", Handlers, "register", "ipc impl#[IpcClient]register().")
+        .DefineAt("crates/ipc/src/lib.rs", Handlers, "handle(&self); }\npub trait", "ipc Handler#handle().")
+        .DefineAt("crates/ipc/src/lib.rs", Handlers, "handle(&self); }\nimpl", "ipc Erased#handle().")
+        .DefineAt("crates/ipc/src/lib.rs", Handlers, "handle(&self) { Handler", "ipc impl#[H][Erased]handle().")
+        .DefineAt("crates/ipc/src/lib.rs", Handlers, "handle(&self) { } }", "ipc impl#[Discover][Handler]handle().")
+        .Reference("crates/ipc/src/lib.rs", Handlers, "Handler for Discover", "ipc Handler#").Reference("crates/ipc/src/lib.rs", Handlers, "Discover {", "ipc Discover#")
+        .Reference("crates/ipc/src/lib.rs", Handlers, "Handler for Other", "ipc Handler#")
+        .Reference("crates/ipc/src/lib.rs", Handlers, "Erased for H", "ipc Erased#").Reference("crates/ipc/src/lib.rs", Handlers, "Handler { fn handle(&self) { Handler", "ipc Handler#")
+        .Reference("crates/ipc/src/lib.rs", Handlers, "handle(self)", "ipc Handler#handle().")
+        .Reference("crates/ipc/src/lib.rs", Handlers, "Erased>>", "ipc Erased#")
+        .Reference("crates/ipc/src/lib.rs", Handlers, "handle() }", "ipc Erased#handle().")
+        .Reference("crates/ipc/src/lib.rs", Handlers, "run() }", "ipc impl#[Registry]run().")
+        .Reference("crates/ipc/src/lib.rs", Handlers, "Discover) }", "ipc Discover#")
+        .Build(), new Dictionary<string, string> { ["crates/ipc/src/lib.rs"] = Handlers });
+
+    [Fact]
+    public void ImplOfATraitWithManyImpls_IsCalledThroughABlanketAdapterHeldAsDyn()
+    {
+        var tracer = new SdkTracer(HandlerWorkspace());
+
+        tracer.Trace("Discover::handle", null, ["rust-analyzer cargo ipc 1.0.0 impl#[Discover][Handler]handle()."]);
+
+        // register names Discover (the self type); start runs it through the adapter and the dyn registry.
+        Assert.Equal(["IpcClient.register  [wasm]", "IpcClient.start  [wasm]"], Exports(tracer.Report()));
+        Assert.Equal(["IpcClient::start", "Registry::run", "Erased::handle", "H::handle", "Discover::handle"],
+            tracer.Report().Hits.Single(h => h.Export.Name == "IpcClient.start").Chain);
+    }
+
+    [Fact]
+    public void AddedImplOfATraitHeldAsDyn_RunsWhereCodeCallsThroughIt()
+    {
+        var workspace = HandlerWorkspace();
+        var head = Handlers + "pub struct Direct;\nimpl Erased for Direct { fn handle(&self) { } }\n";
+        var tracer = new SdkTracer(workspace);
+
+        tracer.TraceChanges(RustDiff.Compare("crates/ipc/src/lib.rs", workspace.Files["crates/ipc/src/lib.rs"].Items, RustSource.Parse(head)), null);
+
+        Assert.Equal(["IpcClient.start  [wasm]"], Exports(tracer.Report()));
+    }
 }
+
