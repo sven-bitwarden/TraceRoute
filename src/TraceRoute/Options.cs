@@ -16,7 +16,7 @@ public sealed record Options(
     string? SdkPath = null,
     bool NoCache = false,
     bool AllRoutes = false,
-    Analysis.Rules Without = default)
+    Tracing.Rules Without = default)
 {
     public const string Usage = """
         Usage:
@@ -47,7 +47,7 @@ public sealed record Options(
     {
         string? repo = null, solution = null, json = null, routes = null, sdk = null;
         var (includeTests, verbose, maxDepth, noCache, allRoutes) = (false, false, 64, false, false);
-        var without = new Analysis.Rules();
+        var without = new Tracing.Rules();
         var positional = new List<string>();
 
         for (var i = 0; i < args.Length; i++)
@@ -67,9 +67,9 @@ public sealed record Options(
                 case "--all-routes": allRoutes = true; break;
                 case "-v" or "--verbose": verbose = true; break;
                 case "--without":
-                    without = Analysis.Rules.Of(Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(name =>
-                        Enum.TryParse<Analysis.Rule>(name, ignoreCase: true, out var rule) ? rule
-                        : throw new ArgumentException($"Unknown rule {name}; one of: {string.Join(", ", Enum.GetNames<Analysis.Rule>())}.")));
+                    without = Tracing.Rules.Of(Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(name =>
+                        Tracing.Methodologies.Find(name)
+                        ?? throw new ArgumentException($"Unknown methodology {name}; one of: {string.Join(", ", Tracing.Methodologies.All)}.")));
                     break;
                 case "--max-depth":
                     maxDepth = int.TryParse(Value(), out var depth) && depth > 0 ? depth : throw new ArgumentException("--max-depth needs a positive number.");

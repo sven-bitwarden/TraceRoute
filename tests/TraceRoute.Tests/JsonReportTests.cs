@@ -2,6 +2,7 @@ using System.Text.Json;
 using TraceRoute.Analysis;
 using TraceRoute.Endpoints;
 using TraceRoute.Output;
+using TraceRoute.Tracing;
 
 namespace TraceRoute.Tests;
 
@@ -9,8 +10,10 @@ public class JsonReportTests
 {
     static MemberChange Change(string display) => new(ChangeKind.Modified, display, null, null);
 
-    static RouteHit Hit(string verb, string template, string action, Rule[]? needs = null, Rule[]? uses = null) =>
-        new(new Route(verb, template, "Api"), action, [], Rules.Of(needs ?? []), Rules.Of(uses ?? needs ?? []));
+    static RouteHit Hit(string verb, string template, string action, string[]? needs = null, string[]? uses = null) =>
+        new(new Route(verb, template, "Api"), action, [], Of(needs ?? []), Of(uses ?? needs ?? []));
+
+    static Rules Of(string[] ids) => Rules.Of(ids.Select(id => Methodologies.Find(id)!));
 
     static Impact Traced(string display, string file, RouteHit[] routes, EntryHit[]? entries = null, Finding[]? untraced = null, Finding[]? ignored = null) =>
         new(Change(display), file, routes, entries ?? [], untraced ?? [], ignored ?? []);
@@ -27,8 +30,8 @@ public class JsonReportTests
     {
         var report = new ImpactReport(
             [
-                Traced("Command.Run", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put", [Rule.Call, Rule.Serializer]), Hit("POST", "/items", "ItemsController.Post", [Rule.Call])]),
-                Traced("Command.Check", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put", [Rule.Call], [Rule.Call, Rule.Dispatch]), Hit("PUT", "/items/{id}", "LegacyController.Put", [Rule.Call])]),
+                Traced("Command.Run", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put", ["Call", "Serializer"]), Hit("POST", "/items", "ItemsController.Post", ["Call"])]),
+                Traced("Command.Check", "Core/Command.cs", [Hit("PUT", "/items/{id}", "ItemsController.Put", ["Call"], ["Call", "Dispatch"]), Hit("PUT", "/items/{id}", "LegacyController.Put", ["Call"])]),
             ],
             0);
 
@@ -37,7 +40,7 @@ public class JsonReportTests
         Assert.Equal(
             """[{"host":"Api","verb":"POST","template":"/items","actions":["ItemsController.Post"],"changes":["Command.Run"],"needs":["Call"],"uses":["Call"]},"""
             + """{"host":"Api","verb":"PUT","template":"/items/{id}","actions":["ItemsController.Put","LegacyController.Put"],"changes":["Command.Check","Command.Run"],"""
-            + """ "needs":["Call"],"uses":["Call","Dispatch","Serializer"]}]""".TrimStart(),
+            + """ "needs":["Call"],"uses":["Serializer","Dispatch","Call"]}]""".TrimStart(),
             JsonSerializer.Serialize(json.GetProperty("endpoints")));
         Assert.Equal(0, json.GetProperty("untraced").GetArrayLength());
     }

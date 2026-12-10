@@ -73,46 +73,41 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
     }
 
     /// <summary>
-    /// The members whose code is at <paramref name="position"/>. Usually the enclosing member. For a type named in a
-    /// signature, that member; in a base list, the derived type; in an attribute, what it decorates; in a DI
-    /// registration of a service of the solution's, what code calls on the service. <c>Rule</c> names the rule that
-    /// found them when it isn't the code at the position itself.
+    /// The members whose code is at <paramref name="position"/>: the enclosing member, or for a statement of an EF model
+    /// configuration, the queries of the entities it maps (it runs once, for the whole context). The walk decides sites
+    /// with its site methodologies instead (see <see cref="Tracing.SiteMethodology"/>).
     /// </summary>
-    public async Task<(IEnumerable<ISymbol> Members, Rule? Rule)> CallersAtAsync(SemanticModel model, int position, bool typeUsage, CancellationToken ct)
+    public async Task<IReadOnlyList<ISymbol>> CallersAtAsync(SemanticModel model, int position, CancellationToken ct)
     {
         var node = (await model.SyntaxTree.GetRootAsync(ct)).FindToken(position).Parent!;
-        if (typeUsage && Registrations.Registering(node, model) is { } service)
+        if (CodeAt(model, node, position, ct).Code is not { } caller)
         {
-            return (Symbols.CalledOn(service), Rule.Registration); // DI hands it out as the service: what calls that is what uses it
+            return [];
         }
-        if (typeUsage && node.FirstAncestorOrSelf<BaseListSyntax>()?.Parent is BaseTypeDeclarationSyntax derived)
-        {
-            return (HandedTo(model, node, ct) is { Count: > 0 } members ? members : [model.GetDeclaredSymbol(derived, ct)!], Rule.Subtype);
-        }
-        if (typeUsage && node.FirstAncestorOrSelf<AttributeListSyntax>()?.Parent is BaseTypeDeclarationSyntax decorated
-            && model.GetDeclaredSymbol(decorated, ct) is { } type)
-        {
-            return (Controllers.IsControllerLike(type) ? await Controllers.DeclaredActionsAsync(type, solution, ct) : [type], Rule.Attribute);
-        }
+        return EfModel.IsConfiguration(caller) && EfModel.StatementOf(node) is { } statement && await MappedByAsync(statement, model, ct) is { } mapped
+            ? mapped
+            : [caller];
+    }
+
+    /// <summary>
+    /// The member whose code is at <paramref name="node"/> (for a field, its first variable), and when that's an instance
+    /// property or field, its type: a model holding what's named there.
+    /// </summary>
+    public static (ISymbol? Code, INamedTypeSymbol? Holder) CodeAt(SemanticModel model, SyntaxNode node, int position, CancellationToken ct)
+    {
         var enclosing = model.GetEnclosingSymbol(position, ct);
-        if (enclosing is INamedTypeSymbol && node.FirstAncestorOrSelf<MemberDeclarationSyntax>(m => m is not BaseTypeDeclarationSyntax) is { } member)
+        INamedTypeSymbol? holder = null;
+        if (enclosing is INamedTypeSymbol type && node.FirstAncestorOrSelf<MemberDeclarationSyntax>(m => m is not BaseTypeDeclarationSyntax) is { } member)
         {
-            if (typeUsage && member is BasePropertyDeclarationSyntax or BaseFieldDeclarationSyntax && !member.Modifiers.Any(SyntaxKind.StaticKeyword))
+            if (member is BasePropertyDeclarationSyntax or BaseFieldDeclarationSyntax && !member.Modifiers.Any(SyntaxKind.StaticKeyword))
             {
-                return ([enclosing], Rule.ModelHolder); // a model holding one: what serializes or binds the holder reaches it, not who reads the property
+                holder = type;
             }
             enclosing = member is BaseFieldDeclarationSyntax field
                 ? model.GetDeclaredSymbol(field.Declaration.Variables[0], ct)
                 : model.GetDeclaredSymbol(member, ct);
         }
-        if (Symbols.Member(enclosing) is not { } caller)
-        {
-            return ([], null);
-        }
-        // EF model configuration runs once, for the whole context; what a statement maps matters to the queries of its entities.
-        return EfModel.IsConfiguration(caller) && EfModel.StatementOf(node) is { } statement && await MappedByAsync(statement, model, ct) is { } mapped
-            ? (mapped, Rule.EfModel)
-            : ([caller], null);
+        return (Symbols.Member(enclosing), holder);
     }
 
     /// <summary>
@@ -165,7 +160,7 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
     /// instances. Its other members only work with what those hand over, and its constructors take services. Empty when it's no type argument, or the base
     /// declares no such member in the solution.
     /// </summary>
-    static List<ISymbol> HandedTo(SemanticModel model, SyntaxNode node, CancellationToken ct)
+    public static List<ISymbol> HandedTo(SemanticModel model, SyntaxNode node, CancellationToken ct)
     {
         if (node.FirstAncestorOrSelf<TypeArgumentListSyntax>()?.Parent is not GenericNameSyntax generic
             || model.GetSymbolInfo(generic, ct).Symbol is not INamedTypeSymbol @base
@@ -292,7 +287,7 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
                 {
                     continue;
                 }
-                foreach (var member in (await CallersAtAsync(model!, token.SpanStart, typeUsage: false, ct)).Members)
+                foreach (var member in await CallersAtAsync(model!, token.SpanStart, ct))
                 {
                     foreach (var user in tables.Contains(null) ? [member] : await ForTableAsync(member, tables.OfType<string>().ToHashSet(), ct))
                     {

@@ -96,11 +96,11 @@ Order of work:
      declare. Usages are the attribute's constructor references inside `[...]`, including derived attributes', so
      `[BindOrganization]` counts for `BindOrganizationAttribute` (#8933). A change to an attribute's own declaration
      starts from those decorated members.
-   - **Implicit callers**, for code that runs without a call by name (`CallerGraph.ImplicitCallersAsync`):
+   - **Implicit callers**, for code that runs without a call by name (`Tracing/Steps`: `ConstructorStep`, `StaticConstructorStep`, `FrameworkCallbackStep`, `ReflectionStep`, `SerializerStep`, `ControllerStep`, `FrameworkArgumentStep`):
      - A constructor's callers are also its type's instance members: a constructor with logic runs for every use of
        the object. A controller's constructor reaches its actions. A static constructor's are all the type's members
        (#8137's `AssemblyHelpers`).
-     - Except a change that only adds, removes or renames stored dependencies (`ImpactAnalyzer.OnlyChangesDependencies`):
+     - Except a change that only adds, removes or renames stored dependencies (`ConstructorDependenciesSeed`):
        an explicit constructor that only assigns its parameters (`?? throw` allowed) or passes them to `base`/`this`,
        a class's primary-constructor parameter list, or a private field holding one. It's `ignored`: the members that
        use a new dependency changed too, and a broken registration is DI validation's job (`ValidateOnBuild`, plus
@@ -147,11 +147,11 @@ Order of work:
        implementation that extends a framework type: `UserService : UserManager<User>`'s overrides are called by
        Identity through its own registration, not through `IUserService`; mapping them to `IUserService`'s callers
        turned #8915's 59 Api routes into 342.
-     - Likewise a type found by scanning (`CallerGraph.ScannersAsync`) for an interface of the solution's with members
+     - Likewise a type found by scanning (`ScanningStep`) for an interface of the solution's with members
        (`IScene`) reaches what calls the interface, not the scanning code in startup. A marker interface, a base
        class or a framework type still leads to the scanning code. (The relabellers read the DI-registration rule this
        way for SeederApi's scenes before the tool did; the rule now says so.)
-   - **Changed registrations** (`ImpactAnalyzer.RegisteredServices`, rule of 2026-12-10, second): when every statement
+   - **Changed registrations** (`ServiceRegistrationSeed`, rule of 2026-12-10, second): when every statement
      a changed method adds or removes is a DI registration of a solution service, the trace starts from those services'
      members, whatever method holds them (a `ServiceCollectionExtensions` helper, `Startup.ConfigureServices`). A new
      service's registration then reaches only the new code that calls it. A removed registration whose type is gone
@@ -160,23 +160,23 @@ Order of work:
      On the tuning set this was the largest single cause of host-wide selections (174 of 449 host-wide entries;
      #9025's two `TryAddScoped` lines selected six hosts' whole suites for one new action).
      - A type with none of those origins and no implicit callers (no framework generic base) comes from wherever
-       code names it (`CallerGraph.FindCallersAsync`, `anyMention`): something the rules don't know creates it there.
+       code names it (`MentionsStep`, `AnyMentionSite`): something the rules don't know creates it there.
        Swashbuckle's `SchemaFilter<T>()`, `ReadFromJsonAsync<T>()`, `ServiceDescriptor.Singleton<I, T>()`, a delegate
        type returned or taken by a method (#8204, #8480, #8605, #8852, #8972, #8106). It must come last: tried before
        the implicit callers, any mention of an authorization handler (a parameter type) counted as "named in code" and
        switched off its framework-argument callers, which lost 11 of #8802's routes and 40 of #8647's.
      - A method, or a static field or property, that only a Razor view names (no code calls it) runs wherever the
        view's host renders views: its callers are the `Main` of every executable that includes the view's project
-       (`CallerGraph.ViewHostsAsync`), so the host's whole suite applies. Which action renders a view isn't traced.
-   - **Receivers** (`CallerGraph.Node`): each step remembers the type the code runs as. Walking up from an override
+       (`RazorViewStep`), so the host's whole suite applies. Which action renders a view isn't traced.
+   - **Receivers** (`Tracing/WalkNode`, `ThisNarrowing`, `ReceiverNarrowing`): each step remembers the type the code runs as. Walking up from an override
      `S.M` through a call on `this` in a base type keeps `S`, and then only calls on receivers that can be an `S`
      count. That removed #9022's 29 false routes. Unknown receivers (initializers, patterns) never narrow. "Can be"
-     is closed-world for a type declared in the solution (`CallerGraph.RuntimeTypesAsync`): its subclasses and
+     is closed-world for a type declared in the solution (`ClosedWorldNarrowing`): its subclasses and
      implementations are all in the solution, so a receiver counts only when one of them is a receiver's subtype.
      (#8349: `ApplicationCacheHostedService.Dispose` reached 108 routes through `IAmazonSimpleEmailService.Dispose`.)
      Runtime proxies (Castle, `DispatchProxy`) would break that; the server only uses them in tests.
      A call on one of the caller's own parameters (`query.Run()` in `GetCountFromQuery<T>(IQuery<T> query)`) is
-     decided by what its callers pass (`Node.Passed`, `CallerGraph.PassingAsync`): only call sites whose argument
+     decided by what its callers pass (`WalkNode.Passed`, `ParameterNarrowing`): only call sites whose argument
      can be the walked type count, and one that passes on its own parameter carries that up a level. Unknown
      arguments (omitted, `null`) and callers that don't call by name keep counting. Before it (2026-12-10), a
      changed EF query's `Run` reached all 8 callers of `GetCountFromQuery`, each passing another query, and through
@@ -194,7 +194,7 @@ Order of work:
      no callers, is `untraced`.
    - **Scanning**: a type nothing names whose base or interface from the solution is named in `typeof` or a generic
      method's type argument is found by scanning there (SeederApi's `typeof(IScene<>)`), so the code at those sites is
-     its caller (`CallerGraph.ScannersAsync`), usually startup, so the host's entry. A scene change used to widen
+     its caller (`ScanningStep`), usually startup, so the host's entry. A scene change used to widen
      (#8323, #8775); it now reaches SeederApi. Scanning by name or by an attribute isn't followed.
    - Removed members are walked in the base solution; added and modified ones in the head solution.
    - **EF model configuration** (`Analysis/EfModel`: overrides of `DbContext.OnModelCreating`, implementations of
@@ -311,13 +311,41 @@ binaries' `main`, `untraced`, `ignored`).
 
 ## Decisions
 
-- **Every route records the rules that found it** (2026-12-10, `Rule`, `Rules`). Each step of the walk is tagged
-  with its rule (`Call`, `Dispatch`, `Serializer`, `Registration`...), and each change's start with its seed (`Sql`,
-  `ProjectFile`...). The walk keeps every step, not just the first parent, and computes per member the rules
-  *every* path takes (`needs`: without one, it isn't found) and those *any* path takes (`uses`), as a fixpoint
-  (calls recurse). The JSON lists both per endpoint and entry point; `-v` prints them. A route several changes reach
-  needs only what all of them need. Narrowings never appear on a path (they remove callers): `--without <rules>`
-  switches any rule off to measure it. So a benchmark can blame a false route on a rule, and credit a found one.
+- **Every route records the methodologies that found it** (2026-12-10, `Tracing/Rules`). Each step of the walk is
+  tagged with the methodology that made it (`Call`, `Dispatch`, `Serializer`, `Registration`...), and each change's
+  start with its seed (`ChangedMember`, `Sql`, `ProjectFile`...). The walk keeps every step, not just the first parent,
+  and computes per member the methodologies *every* path takes (`needs`: without one, it isn't found) and those *any*
+  path takes (`uses`), as a fixpoint (calls recurse). The JSON lists both per endpoint and entry point; `-v` prints
+  them. A route several changes reach needs only what all of them need. Narrowings never appear on a path (they
+  remove callers): `--without <ids>` switches any methodology off to measure it. So a benchmark can blame a false
+  route on a methodology, and credit a found one.
+- **Each rule of the trace is a methodology class** (2026-12-10, `Tracing/`, the user's design). Four kinds, each
+  with `ShouldRun`/`Run` and an `Id` (the class name without `Seed`/`Step`/`Site`), a `Description`, and
+  `Dependencies` on methodologies of its own kind. `Tracing/Methodologies` lists them all (adding one is a class and a
+  line there), orders each kind by its dependencies, rejects cycles and cross-kind dependencies, and gives each its
+  `Index`, which is also its bit in `Rules` (64 at most).
+  - **Seeds** (`ImpactAnalyzer.SeedAsync`): per change, in order; the first whose `RunAsync` returns a `SeedResult`
+    (starts, ignored, or not traced) decides. The C# ones (`MemberSeed`) form one precedence chain:
+    `ConstructorDependencies` → `EfConfiguration` → `ServiceRegistration` → `ControllerDeclaration` →
+    `AttributeDeclaration` → `AddedInterface` → `TypeDeclaration` → `ChangedMember`. `--without` on a seed leaves
+    its changes to the next one (`--without ServiceRegistration` walks a registration method host-wide, as before
+    that rule).
+  - **Steps** (`CallerGraph.FindCallersAsync`): per member, in tiers (each after every tier it depends on,
+    concurrently within one). A step reads what its dependencies found through `StepContext`: `Results<T>()`,
+    `FoundAny` (anything its dependencies found, transitively: "nothing else runs it"), `CalledInCode` (throws unless
+    it depends on `CallSitesStep`). That's how the fallbacks (`Mentions` → `Scanning` → `RazorView`) and the "unless
+    code calls it" rules (`Reflection`, `FrameworkArgument`, `Serializer`) say what they wait for.
+  - **Sites** (`CallerGraph.CallersAtSitesAsync`): per place code names the member (`CallSitesStep`, `MentionsStep`),
+    the first site methodology that takes it says whose code runs there: a registration's service, a derived type, a
+    model holding it, an EF mapping, else the enclosing member as `Origin`, `AnyMention`, `Dispatch` or `Call`. So a
+    call-site caller is tagged with its *site* methodology; `CallSites` itself never appears in `needs`/`uses`.
+  - **Narrowings** (`CallerGraph.StepAsync`): per step from a node to a caller, in order: `PrepareAsync` per node
+    (`ClosedWorld` fills its runtime types), `Run` per step (one may `Settle` it for the rest), `FilterAsync` over all
+    a node's steps (`ParameterNarrowing`'s argument check).
+  - `--without` drops a step or site methodology's steps *after* the callers are computed, so the fallbacks that wait
+    for "nothing found" still see what it found (switching one off measures its edges, not a different cascade).
+  - `MethodologyTimings` times every run; the progress log ends with time, runs and finds per methodology. Times
+    overlap (the walk is concurrent and caches are shared): it's time spent inside, not time added.
 - **No MSBuildLocator.** Roslyn 5.x's `MSBuildWorkspace` runs an out-of-proc BuildHost. Loading the server's
   `.slnx` works without it.
 - **Test projects aren't loaded by default**, so they're neither callers nor changes. They're matched by project file
@@ -367,7 +395,7 @@ binaries' `main`, `untraced`, `ignored`).
   test fail about half the time under parallel test load. `SymbolFinder` hides this, but our own search can't. The
   comparison uses assembly name plus documentation ID. A nullable annotation isn't part of it: a `Thing?`
   navigation property mentions `Thing`.
-- **Files that are neither C# nor SQL are traced by path** (`ImpactAnalyzer.TraceFileAsync`), after
+- **Files that are neither C# nor SQL are traced by path** (`ProjectFileSeed`, `MailTemplateSeed`), after
   `ChangeSet.NotShipped` drops what can't change the server: documentation, repository tooling (any path starting
   with `.`: `.github/`, `.claude/`, `.gitignore`), anything under `test/`, the solution file, and `.mjml` mail sources
   (the `.hbs` built from them ships). A `.hbs` mail template reaches the code that names it, a string

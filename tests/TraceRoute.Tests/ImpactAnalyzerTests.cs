@@ -2,6 +2,11 @@ using Microsoft.CodeAnalysis;
 using TraceRoute.Analysis;
 using TraceRoute.Changes;
 using TraceRoute.Endpoints;
+using TraceRoute.Tracing;
+using TraceRoute.Tracing.Narrowings;
+using TraceRoute.Tracing.Seeds;
+using TraceRoute.Tracing.Sites;
+using TraceRoute.Tracing.Steps;
 
 namespace TraceRoute.Tests;
 
@@ -563,18 +568,18 @@ public class ImpactAnalyzerTests
             """;
         var after = before.Replace("public int Run() => 1; public int Size { get; set; }", "public int Run() => 3; public int Size { get; set; } = 1;");
 
-        Task<ImpactReport> Analyze(params Rule[] without) => AnalyzeChangeAsync(64, Rules.Of(without), before, after, ("Api", "Api/C.cs", controller));
+        Task<ImpactReport> Analyze(params Type[] without) => AnalyzeChangeAsync(64, Rules.Of(without.Select(Methodologies.Of)), before, after, ("Api", "Api/C.cs", controller));
         var all = await Analyze();
         var needs = all.Impacts.SelectMany(i => i.Routes).GroupBy(r => r.Route.ToString())
             .ToDictionary(g => g.Key, g => g.Aggregate(Rules.All, (rules, r) => rules.And(r.Needs)).ToString());
 
-        Assert.Equal("Call, Dispatch", needs["GET /cipher"]); // query.Run() through the interface, on a parameter that gets a CipherQuery
-        Assert.Equal("Call", needs["GET /direct"]); // Run and Size both reached by plain calls
-        Assert.Equal("Call, Serializer", needs["GET /json"]); // Size is read where a CipherQuery is serialized
+        Assert.Equal("ChangedMember, Dispatch, Call", needs["GET /cipher"]); // query.Run() through the interface, on a parameter that gets a CipherQuery
+        Assert.Equal("ChangedMember, Call", needs["GET /direct"]); // Run and Size both reached by plain calls
+        Assert.Equal("ChangedMember, Serializer, Call", needs["GET /json"]); // Size is read where a CipherQuery is serialized
         Assert.False(needs.ContainsKey("GET /count"));
-        Assert.Equal(["GET /cipher", "GET /count", "GET /direct", "GET /json"], RoutesOf(await Analyze(Rule.ParameterNarrowing)));
-        Assert.Equal(["GET /direct", "GET /json"], RoutesOf(await Analyze(Rule.Dispatch)));
-        Assert.Equal(["GET /cipher", "GET /direct"], RoutesOf(await Analyze(Rule.Serializer)));
+        Assert.Equal(["GET /cipher", "GET /count", "GET /direct", "GET /json"], RoutesOf(await Analyze(typeof(ParameterNarrowing))));
+        Assert.Equal(["GET /direct", "GET /json"], RoutesOf(await Analyze(typeof(DispatchSite))));
+        Assert.Equal(["GET /cipher", "GET /direct"], RoutesOf(await Analyze(typeof(SerializerStep))));
     }
 
     [Fact]
@@ -1472,8 +1477,11 @@ public class ImpactAnalyzerTests
             "services.AddScoped<IFooCommand>(_ => new FooCommand());\n        services.TryAddScoped<IBarCommand, BarCommand>();");
 
         var report = await AnalyzeChangeAsync(Services, after, Host);
+        var withoutTheSeed = await AnalyzeChangeAsync(64, Rules.Of([Methodologies.Get<ServiceRegistrationSeed>()]), Services, after, Host);
 
         Assert.Equal("GET /bar, GET /foo", Reached(report));
+        Assert.All(report.Impacts.SelectMany(i => i.Routes), r => Assert.True(r.Needs.Has(Methodologies.Get<ServiceRegistrationSeed>())));
+        Assert.Equal("Startup.ConfigureServices [startup]", Reached(withoutTheSeed)); // the next seed walks the method itself
     }
 
     [Theory]

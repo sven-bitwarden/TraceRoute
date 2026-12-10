@@ -119,7 +119,11 @@ try
             options.Without);
 
         report = await analyzer.AnalyzeAsync(files, log, cancel.Token);
-        log.WriteLine($"Done in {clock.Elapsed.TotalSeconds:0.0} s.");
+        log.WriteLine($"Done in {clock.Elapsed.TotalSeconds:0.0} s. Time inside each methodology:");
+        foreach (var line in analyzer.Timings.Summary())
+        {
+            log.WriteLine($"  {line}");
+        }
         if (report.OutOfScope > 0)
         {
             log.WriteLine($"Ignored {report.OutOfScope} change(s) in projects that aren't loaded: tests (--include-tests traces them) and Aspire app hosts.");

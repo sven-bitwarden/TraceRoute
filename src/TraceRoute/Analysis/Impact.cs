@@ -1,4 +1,5 @@
 using TraceRoute.Endpoints;
+using TraceRoute.Tracing;
 
 namespace TraceRoute.Analysis;
 
