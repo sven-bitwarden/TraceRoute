@@ -496,6 +496,42 @@ public class ImpactAnalyzerTests
     }
 
     [Fact]
+    public async Task CallOnAParameter_ReachesOnlyCallersThatCanPassTheWalkedType_ThroughMethodsPassingItOn()
+    {
+        const string before = """
+            namespace Core;
+            public interface IQuery<T> { T Run(); }
+            public class CipherQuery : IQuery<string> { public string Run() => "a"; }
+            public class OtherQuery : IQuery<string> { public string Run() => "o"; }
+            public class CountQuery : IQuery<int> { public int Run() => 1; }
+            public class Repository
+            {
+                public T Execute<T>(IQuery<T> query) => query.Run();
+                public T Forward<T>(IQuery<T> query) => Execute(query);
+                public string Cipher() => Execute(new CipherQuery());
+                public int Count() => Execute(new CountQuery());
+                public string Other() { var query = new OtherQuery(); return Forward(query); }
+                public string Any(IQuery<string> query) => Forward(query);
+            }
+            """;
+        const string controller = """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class QueriesController : ControllerBase
+            {
+                [HttpGet("cipher")] public string Cipher() => new Repository().Cipher();
+                [HttpGet("count")] public int Count() => new Repository().Count();
+                [HttpGet("other")] public string Other() => new Repository().Other();
+                [HttpGet("any")] public string Any() => new Repository().Any((IQuery<string>)new OtherQuery()); // statically any query
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("""Run() => "a";""", """Run() => "b";"""), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /any", "GET /cipher"], RoutesOf(report));
+    }
+
+    [Fact]
     public async Task TypeExtendingAFrameworkType_KeepsItsRegistrationsStartup_TheFrameworkCallsItThroughItsOwn()
     {
         const string before = """

@@ -35,6 +35,7 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
     readonly ConcurrentDictionary<ISymbol, Lazy<Task<IReadOnlyList<Caller>>>> _callers = new(SymbolIdentity.Instance);
     readonly ConcurrentDictionary<ISymbol, Lazy<Task<IReadOnlyList<ISymbol>>>> _decorated = new(SymbolIdentity.Instance);
     readonly ConcurrentDictionary<ISymbol, Lazy<Task<IReadOnlyList<INamedTypeSymbol>?>>> _runtimeTypes = new(SymbolIdentity.Instance);
+    readonly ConcurrentDictionary<(ISymbol, int), Lazy<Task<IReadOnlyList<Argument>>>> _arguments = new(new ParameterKeyComparer());
 
     public Solution Solution => solution;
 
@@ -88,7 +89,12 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
                 {
                     deadEnds.Add(DeadEndOf(node.Symbol));
                 }
-                next.AddRange(found.SelectMany(caller => node.Step(caller, runtime)).Where(caller => parents.TryAdd(caller, node)));
+                var steps = found.SelectMany(caller => node.Step(caller, runtime)).ToList();
+                if (node.Passed is { } passed)
+                {
+                    steps = await PassingAsync(node.Symbol, passed, steps, ct);
+                }
+                next.AddRange(steps.Where(caller => parents.TryAdd(caller, node)));
             }
             level = next;
         }
@@ -98,14 +104,22 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
     /// <summary>A call site's member, and what the call is made on.</summary>
     /// <param name="Receiver">The static type of the object the member is called on; null when it's unknown, static or <c>this</c>.</param>
     /// <param name="OnThis">Called on <c>this</c> (or <c>base</c>), so the caller runs on the same object.</param>
-    sealed record Caller(ISymbol Symbol, ITypeSymbol? Receiver = null, bool OnThis = false);
+    /// <param name="Parameter">Called on one of the caller's own parameters, so the caller's callers decide what it is.</param>
+    sealed record Caller(ISymbol Symbol, ITypeSymbol? Receiver = null, bool OnThis = false, IParameterSymbol? Parameter = null);
+
+    /// <summary>The walked object reaches a method as the argument for its parameter at <paramref name="Ordinal"/>, and is a <paramref name="Type"/>.</summary>
+    sealed record Passing(int Ordinal, INamedTypeSymbol Type);
+
+    /// <summary>A call site's argument for one parameter (see <see cref="References.ArgumentAtAsync"/>).</summary>
+    sealed record Argument(ISymbol Caller, ITypeSymbol? Type, IParameterSymbol? PassedOn);
 
     /// <summary>
     /// A member in the walk, and the type of the object it runs as, when that's narrower than its declaring type. When
     /// <c>Tokenable.Valid</c> calls the abstract <c>this.TokenIsValid()</c>, the walk from one override reaches
     /// <c>Valid</c> as that override's type, and only calls to <c>Valid</c> on an object that can be that type count.
+    /// <paramref name="Passed"/> is set when the member gets that object as an argument instead (see <see cref="PassingAsync"/>).
     /// </summary>
-    sealed record Node(ISymbol Symbol, INamedTypeSymbol? As)
+    sealed record Node(ISymbol Symbol, INamedTypeSymbol? As, Passing? Passed = null)
     {
         public static readonly IEqualityComparer<Node> Comparer = new NodeComparer();
 
@@ -136,7 +150,13 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
                     .OfType<ISymbol>()
                     .Select(member => new Node(member, null));
             }
-            return caller.Receiver is null || CanBe(caller.Receiver) ? [new Node(caller.Symbol, null)] : [];
+            return caller.Receiver is null || CanBe(caller.Receiver) ? [new Node(caller.Symbol, null, PassedAs(caller.Parameter))] : [];
+
+            // query.Run() on GetCountFromQuery's own parameter: what its callers pass decides whether it runs this Run.
+            Passing? PassedAs(IParameterSymbol? parameter) =>
+                parameter is { ContainingSymbol: IMethodSymbol method } && SymbolIdentity.Instance.Equals(method.OriginalDefinition, caller.Symbol.OriginalDefinition)
+                    ? new Passing(parameter.Ordinal, As)
+                    : null;
 
             bool CanBe(ITypeSymbol type) => runtimeTypes is null
                 ? Symbols.CanBeBoth(type, As)
@@ -146,7 +166,8 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         sealed class NodeComparer : IEqualityComparer<Node>
         {
             public bool Equals(Node? x, Node? y) =>
-                x is not null && y is not null && SymbolIdentity.Instance.Equals(x.Symbol, y.Symbol) && SymbolIdentity.Instance.Equals(x.As, y.As);
+                x is not null && y is not null && SymbolIdentity.Instance.Equals(x.Symbol, y.Symbol) && SymbolIdentity.Instance.Equals(x.As, y.As)
+                && x.Passed?.Ordinal == y.Passed?.Ordinal && SymbolIdentity.Instance.Equals(x.Passed?.Type, y.Passed?.Type);
 
             public int GetHashCode(Node node) => SymbolIdentity.Instance.GetHashCode(node.Symbol);
         }
@@ -195,10 +216,11 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         // Stable order keeps the reported call chains deterministic.
         return
         [
-            .. callers.DistinctBy(c => (SymbolIdentity.Key(c.Symbol), c.Receiver?.ToDisplayString(), c.OnThis))
+            .. callers.DistinctBy(c => (SymbolIdentity.Key(c.Symbol), c.Receiver?.ToDisplayString(), c.OnThis, c.Parameter?.Ordinal))
                 .OrderBy(c => c.Symbol.ToDisplayString(), StringComparer.Ordinal)
                 .ThenBy(c => c.OnThis)
-                .ThenBy(c => c.Receiver?.ToDisplayString(), StringComparer.Ordinal),
+                .ThenBy(c => c.Receiver?.ToDisplayString(), StringComparer.Ordinal)
+                .ThenBy(c => c.Parameter?.Ordinal ?? -1),
         ];
     }
 
@@ -209,12 +231,12 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         foreach (var (document, position) in await References.SitesAsync(symbol, contracts, anyMention, ct))
         {
             var model = (await document.GetSemanticModelAsync(ct))!;
-            var (receiver, onThis) = symbol.IsStatic || symbol is INamedTypeSymbol ? (null, false) : await References.ReceiverAtAsync(model, position, ct);
+            var (receiver, onThis, parameter) = symbol.IsStatic || symbol is INamedTypeSymbol ? (null, false, null) : await References.ReceiverAtAsync(model, position, ct);
             foreach (var caller in await References.CallersAtAsync(model, position, symbol is INamedTypeSymbol, ct))
             {
                 if (!SymbolIdentity.Instance.Equals(caller, symbol.OriginalDefinition))
                 {
-                    callers.Add(new Caller(InContextOf(caller, symbol.ContainingType), receiver, onThis));
+                    callers.Add(new Caller(InContextOf(caller, symbol.ContainingType), receiver, onThis, parameter));
                 }
             }
         }
@@ -400,6 +422,53 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
             }
         }
         return caller;
+    }
+
+    /// <summary>
+    /// The callers of <paramref name="callee"/>, which gets the walked object as an argument, that can pass it one: a
+    /// call whose argument can't be a <see cref="Passing.Type"/> (<c>GetCountFromQuery(new CollectionReadCountQuery(...))</c>
+    /// when the walk is on a cipher query's <c>Run</c>) doesn't count. A caller that only passes on its own parameter
+    /// gets the walked object as an argument in turn. Callers that don't call it by name, and unknown arguments, count.
+    /// </summary>
+    async Task<List<Node>> PassingAsync(ISymbol callee, Passing passed, List<Node> callers, CancellationToken ct)
+    {
+        var arguments = await _arguments.GetOrAdd((callee, passed.Ordinal), key => new(() => ArgumentsAsync(key.Item1, key.Item2, ct))).Value;
+        var kept = new List<Node>();
+        foreach (var caller in callers)
+        {
+            var sites = arguments.Where(a => SymbolIdentity.Instance.Equals(a.Caller.OriginalDefinition, caller.Symbol.OriginalDefinition)).ToList();
+            var possible = sites.Where(a => a.Type is null || Symbols.CanBeBoth(a.Type, passed.Type)).ToList();
+            if (sites.Count > 0 && possible.Count == 0)
+            {
+                continue;
+            }
+            var passedOn = possible.Select(a => a.PassedOn).ToList();
+            kept.Add(possible.Count > 0 && passedOn.All(p => p is { ContainingSymbol: IMethodSymbol method }
+                    && SymbolIdentity.Instance.Equals(method.OriginalDefinition, caller.Symbol.OriginalDefinition)
+                    && p.Ordinal == passedOn[0]!.Ordinal)
+                ? caller with { Passed = passed with { Ordinal = passedOn[0]!.Ordinal } }
+                : caller);
+        }
+        return kept;
+    }
+
+    async Task<IReadOnlyList<Argument>> ArgumentsAsync(ISymbol callee, int ordinal, CancellationToken ct)
+    {
+        var arguments = new List<Argument>();
+        foreach (var (document, position) in await References.SitesAsync(callee, [.. Symbols.Contracts(callee)], anyMention: false, ct))
+        {
+            var model = (await document.GetSemanticModelAsync(ct))!;
+            var (type, passedOn) = await References.ArgumentAtAsync(model, position, ordinal, ct);
+            arguments.AddRange((await References.CallersAtAsync(model, position, false, ct)).Select(caller => new Argument(caller, type, passedOn)));
+        }
+        return arguments;
+    }
+
+    sealed class ParameterKeyComparer : IEqualityComparer<(ISymbol Symbol, int Ordinal)>
+    {
+        public bool Equals((ISymbol Symbol, int Ordinal) x, (ISymbol Symbol, int Ordinal) y) => x.Ordinal == y.Ordinal && SymbolIdentity.Instance.Equals(x.Symbol, y.Symbol);
+
+        public int GetHashCode((ISymbol Symbol, int Ordinal) key) => HashCode.Combine(SymbolIdentity.Instance.GetHashCode(key.Symbol), key.Ordinal);
     }
 
     static List<ISymbol> PathFrom(Node root, Dictionary<Node, Node?> parents)

@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
+using Microsoft.CodeAnalysis.Operations;
 using TraceRoute.Endpoints;
 
 namespace TraceRoute.Analysis;
@@ -180,21 +181,47 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
     /// <summary>
     /// What the member named at <paramref name="position"/> is called on: <c>x.Member</c>, <c>x?.Member</c>,
     /// <c>this.Member</c>, or a bare <c>Member(...)</c> call. Anything else (an initializer, a pattern) is unknown, which
-    /// never narrows the walk.
+    /// never narrows the walk. <c>Parameter</c> is set when the object is one of the calling method's parameters
+    /// (<c>query.Run()</c> in <c>GetCountFromQuery(IQuery&lt;T&gt; query)</c>): its callers decide what it is.
     /// </summary>
-    public static async Task<(ITypeSymbol? Receiver, bool OnThis)> ReceiverAtAsync(SemanticModel model, int position, CancellationToken ct)
+    public static async Task<(ITypeSymbol? Receiver, bool OnThis, IParameterSymbol? Parameter)> ReceiverAtAsync(SemanticModel model, int position, CancellationToken ct)
     {
         var name = (await model.SyntaxTree.GetRootAsync(ct)).FindToken(position).Parent as SimpleNameSyntax;
         return name?.Parent switch
         {
             MemberAccessExpressionSyntax access when access.Name == name => access.Expression is ThisExpressionSyntax or BaseExpressionSyntax
-                ? (null, true)
-                : (model.GetTypeInfo(access.Expression, ct).Type, false),
+                ? (null, true, null)
+                : (model.GetTypeInfo(access.Expression, ct).Type, false, ParameterIn(access.Expression)),
             MemberBindingExpressionSyntax when name.Parent.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>() is { } conditional =>
-                (model.GetTypeInfo(conditional.Expression, ct).Type, false),
-            InvocationExpressionSyntax invocation when invocation.Expression == name => (null, true),
-            _ => (null, false),
+                (model.GetTypeInfo(conditional.Expression, ct).Type, false, ParameterIn(conditional.Expression)),
+            InvocationExpressionSyntax invocation when invocation.Expression == name => (null, true, null),
+            _ => (null, false, null),
         };
+
+        IParameterSymbol? ParameterIn(ExpressionSyntax expression) =>
+            expression is IdentifierNameSyntax && model.GetSymbolInfo(expression, ct).Symbol is IParameterSymbol parameter ? parameter : null;
+    }
+
+    /// <summary>
+    /// The argument for the parameter at <paramref name="ordinal"/> of the call whose name is at
+    /// <paramref name="position"/>: its static type (null when unknown, or when there's no argument), and the calling
+    /// method's own parameter when it only passes that on. Implicit conversions are looked through.
+    /// </summary>
+    public static async Task<(ITypeSymbol? Type, IParameterSymbol? PassedOn)> ArgumentAtAsync(SemanticModel model, int position, int ordinal, CancellationToken ct)
+    {
+        var name = (await model.SyntaxTree.GetRootAsync(ct)).FindToken(position).Parent as SimpleNameSyntax;
+        var call = name?.FirstAncestorOrSelf<InvocationExpressionSyntax>(i => i.Expression == name || i.Expression is MemberAccessExpressionSyntax access && access.Name == name
+            || i.Expression is MemberBindingExpressionSyntax binding && binding.Name == name);
+        if (call is null || model.GetOperation(call, ct) is not IInvocationOperation invocation
+            || invocation.Arguments.FirstOrDefault(a => a.Parameter?.Ordinal == ordinal && !a.IsImplicit)?.Value is not { } value)
+        {
+            return (null, null);
+        }
+        while (value is IConversionOperation { IsImplicit: true } conversion)
+        {
+            value = conversion.Operand;
+        }
+        return (value.Type, value is IParameterReferenceOperation reference ? reference.Parameter : null);
     }
 
     /// <summary>
