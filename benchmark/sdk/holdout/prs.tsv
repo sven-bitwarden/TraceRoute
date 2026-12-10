@@ -1,0 +1,17 @@
+# pr	merge commit (squash)	title
+# draw sdk-holdout: 15 sdk-internal PRs merged 2026-06-01 to 2026-12-09, seed 20261214 (draw PRs 1-15), blind
+1312	f7f3ebae4f	feat: add crypto sync handler crate (#1312)
+1674	7be1c5beeb	[PAM-333] (5) PAM: access connector build workflow and operator guide (#1674)
+1365	24c62898ad	[PM-39455] Defer account recovery rotation to organizatio on a V1 to V2 user key
+1562	05de4b20a9	[PM-42985] refactor: Adopt the wasm macros in the PAM crate (#1562)
+1812	fce3c7e69e	[PM-46983] Move crates onto bitwarden-crypto-primitives (#1812)
+1148	9eb8c6eb84	[PM-31128] Add reinit_user_crypto for mobile (#1148)
+1531	1ebb7dfc64	Scaffold the PAM access connector crate (#1531)
+1742	6b78af30f0	PAM-477: Let an approver revoke an approval with a reason (#1742)
+1421	7c0d2a080f	BW-UNIFFI - LoginClient - Add bindings for password prelogin / login (#1421)
+1184	17ed398623	[PM-36046] Fix 1pux SSH key formatting during import (#1184)
+1567	91655d978f	[PM-42213] feat: Expose vault CRUD operations to UniFFI (#1567)
+1608	1ae5d44fa3	[PM-42705] refactor: Add ProviderId newtype and split organization models into m
+1195	fdf056a29b	[PM-34053] Add new method get_untrusted_memberships (#1195)
+1202	8e87396c70	[PM-35105] Add hazmat module and shared COSE symmetric encryption (#1202)
+1396	16db8e9935	feat(importers): add encryption context to import cxf (#1396)

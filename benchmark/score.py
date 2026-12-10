@@ -8,7 +8,9 @@ only prints totals and refuses --details, so its failures can't steer a fix (see
 --tsv writes one row per PR (see COLUMNS), with the tool version run.sh recorded in <out-dir>/tool-version, for
 results/ and compare.py.
 
-Routes are compared exactly ("VERB /template  [Host]"). Entry points, host-wide ones included, are compared as
+Routes are compared exactly ("VERB /template  [Host]"). For the SDK suites (benchmark/sdk), the "routes" are exports
+("Type.method  [wasm|uniffi]"), and "*  [binding]" is every export of a binding: when the tool says so, every
+expected export of that binding counts as found, and the "*" itself isn't a false one. Entry points, host-wide ones included, are compared as
 "Class.Member  [kind, Host]", or as "Class.Member  [kind]" when the expected line names no host.
 Minimal-API routes can't be produced yet, so they're only counted, along with whether TraceRoute flagged the
 method that maps them (a "minimal API" entry point).
@@ -46,6 +48,10 @@ def expected(path):
 
 def actual(path):
     result = json.loads(path.read_text())
+    if "exports" in result:  # the SDK's
+        routes = {f"{e['name']}  [{e['binding']}]" for e in result["exports"]} | {f"*  [{h}]" for h in result["hosts"]}
+        entries = {f"{e['name']}  [{e['kind']}]" for e in result["entryPoints"]}
+        return routes, entries, result["untraced"], result.get("ignored", []), set(result["hosts"])
     routes = {f"{e['verb']} {e['template']}  [{e['host']}]" for e in result["endpoints"]}
     entries = {f"{e['name']}  [{e['kind']}, {e['host']}]" for e in result["hosts"] + result["entryPoints"]}
     return routes, entries, result["untraced"], result.get("ignored", []), {e["host"] for e in result["hosts"]}
@@ -83,6 +89,10 @@ def main():
         seconds = (out / f"pr-{pr}.seconds").read_text().strip() if (out / f"pr-{pr}.seconds").exists() else "?"
 
         ok, missed, false = exp_routes & act_routes, exp_routes - act_routes, act_routes - exp_routes
+        if any(r.startswith("*  [") for r in act_routes):  # an SDK binding's every export
+            ok |= {r for r in missed if r.endswith(tuple(f"[{h}]" for h in host_wide))}
+            missed -= ok
+            false -= {f"*  [{h}]" for h in host_wide if any(r.endswith(f"[{h}]") for r in exp_routes)}
         e_ok = {e for e in exp_entries if any(same_entry(e, a) for a in act_entries)}
         e_missed = exp_entries - e_ok
         e_extra = {a for a in act_entries if not any(same_entry(e, a) for e in exp_entries)}

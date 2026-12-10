@@ -1,0 +1,37 @@
+# pr	merge commit (squash)	title
+# draw sdk-1: 35 sdk-internal PRs merged 2026-06-01 to 2026-12-09, seed 20261214 (draw PRs 16-50), blind
+1718	e88aa11937	[PM-39456] feat(encrypted-migrator): Schedule background migrations from unlock 
+1869	3666a291c8	[PAM-722] PAM: split the Entra integration into a module folder (#1869)
+1127	d9fa7079fa	[PM-37971] Add wipe support to the StateRegistry (#1127)
+1503	8242e4870e	[PM-42985] Add wasm FFI macros (#1503)
+1072	1e4544410b	[PM-28192] Migrate Cipher Attachment Operations to use SDK (#1072)
+1552	9acb724149	[PM-43785] Add list_org_login_ciphers to CipherAdminClient (#1552)
+1670	07dc07b7d9	[PM-45542] fix(pin): Keep the ephemeral PIN envelope when it already holds the c
+1225	b154bdb582	[PM-26955] Password Salt fallbacks to normalized email (#1225)
+1229	c623245251	[PM-39992] Wipe IPC Crypto Session When Destination is Unreachable (#1229)
+1802	b6c67e4afe	Update passkey-rs to 0.6 (#1802)
+1067	5bdc976f00	[PM-37059] Add lint forbidding repr with tsify (#1067)
+1783	86bea6b5bc	[PAM-528] PAM: rank a cipher whose rule refuses a request as unavailable (#1783)
+1417	2204cba381	feat(crypto): prevent V2 to V1 downgrade (#1417)
+1514	3b250ef57f	[PM-43030] Implement error variants of InviteLinkError into SDK (#1514)
+1404	49b52133d3	[PM-40994] Add and generate wasm and uniffi bindings for managed settings (#1404
+1314	fbd21679c1	Add cipher-lease actions (pre-check, access state, request) to access_requests (
+1521	167d44eca7	[PM-44068] Map the remaining 1Password categories onto typed ciphers (#1521)
+1197	778f82bbb9	Create an option to send already hashed passwords through SDK (#1197)
+1204	f76b514505	[PM-35105] Add SecretProtectedKeyEnvelope safe primitive to bitwarden-crypto (#1
+1703	d3938694ca	[PM-42946] Add Get Credentials Autotype IPC Channel (#1703)
+1105	f761ad5580	Add support for depending on other ClientExt (#1105)
+1236	dd952a2959	[PM-40220] Add PAM Access Rules (#1236)
+1223	3e060f8096	[PM-39259] Implement bitwarden-random crate (#1223)
+1463	f20fa89844	[PM-43252] Add missing uniffi.toml files and ensure they exist (#1463)
+1721	e3cdc1ad24	[PM-46142] feat: Decrypt cipher lists from JavaScript a batch at a time (#1721)
+1310	226b88b322	[PM-41226] Add access-request and lease sub-clients (#1310)
+1596	7d5b101029	[PM-44474] perf: Omit None fields from vault models sent to JS (#1596)
+1889	da4436fb7e	[PM-48054] Rename PureCrypto key pair wrapping functions (#1889)
+1145	56536238de	[BEEEP] [PM-38310] Introduce Sensitive Value Wrapper (#1145)
+1194	4b41c1c04b	Migrate call sites to bitwarden_logging::instrument (#1194)
+1879	b364dd82a6	[PM-48085] Remove Ed25519 signing support (#1879)
+1104	2a05085049	[PM-33322] Implement generate_session_key() and unlock() with session key (#1104
+1614	fa703e0aed	[PM-39336] feat: Forward Flight Recorder events over IPC (#1614)
+1811	3dd0ef5c86	[PM-46983] Add bitwarden-crypto-primitives crate (#1811)
+1758	e2d57db247	[PM-42985] refactor: Convert wasm values in generated shims instead of tsify's A

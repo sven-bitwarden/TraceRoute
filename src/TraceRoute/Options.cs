@@ -11,12 +11,17 @@ public sealed record Options(
     bool IncludeTests,
     int MaxDepth,
     bool Verbose,
-    string? JsonPath)
+    string? JsonPath,
+    string? RoutesPath = null,
+    string? SdkPath = null)
 {
     public const string Usage = """
         Usage:
           trace-route [options] <file.diff | ->      trace a unified diff (- reads stdin)
           trace-route [options] <base> [<head>]      trace the changes between two commits (head defaults to HEAD)
+          trace-route --routes <file | -> [<commit>] in an SDK repo: the exports that call these server routes
+
+        In a Rust workspace (sdk-internal) it lists the wasm and UniFFI exports that reach the change instead of routes.
 
         Options:
           --repo <dir>        git repository the changes belong to (default: current directory)
@@ -25,6 +30,8 @@ public sealed record Options(
           --max-depth <n>     how many calls deep to walk (default: 64)
           -v, --verbose       show change kinds and the call chain behind each route
           --json <file>       also write the result as JSON for CI; - writes it to stdout instead of the text
+          --sdk <dir>         also list the SDK exports (sdk-internal at <dir>, as checked out) that call the routes found
+          --routes <file>     server routes for an SDK repo: TraceRoute's JSON, or "VERB /template  [Host]" lines; - reads stdin
           -h, --help          show this help
         """;
 
@@ -32,7 +39,7 @@ public sealed record Options(
     /// <exception cref="ArgumentException">The arguments don't make sense.</exception>
     public static Options? Parse(string[] args)
     {
-        string? repo = null, solution = null, json = null;
+        string? repo = null, solution = null, json = null, routes = null, sdk = null;
         var (includeTests, verbose, maxDepth) = (false, false, 64);
         var positional = new List<string>();
 
@@ -46,6 +53,8 @@ public sealed record Options(
                 case "--repo": repo = Value(); break;
                 case "--solution": solution = Value(); break;
                 case "--json": json = Value(); break;
+                case "--routes": routes = Value(); break;
+                case "--sdk": sdk = Path.GetFullPath(Value()); break;
                 case "--include-tests": includeTests = true; break;
                 case "-v" or "--verbose": verbose = true; break;
                 case "--max-depth":
@@ -59,6 +68,8 @@ public sealed record Options(
 
         (string? Diff, string? Base, string Head) changes = positional switch
         {
+            [] when routes is not null => (null, null, "HEAD"),
+            [var commit] when routes is not null => (null, null, commit),
             ["-"] => ("-", null, "HEAD"),
             [var diff] when File.Exists(diff) => (Path.GetFullPath(diff), null, "HEAD"),
             [var baseRef] => (null, baseRef, "HEAD"),
@@ -66,6 +77,6 @@ public sealed record Options(
             _ => throw new ArgumentException("Expected a diff file, or one or two commits."),
         };
         var repoPath = Path.GetFullPath(repo ?? Directory.GetCurrentDirectory());
-        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json);
+        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json, routes, sdk);
     }
 }

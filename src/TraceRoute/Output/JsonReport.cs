@@ -37,7 +37,8 @@ public static class JsonReport
 
     /// <param name="untraced">Gaps found outside the analysis: skipped files, unreadable files, load failures.</param>
     /// <param name="ignored">Changes outside the analysis that can't affect an endpoint, such as documentation.</param>
-    public static void Write(ImpactReport report, IEnumerable<Remark> untraced, IEnumerable<Remark> ignored, TextWriter output)
+    /// <param name="sdk">With <c>--sdk</c>: the SDK exports calling the endpoints, under <c>sdk</c> (see <see cref="SdkOutput"/>).</param>
+    public static void Write(ImpactReport report, IEnumerable<Remark> untraced, IEnumerable<Remark> ignored, TextWriter output, Sdk.SdkReport? sdk = null)
     {
         var endpoints = report.ByRoute()
             .Select(g => new Endpoint(g.Key.Host, g.Key.Verb, g.Key.Template, Sorted(g.Select(x => x.Hit.Action)), Sorted(g.Select(x => x.Change.Display))))
@@ -54,7 +55,8 @@ public static class JsonReport
                 [.. entries.Where(e => e.Kind == EntryPoint.Startup)],
                 [.. entries.Where(e => e.Kind != EntryPoint.Startup)],
                 DedupedAndSorted(untraced.Concat(report.Impacts.SelectMany(i => Remarks(i, i.Untraced)))),
-                DedupedAndSorted(ignored.Concat(report.Impacts.SelectMany(i => Remarks(i, i.Ignored))))),
+                DedupedAndSorted(ignored.Concat(report.Impacts.SelectMany(i => Remarks(i, i.Ignored)))),
+                sdk is null ? null : SdkOutput.Json(sdk)),
             Options));
     }
 
@@ -71,7 +73,7 @@ public static class JsonReport
 
     static List<string> Sorted(IEnumerable<string> items) => [.. items.Distinct().Order(StringComparer.Ordinal)];
 
-    sealed record Result(int Version, List<Endpoint> Endpoints, List<Entry> Hosts, List<Entry> EntryPoints, List<Remark> Untraced, List<Remark> Ignored);
+    sealed record Result(int Version, List<Endpoint> Endpoints, List<Entry> Hosts, List<Entry> EntryPoints, List<Remark> Untraced, List<Remark> Ignored, object? Sdk);
 
     sealed record Endpoint(string Host, string Verb, string Template, List<string> Actions, List<string> Changes);
 

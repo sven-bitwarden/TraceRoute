@@ -2,6 +2,7 @@ using TraceRoute;
 using TraceRoute.Analysis;
 using TraceRoute.Changes;
 using TraceRoute.Output;
+using TraceRoute.Sdk;
 
 Options? options;
 try
@@ -34,6 +35,27 @@ try
 {
     var git = new Git(options.RepoPath);
     var repoRoot = git.Run("rev-parse", "--show-toplevel").Trim();
+    if (SdkAnalysis.IsRustRepo(repoRoot))
+    {
+        if (options.DiffPath is not null) throw new InvalidOperationException("In an SDK repo, pass commits (or --routes), not a diff.");
+        var sdk = options.RoutesPath is { } routesPath
+            ? (await SdkAnalysis.TraceRoutesAsync(git, repoRoot, options.HeadRef, ReadRoutes(routesPath), log, cancel.Token)).Report
+            : await SdkAnalysis.TraceChangesAsync(git, repoRoot, options.BaseRef!, options.HeadRef, log, cancel.Token);
+        log.WriteLine($"Done in {clock.Elapsed.TotalSeconds:0.0} s.");
+        log.WriteLine();
+        if (options.JsonPath is "-")
+        {
+            SdkOutput.WriteJson(sdk, Console.Out);
+            return 0;
+        }
+        SdkOutput.WriteText(sdk, Console.Out, options.Verbose);
+        if (options.JsonPath is { } sdkJson)
+        {
+            using var json = File.CreateText(sdkJson);
+            SdkOutput.WriteJson(sdk, json);
+        }
+        return 0;
+    }
     var solutionPath = options.SolutionPath is { } solution ? Path.GetFullPath(solution) : FindSolution(repoRoot);
 
     var changes = options.DiffPath is { } diffPath
@@ -87,16 +109,30 @@ try
         log.WriteLine();
     }
 
+    SdkReport? exports = null;
+    if (options.SdkPath is { } sdkPath)
+    {
+        var sdkGit = new Git(sdkPath);
+        var routes = report.ByRoute().Select(r => (r.Key.Host, r.Key.Verb, r.Key.Template)).ToList();
+        (exports, var matched) = await SdkAnalysis.TraceRoutesAsync(sdkGit, sdkGit.Run("rev-parse", "--show-toplevel").Trim(), "HEAD", routes, log, cancel.Token);
+        log.WriteLine($"{matched} of {routes.Count} routes have an SDK client; done in {clock.Elapsed.TotalSeconds:0.0} s.");
+        log.WriteLine();
+    }
     if (options.JsonPath is "-")
     {
-        JsonReport.Write(report, untraced, ignored, Console.Out);
+        JsonReport.Write(report, untraced, ignored, Console.Out, exports);
         return 0;
     }
     Report.Write(report, Console.Out, options.Verbose);
+    if (exports is not null)
+    {
+        Console.Out.WriteLine("SDK exports calling those routes");
+        SdkOutput.WriteText(exports, Console.Out, options.Verbose);
+    }
     if (options.JsonPath is { } jsonPath)
     {
         using var json = File.CreateText(jsonPath);
-        JsonReport.Write(report, untraced, ignored, json);
+        JsonReport.Write(report, untraced, ignored, json, exports);
     }
     return 0;
 }
@@ -108,6 +144,20 @@ catch (Exception e) when (e is InvalidOperationException or IOException)
 {
     log.WriteLine($"error: {e.Message}");
     return 1;
+}
+
+/// <summary>Routes from TraceRoute's JSON (its endpoints) or from "VERB /template  [Host]" lines.</summary>
+static List<(string Host, string Verb, string Template)> ReadRoutes(string path)
+{
+    var text = path == "-" ? Console.In.ReadToEnd() : File.ReadAllText(path);
+    if (text.TrimStart().StartsWith('{'))
+    {
+        using var json = System.Text.Json.JsonDocument.Parse(text);
+        return [.. json.RootElement.GetProperty("endpoints").EnumerateArray()
+            .Select(e => (e.GetProperty("host").GetString()!, e.GetProperty("verb").GetString()!, e.GetProperty("template").GetString()!))];
+    }
+    return [.. text.Split('\n').Select(l => System.Text.RegularExpressions.Regex.Match(l.Split('#')[0], @"^\s*([A-Z]+) (\S+)\s+\[(\w+)\]")).Where(m => m.Success)
+        .Select(m => (m.Groups[3].Value, m.Groups[1].Value, m.Groups[2].Value))];
 }
 
 static string FindSolution(string repoRoot)
