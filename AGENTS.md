@@ -7,7 +7,11 @@ Read the root AGENTS.md first. Keep this file current.
 Given a change (a unified diff, or two commits), list the ASP.NET Core controller routes whose call graphs reach the
 changed C# members, plus other recognised entry points (jobs, hosted services, minimal-API mappers...). It
 deliberately **over-approximates**: a reported route *can* reach the change, not *does*. `benchmark/` scores it
-against hand-checked server PRs: run it before and after any change to `Analysis/`, and add a row to its results.
+against hand-checked server PRs: run it before and after any change to `Analysis/`, and add a row to its results with
+its per-PR scores in `benchmark/results/`. Fixes come only from the tuning set's failures, never from
+`benchmark/holdout/` (its totals are the honest number); labels are never edited to match the tool. See
+`benchmark/README.md` ("Suites, results and label changes"). The project is a local git repo with no remote: commit
+routinely, never push.
 
 **What it's for:** CI runs it on a changeset to pick which API endpoints' e2e tests to run. So a missed route (an
 untested regression) costs far more than an extra one (test time), and anything the tool can't account for must be

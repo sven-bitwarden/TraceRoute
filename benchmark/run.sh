@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Runs TraceRoute over the benchmark PRs and scores the results.
-#   [JOBS=n] benchmark/run.sh <server-worktree> [out-dir] [prs.tsv]
+# Runs TraceRoute over a suite's PRs and scores the results.
+#   [JOBS=n] benchmark/run.sh <server-worktree> [out-dir] [suite-dir]
+# The suite is the benchmark folder itself (the tuning set, the default) or benchmark/holdout. Per-PR scores go to
+# <out-dir>/scores.tsv, tagged with the TraceRoute commit that ran (with "-dirty" for uncommitted changes).
 # Like CI, each PR is traced with its own commit checked out: the worktree is moved to the commit (detached, forced)
 # and restored when project files changed, then `trace-route <commit>^ <commit>` runs. Only that run is timed. Use a
 # dedicated worktree that contains the PRs' commits: it gets checked out over.
@@ -9,13 +11,15 @@
 # time with the default, JOBS=1.
 set -euo pipefail
 
-server=$(cd "${1:?usage: [JOBS=n] run.sh <server-worktree> [out-dir] [prs.tsv]}" && pwd)
+server=$(cd "${1:?usage: [JOBS=n] run.sh <server-worktree> [out-dir] [suite-dir]}" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 out=${2:-$(mktemp -d -t trace-route-bench)}
-prs=${3:-$here/prs.tsv}
+suite=$(cd "${3:-$here}" && pwd)
+prs=$suite/prs.tsv
 jobs=${JOBS:-1}
 mkdir -p "$out"
 
+git -C "$here" describe --always --dirty --abbrev=10 > "$out/tool-version"
 dotnet build "$here/../src/TraceRoute" -c Release -v q -nologo > /dev/null
 tool="$here/../src/TraceRoute/bin/Release/net10.0/TraceRoute"
 
@@ -50,5 +54,5 @@ for job in $(seq 1 "$jobs"); do
 done
 wait
 
-python3 "$here/score.py" "$here" "$out"
+python3 "$here/score.py" "$suite" "$out" --tsv "$out/scores.tsv"
 echo "Outputs in $out" >&2

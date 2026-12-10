@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Scores TraceRoute's JSON output (pr-<n>.json) against the benchmark's expected ingress.
 
-    score.py <benchmark-dir> <out-dir> [--details]
+    score.py <suite-dir> <out-dir> [--details] [--tsv <file>]
+
+A suite is a folder with prs.tsv and expected/: the benchmark folder itself (the tuning set) or holdout/. The holdout
+only prints totals and refuses --details, so its failures can't steer a fix (see README).
+--tsv writes one row per PR (see COLUMNS), with the tool version run.sh recorded in <out-dir>/tool-version, for
+results/ and compare.py.
 
 Routes are compared exactly ("VERB /template  [Host]"). Entry points, host-wide ones included, are compared as
 "Class.Member  [kind, Host]", or as "Class.Member  [kind]" when the expected line names no host.
@@ -17,7 +22,11 @@ import json
 import re
 import sys
 from collections import Counter
+from datetime import date
 from pathlib import Path
+
+COLUMNS = ["pr", "group", "routes_ok", "routes_missed", "routes_false", "entries_ok", "entries_missed", "entries_extra",
+           "silent_misses", "untraced", "ignored", "hosts_wide", "seconds"]
 
 
 def expected(path):
@@ -53,8 +62,14 @@ def ratio(n, d):
 def main():
     bench, out = Path(sys.argv[1]), Path(sys.argv[2])
     details = "--details" in sys.argv
+    tsv = Path(sys.argv[sys.argv.index("--tsv") + 1]) if "--tsv" in sys.argv else None
+    holdout = bench.resolve().name == "holdout"
+    if holdout and details:
+        sys.exit("The holdout only reports totals: fixing what it shows would make it one more tuning set.")
     groups = [["all", [0] * 7, 0, 0, []]]
-    print(f"{'PR':>5}  {'routes ok/missed/false':>22}  {'precision':>9}  {'recall':>6}  {'entries ok/missed/extra':>23}  {'minimal API':>14}  {'untraced':>8}  {'ignored':>7}  {'time':>5}")
+    rows = []
+    show = print if not holdout else (lambda *_: None)
+    show(f"{'PR':>5}  {'routes ok/missed/false':>22}  {'precision':>9}  {'recall':>6}  {'entries ok/missed/extra':>23}  {'minimal API':>14}  {'untraced':>8}  {'ignored':>7}  {'time':>5}")
     for line in (bench / "prs.tsv").read_text().splitlines():
         if line.startswith("# draw"):
             groups.append([line[2:].split(":")[0], [0] * 7, 0, 0, []])
@@ -73,10 +88,13 @@ def main():
         e_extra = {a for a in act_entries if not any(same_entry(e, a) for e in exp_entries)}
         flagged = any("[minimal API," in e for e in act_entries)
         minimal = f"{len(exp_minimal)} {'flagged' if flagged else 'unseen'}" if exp_minimal else "-"
-        print(f"{pr:>5}  {f'{len(ok)}/{len(missed)}/{len(false)}':>22}  {ratio(len(ok), len(ok) + len(false)):>9}  "
+        show(f"{pr:>5}  {f'{len(ok)}/{len(missed)}/{len(false)}':>22}  {ratio(len(ok), len(ok) + len(false)):>9}  "
               f"{ratio(len(ok), len(exp_routes)):>6}  {f'{len(e_ok)}/{len(e_missed)}/{len(e_extra)}':>23}  {minimal:>14}  {len(untraced):>8}  {len(ignored):>7}  {seconds:>4}s")
+        silent = 0 if untraced else sum(not r.endswith(tuple(f"[{h}]" for h in host_wide)) for r in missed)
+        rows.append([pr, groups[-1][0], len(ok), len(missed), len(false), len(e_ok), len(e_missed), len(e_extra), silent,
+                     len(untraced), len(ignored), len(host_wide), seconds])
         for group in {id(g): g for g in (groups[0], groups[-1])}.values():
-            for i, n in enumerate((len(ok), len(missed), len(false), len(e_ok), len(e_missed), len(e_extra), 0 if untraced else sum(not r.endswith(tuple(f"[{h}]" for h in host_wide)) for r in missed))):
+            for i, n in enumerate((len(ok), len(missed), len(false), len(e_ok), len(e_missed), len(e_extra), silent)):
                 group[1][i] += n
             group[2], group[3] = group[2] + 1, group[3] + bool(untraced)
             if seconds != "?":
@@ -89,7 +107,12 @@ def main():
                 for reason, n in sorted(Counter(u["reason"] for u in remarks).items()):
                     print(f"         {kind}: {n} x {reason}")
 
-    print()
+    if tsv:
+        version = (out / "tool-version").read_text().strip() if (out / "tool-version").exists() else "unknown"
+        tsv.write_text(f"# tool {version}, suite {"holdout" if holdout else "tuning"}, scored {date.today()}\n"
+                       + "\t".join(COLUMNS) + "\n" + "".join("\t".join(map(str, row)) + "\n" for row in rows))
+
+    show()
     for name, (ok, missed, false, e_ok, e_missed, e_extra, silent), prs, widen, seconds in groups[1:] + groups[:1]:
         if prs:
             slowest = f", slowest {max(seconds)} s, median {sorted(seconds)[len(seconds) // 2]} s" if seconds else ""

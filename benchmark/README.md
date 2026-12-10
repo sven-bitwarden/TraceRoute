@@ -8,7 +8,8 @@ lines of non-test, non-migration C#. Each PR's expected ingress was worked out b
 - Draws 5-10: merged 2026-08-03 to 2026-11-06, seed `20261211`, blind.
 
 Blind means every expected file was written before its author saw TraceRoute's output, and nothing was added
-afterwards just because the tool listed it. The labelling brief fixes the rules:
+afterwards just because the tool listed it. The labelling brief, given to every labeller, is `LABELLING.md`. It fixes
+the rules:
 - A route reached only through model binding, serialization, an attribute, a constructor, SQL or a framework callback
   counts, tagged with a comment saying which. Draws 2-4 left constructor paths out when the constructor only stores
   dependencies; draws 5-10 count them, since DI constructing a broken service breaks every use of it.
@@ -18,6 +19,21 @@ afterwards just because the tool listed it. The labelling brief fixes the rules:
   request, but whether a request takes the changed branch depends on runtime data, so no route list is right.
 - Conventional routes use ASP.NET's runtime action names, without the `Async` suffix.
 
+## Suites, results and label changes
+
+- **Tuning set**: `prs.tsv` and `expected/` here. Fixes are found by reading its failures (`score.py --details`), so its
+  scores flatter the tool.
+- **Holdout**: `holdout/prs.tsv` and `holdout/expected/`, scored with `run.sh <server> <out> benchmark/holdout`. Nobody reads why
+  a holdout PR fails: `score.py` prints only its totals and refuses `--details`, and no fix may come from its outputs.
+  It's the honest number. To learn from it, spend it on purpose: move its PRs into the tuning set in a commit that says
+  so, and draw a new holdout.
+- **New draws**: labelled blind, then scored once before anyone looks at a failure. That first score goes in the
+  history as its own row; only then do its tuning PRs get read.
+- **Results**: every history row keeps its per-PR scores in `results/<date>-<suite>-<tool commit>.tsv` (`run.sh` writes
+  `<out>/scores.tsv`; copy it there). `compare.py old.tsv new.tsv` lists the PRs that moved between two runs.
+- **Label changes**: a label is never edited to match the tool. An edit adds `# changed <date>: <why>; prompted by
+  TraceRoute's output: yes|no` under the file's confidence line, and is committed on its own (see `LABELLING.md`).
+
 ```sh
 # a dedicated server worktree that contains the PRs' commits; run.sh checks each one out and restores as needed
 git -C ~/source/server worktree add --detach /tmp/server-bench origin/main
@@ -25,6 +41,8 @@ git -C ~/source/server worktree add --detach /tmp/server-bench origin/main
 projects/TraceRoute/benchmark/run.sh /tmp/server-bench /tmp/bench-out
 # or four at a time, for accuracy only: the runs compete for CPU, so their times are inflated
 JOBS=4 projects/TraceRoute/benchmark/run.sh /tmp/server-bench /tmp/bench-out
+# the holdout: totals only
+JOBS=4 projects/TraceRoute/benchmark/run.sh /tmp/server-bench /tmp/holdout-out projects/TraceRoute/benchmark/holdout
 python3 projects/TraceRoute/benchmark/score.py projects/TraceRoute/benchmark /tmp/bench-out --details
 ```
 
@@ -72,8 +90,8 @@ so only the base side is overlaid. Only TraceRoute's run is timed, not the check
 | 2026-12-09 | Same tool, third draw added (30 PRs) | 590/0/4 | 99% | 100% | 65/8/26 | 51 s (#8898) |
 | 2026-12-09 | Same tool, fourth draw added (40 PRs) | 773/0/33 | 96% | 100% | 99/11/31 | 66 s (#8836) |
 | 2026-12-09 | CI mode, draws 1-10 (100 PRs), before the changes below | 1753/119/3110 | 36% | 94% | 244/33/336 | 34 s (#8915) |
-| 2026-12-09 | CI mode, 100 PRs: EF model mapping, SQL comments and added columns, no source generators | 1823/49/1682 | 52% | 97% | 246/31/224 | 27 s (#8750) |
-| 2026-12-09 | CI mode, 100 PRs: fewer widenings (dead types, scanning, files traced by path, controller types) | 1823/49/1640 | 53% | 97% | 248/29/296 | 25 s (#8750) |
+| 2026-12-09 | CI mode, 100 PRs: EF model mapping, SQL comments and added columns, no source generators ([per PR](results/2026-12-09-tuning-ef-sql.tsv)) | 1823/49/1682 | 52% | 97% | 246/31/224 | 27 s (#8750) |
+| 2026-12-09 | CI mode, 100 PRs: fewer widenings (dead types, scanning, files traced by path, controller types) ([per PR](results/2026-12-09-tuning-5234738.tsv), `JOBS=4`) | 1823/49/1640 | 53% | 97% | 248/29/296 | 25 s (#8750) |
 
 The last row cut the PRs CI widens on from 32 to 0, with the same routes found and missed. Times are from a serial
 run; the accuracy is from `JOBS=4` runs (9 minutes instead of 23). A PR widened when any change was `untraced`:

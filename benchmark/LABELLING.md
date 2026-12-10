@@ -1,0 +1,86 @@
+# Blind labelling brief: which API endpoints does a server PR affect?
+
+You are producing ground truth for a benchmark of TraceRoute, a tool that maps a changeset of the bitwarden/server repo
+to the ASP.NET Core endpoints (and other entry points) whose e2e tests CI should run. Your labels are the answer key.
+CI uses the result to decide which e2e tests to run. **Missing an endpoint is the costly error:** a regression ships
+untested. An extra one only wastes test time. Be exhaustive about recall, honest about precision.
+
+## Blind rules (strict)
+
+- Do NOT run TraceRoute, and do not read its output (`/tmp/tr-bench*`, `benchmark/results/`), its source
+  (`~/source/ThePit/projects/TraceRoute/src`), `benchmark/holdout/`, or other labellers' files in the staging folder.
+- You MAY read `~/source/ThePit/projects/TraceRoute/benchmark/README.md` (conventions), this brief, and existing
+  `~/source/ThePit/projects/TraceRoute/benchmark/expected/pr-*.txt` files (format examples).
+- `~/source/server` is READ-ONLY. Do not check out, switch branches, create worktrees, build, or modify anything there.
+  Inspect code at a commit with git, e.g.:
+  - `git -C ~/source/server show <sha> --stat` and `git -C ~/source/server show <sha> -- <path>` (the PR's diff; each
+    PR is one squash-merge commit `<sha>`, so the code before it is `<sha>^`)
+  - `git -C ~/source/server grep -n -w '<Name>' <sha> -- '*.cs' ':!test' ':!bitwarden_license/test'` (find callers
+    at that commit)
+  - `git -C ~/source/server show <sha>:<path>` (read a file at that commit)
+
+## What to list
+
+For each changed member in non-test code (ignore test projects), trace every static call path backwards to entry
+points, as of the PR's commit (`<sha>`; for removed members, as of `<sha>^`). Static over-approximation: a route counts
+if *some* request to it can execute the changed code. Follow:
+- direct calls, lambdas, local functions, delegates/method groups
+- interface dispatch (DI-resolved services: a call to `IFooCommand.RunAsync` reaches `FooCommand.RunAsync`), virtual
+  and override dispatch, generic base classes (respect type arguments: `IRepository<Gadget>` calls don't reach
+  `WidgetRepository`)
+- actions that call other actions (obsolete aliases), base-controller actions exposed by derived controllers
+- attributes: a changed attribute class affects the actions/controllers it decorates (and via parameters)
+- **constructors**: a changed constructor of a DI-resolved service reaches every route that uses the type (calls any
+  of its members), because a broken constructor or DI registration breaks every resolution. Same for a changed
+  primary constructor. For a controller's constructor: all of that controller's actions.
+- **model binding and serialization**: a changed request model (property, validation, `IValidatableObject.Validate`,
+  ctor) reaches every action that binds it (parameter type, also nested inside another bound model). A changed
+  response model reaches every action that returns it (directly or nested).
+- **framework callbacks**: members called by the framework, not by code (options setup/validators, token providers,
+  Identity stores, `IOperationFilter`, `ToString` used in logging, EF `OnModelCreating`/entity configurations) reach
+  whatever uses the type that registers/uses them. If that's only startup registration, list the startup entry.
+- **SQL**: a changed stored procedure/function/view/table in `src/Sql` reaches routes through the Dapper repository
+  method that names it (string literal `"[dbo].[Name]"`), and on to that method's callers. Mark these `# via SQL`.
+  A Migrator script (`util/Migrator/DbScripts*`) or EF migration that only mirrors a `src/Sql` change adds nothing.
+- Razor views (`.cshtml`) in Admin: the controller actions that render them.
+
+Stop at entry points; non-HTTP ones are listed as `entry` lines (see below). Use `git grep` liberally; enumerate
+callers exhaustively rather than guessing. Dead code (no production callers; tests don't count) reaches nothing:
+say so in a comment.
+
+## File format (`pr-<n>.txt`, in the staging folder you're given)
+
+Follow the existing expected files exactly (look at a few first, e.g. pr-8808.txt, pr-8781.txt, pr-9112.txt):
+- Line 1: `# confidence: high|medium|low — <why>`
+- Then `# Changed members: ...` comment lines.
+- `VERB /template  [Host]` for each controller route (two spaces before `[`). Host = the project that declares
+  the controller (`Api`, `Identity`, `Admin`, `Billing`, `Sso`, `Scim`, `Events`, `Notifications`, `Icons`, ...).
+  Template: controller `[Route]` + action template, combined like ASP.NET does, keep constraints as written
+  (`{id:guid}`), lowercase/uppercase as written, leading `/`. `~/` or `/`-prefixed action templates override the
+  controller's. `[controller]`/`[action]` tokens expanded (`Async` suffix dropped for `[action]`). No route template
+  at all: conventional `/{Controller}/{Action}`. One line per (verb, template); an action with `[HttpPut]` and
+  `[HttpPost]` gives two lines. Derived controllers expose their abstract base's actions under their own routes.
+- `minimal-api VERB /template  [Host]` for minimal-API routes (`MapGet`/`MapPost`...).
+- `entry Class.Member  [kind]` or `entry Class.Member  [kind, Host]` for non-HTTP entry points. Kinds: `Quartz job`
+  (the job's `ExecuteJobAsync`/`Execute`), `hosted service` (`StartAsync`/`ExecuteAsync`), `IdentityServer` (the
+  framework-called method, e.g. `ValidateAsync`), `SignalR hub`, `startup` (`Startup.ConfigureServices`/`Configure`,
+  name the host), `middleware` (`X.Invoke`/`InvokeAsync`; one entry, never all the host's routes), `CLI`,
+  `minimal API` (the mapping method), `event handler`/`queue processor` if relevant.
+- `#` comments freely: explain each path briefly (`# A -> B -> C`). Tag routes reached only via constructor,
+  model binding, serialization, attribute, SQL or framework callback with a comment saying which.
+- Nothing affected (e.g. only dead code): just the comment lines explaining why.
+
+When a PR is comment-only, formatting-only, or test-only in effect, still write the file, with
+`# confidence: high — no behaviour change` and no items.
+
+## Changing a label later
+
+Labels are only changed on purpose, never to match the tool. Whoever edits a committed label adds a line under its
+confidence line, and the commit says the same:
+`# changed <date>: <what and why>; prompted by TraceRoute's output: yes|no`
+A change prompted by the tool's output makes that PR less independent of the tool; say so rather than hide it.
+
+## Report
+
+When all your PRs are done, reply with one line per PR: `pr-<n>: <routes> routes, <entries> entries, <confidence>, <one-phrase summary>`.
+Keep it short; the files are the deliverable.
