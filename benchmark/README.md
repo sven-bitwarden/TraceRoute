@@ -92,8 +92,21 @@ so only the base side is overlaid. Only TraceRoute's run is timed, not the check
 | 2026-12-09 | CI mode, draws 1-10 (100 PRs), before the changes below | 1753/119/3110 | 36% | 94% | 244/33/336 | 34 s (#8915) |
 | 2026-12-09 | CI mode, 100 PRs: EF model mapping, SQL comments and added columns, no source generators ([per PR](results/2026-12-09-tuning-ef-sql.tsv)) | 1823/49/1682 | 52% | 97% | 246/31/224 | 27 s (#8750) |
 | 2026-12-09 | CI mode, 100 PRs: fewer widenings (dead types, scanning, files traced by path, controller types) ([per PR](results/2026-12-09-tuning-5234738.tsv), `JOBS=4`) | 1823/49/1640 | 53% | 97% | 248/29/296 | 25 s (#8750) |
+| 2026-12-10 | First blind score, draw 11: 35 new PRs from the same window ([per PR](results/2026-12-10-tuning-5234738.tsv), `JOBS=4`) | 594/94/966 | 38% | 86% | 71/22/136 | 44 s |
+| 2026-12-10 | First blind score, draw 12: 35 PRs from before it (Apr-Jul) | 718/140/538 | 57% | 84% | 86/9/60 | 30 s |
+| 2026-12-10 | **Holdout**, 30 PRs, totals only ([per PR](results/2026-12-10-holdout-5234738.tsv), `JOBS=4`) | 497/61/1010 | 33% | 89% | 74/14/141 | 38 s |
 
-The last row cut the PRs CI widens on from 32 to 0, with the same routes found and missed. Times are from a serial
+The 2026-12-10 rows are the same tool (source at 5234738) on PRs it was never tuned on, scored once before anyone
+read a failure. The first 100 score exactly as before. On the new ones:
+- Recall falls from 97% to 84-89%. Draw 11 has 5 silent misses (2 PRs), draw 12 has 66 (4 PRs: #7444, #7602, #7629,
+  #8000); the holdout has none. CI widens on 3 of 35, 2 of 35 and 3 of 30 PRs.
+- The older PRs (draw 12) miss more but aren't worse overall: 84% recall against draw 11's 86%.
+- The labellers split on constructors: some list every action of a controller that injects a changed service (`# via
+  ctor`), others only routes that call one of its members. Precision depends on which reading a PR got.
+- 13 of the older PRs first crashed (exit 134): they pin SDK 8.0.100, which this machine lacks. `run.sh` now lets the
+  installed SDK load them, and those 13 were rerun.
+
+The 2026-12-09 row (fewer widenings) cut the PRs CI widens on from 32 to 0, with the same routes found and missed. Times are from a serial
 run; the accuracy is from `JOBS=4` runs (9 minutes instead of 23). A PR widened when any change was `untraced`:
 - Dead types: a request, response or requirement nothing names is ignored unless reflection could find it (a runtime
   attribute, a framework base with members to call). A type found by scanning (`typeof(IScene<>)`) comes from the

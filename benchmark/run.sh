@@ -2,7 +2,7 @@
 # Runs TraceRoute over a suite's PRs and scores the results.
 #   [JOBS=n] benchmark/run.sh <server-worktree> [out-dir] [suite-dir]
 # The suite is the benchmark folder itself (the tuning set, the default) or benchmark/holdout. Per-PR scores go to
-# <out-dir>/scores.tsv, tagged with the TraceRoute commit that ran (with "-dirty" for uncommitted changes).
+# <out-dir>/scores.tsv, tagged with the commit of TraceRoute's source that ran (with "-dirty" for uncommitted changes).
 # Like CI, each PR is traced with its own commit checked out: the worktree is moved to the commit (detached, forced)
 # and restored when project files changed, then `trace-route <commit>^ <commit>` runs. Only that run is timed. Use a
 # dedicated worktree that contains the PRs' commits: it gets checked out over.
@@ -19,7 +19,9 @@ prs=$suite/prs.tsv
 jobs=${JOBS:-1}
 mkdir -p "$out"
 
-git -C "$here" describe --always --dirty --abbrev=10 > "$out/tool-version"
+# The last commit that changed the tool's source, "-dirty" when it has uncommitted changes.
+src=$here/../src
+echo "$(git -C "$src" log -1 --format=%h -- .)$(git -C "$src" diff --quiet HEAD -- . || echo -dirty)" > "$out/tool-version"
 dotnet build "$here/../src/TraceRoute" -c Release -v q -nologo > /dev/null
 tool="$here/../src/TraceRoute/bin/Release/net10.0/TraceRoute"
 
