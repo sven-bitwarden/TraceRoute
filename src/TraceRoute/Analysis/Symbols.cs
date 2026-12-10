@@ -46,6 +46,20 @@ public static class Symbols
                                      && m is IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation } or IPropertySymbol or IEventSymbol);
 
     /// <summary>
+    /// What code calls on a value of the type: an interface's members, inherited ones included; a class's non-private
+    /// instance members and those of its bases in the solution. Properties and events stand for their accessors, which
+    /// code never names. The type itself when that's nothing (a marker).
+    /// </summary>
+    public static IReadOnlyList<ISymbol> CalledOn(INamedTypeSymbol type)
+    {
+        type = type.IsUnboundGenericType ? type.OriginalDefinition : type; // typeof(IRepository<>)
+        List<ISymbol> members = type.TypeKind == TypeKind.Interface
+            ? [.. type.AllInterfaces.Prepend(type).SelectMany(i => i.GetMembers()).Where(m => m is not IMethodSymbol { AssociatedSymbol: not null })]
+            : [.. SelfAndBases(type).Where(t => t.Locations.Any(l => l.IsInSource)).SelectMany(InstanceMembers).Where(m => m.DeclaredAccessibility != Accessibility.Private)];
+        return members.Count > 0 ? members : [type];
+    }
+
+    /// <summary>
     /// The interface members <paramref name="symbol"/> implements and the base members it overrides, constructed as its
     /// type sees them (<c>IRepository&lt;AccessRule, Guid&gt;</c>, not <c>IRepository&lt;T, TId&gt;</c>). <c>object</c>'s
     /// members are left out unless <paramref name="withObject"/>: every <c>ToString</c> call would count.

@@ -31,7 +31,8 @@ e2e run ──► recorder ──► test map ───┘
 
 - **`impact`** (today's command, `--json`): `endpoints`, `hosts` (host-wide scopes), `entryPoints`, `untraced`.
   "Nothing to run" must be a positive claim: a failure exits non-zero, and every gap lands in `untraced`.
-- **`endpoints`** (to build): every endpoint in the solution, no diff. It defines the endpoint id the test map keys
+- **`endpoints`** (first cut: `--all-routes`, controller routes as `VERB /template  [Host]` with constraints kept;
+  `benchmark/routes.txt` is its output, the denominator of the benchmark's "suite run" share): every endpoint in the solution, no diff. It defines the endpoint id the test map keys
   on: host + verb + template with route constraints stripped (`{id:guid}` → `{id}`), the form ASP.NET's
   `RoutePattern.RawText` gives at runtime, so a recorder can emit the same key. Joined with the test map, it shows
   endpoints with no tests and stale map entries.
@@ -128,6 +129,27 @@ Order of work:
        along, so it doesn't count: #8108's new `User.UserKeyId` reached 682 routes through every method taking a
        `User`. An attribute on a controller makes its actions callers. A *static* field or property holding one
        is its own origin, read where it's read (`BulkCollectionOperations.Create`), not its holder type's.
+     - Except a DI registration of a service of the solution's (`Registrations.Registering`): a type named in
+       `services.AddScoped<IFoo, Foo>()` (or `TryAdd*`, singleton, transient, keyed, `typeof`, created by its factory
+       lambda) comes from DI as `IFoo`, so its callers are what code calls on `IFoo` (`Symbols.CalledOn`), not the
+       registering method, which led to `Startup.ConfigureServices` and so to every route of every host that runs it.
+       A service the framework resolves (its type is or extends a framework type with members, e.g. `IHostedService`,
+       `IUserStore<T>`) keeps the registration as its origin: the framework calls it where no code shows. So does an
+       implementation that extends a framework type: `UserService : UserManager<User>`'s overrides are called by
+       Identity through its own registration, not through `IUserService`; mapping them to `IUserService`'s callers
+       turned #8915's 59 Api routes into 342.
+     - Likewise a type found by scanning (`CallerGraph.ScannersAsync`) for an interface of the solution's with members
+       (`IScene`) reaches what calls the interface, not the scanning code in startup. A marker interface, a base
+       class or a framework type still leads to the scanning code. (The relabellers read the DI-registration rule this
+       way for SeederApi's scenes before the tool did; the rule now says so.)
+   - **Changed registrations** (`ImpactAnalyzer.RegisteredServices`, rule of 2026-12-10, second): when every statement
+     a changed method adds or removes is a DI registration of a solution service, the trace starts from those services'
+     members, whatever method holds them (a `ServiceCollectionExtensions` helper, `Startup.ConfigureServices`). A new
+     service's registration then reaches only the new code that calls it. A removed registration whose type is gone
+     adds nothing (its callers changed too). Any other statement (a call to another registration helper, options,
+     middleware, a framework service) traces the method as before: host-wide, since what it changes can't be pinned.
+     On the tuning set this was the largest single cause of host-wide selections (174 of 449 host-wide entries;
+     #9025's two `TryAddScoped` lines selected six hosts' whole suites for one new action).
      - A type with none of those origins and no implicit callers (no framework generic base) comes from wherever
        code names it (`CallerGraph.FindCallersAsync`, `anyMention`): something the rules don't know creates it there.
        Swashbuckle's `SchemaFilter<T>()`, `ReadFromJsonAsync<T>()`, `ServiceDescriptor.Singleton<I, T>()`, a delegate
@@ -478,8 +500,8 @@ Open, most costly first:
   recognised: CLI commands reach their type's uses (usually `Program`), queue handlers stay `untraced` dead ends.
 - **Missing edges:** reflection by name, string dispatch, `dynamic`, code inside Razor views (a member only a view
   names reaches its host's `Main`, not the view's action; one that code calls too is only traced through code).
-  Implicit callers over-approximate instead: a framework callback reaches every use of its type, often startup
-  registration, which makes the host `hosts`-wide.
+  Implicit callers over-approximate instead: a framework callback reaches every use of its type, which for a
+  framework-resolved service is its startup registration, so the host is `hosts`-wide.
 - **Files that are neither C# nor SQL** reach every executable that includes their project (see Decisions), except
   mail templates; outside any project they're `untraced`.
 - **Project structure changes aren't modelled**: new or removed projects, `.csproj` edits. New files join the project

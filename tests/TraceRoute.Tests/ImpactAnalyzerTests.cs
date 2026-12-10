@@ -421,6 +421,55 @@ public class ImpactAnalyzerTests
     }
 
     [Fact]
+    public async Task TypeExtendingAFrameworkType_KeepsItsRegistrationsStartup_TheFrameworkCallsItThroughItsOwn()
+    {
+        const string before = """
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Core;
+            public interface IItems { void Run(); }
+            public class Items : System.Collections.ObjectModel.Collection<int>, IItems
+            {
+                public void Run() { }
+                protected override void InsertItem(int index, int item) { }
+            }
+            public static class CoreServices { public static void AddCore(this IServiceCollection services) => services.AddScoped<IItems, Items>(); }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("int item) { }", "int item) => Run();"), Host[0], Host[1],
+            ("Api", "Api/C.cs", "using Microsoft.AspNetCore.Mvc; public class ItemsController(Core.IItems items) : ControllerBase { [HttpGet(\"items\")] public void Get() => items.Run(); }"));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Empty(impact.Routes);
+        Assert.Equal(["Startup.ConfigureServices"], impact.EntryPoints.Select(e => e.Entry));
+    }
+
+    [Fact]
+    public async Task TypeFoundByScanningForAnInterfaceToCall_ReachesWhatCallsTheInterface_NotTheScanningStartup()
+    {
+        const string before = """
+            namespace Core;
+            public interface IScene { void Run(); }
+            public class Scene : IScene { public int A { get; set; } public void Run() { } }
+            public static class Scenes { public static bool IsScene(System.Type type) => type.IsAssignableTo(typeof(IScene)); }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("public int A { get; set; }", "public int A { get; set; } = 1;"),
+            ("Api", "Api/Startup.cs", "public class Startup { public void ConfigureServices() => Core.Scenes.IsScene(typeof(int)); }"),
+            ("Api", "Api/C.cs", """
+                using Microsoft.AspNetCore.Mvc;
+                public class SeedController(System.Collections.Generic.IEnumerable<Core.IScene> scenes) : ControllerBase
+                {
+                    [HttpPost("seed")] public void Seed() { foreach (var scene in scenes) scene.Run(); }
+                    [HttpGet("other")] public void Other() { }
+                }
+                """));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal(["POST /seed"], RoutesOf(report));
+        Assert.Empty(impact.EntryPoints);
+    }
+
+    [Fact]
     public async Task DeadCode_IsIgnoredWithEveryMemberThoughTheNoteCutsThemAtFive()
     {
         const string before = """
@@ -1206,6 +1255,103 @@ public class ImpactAnalyzerTests
             """));
 
         Assert.Equal(["GET /any", "GET /email", "GET /expiring"], RoutesOf(report));
+    }
+
+    const string Services = """
+        using Microsoft.Extensions.DependencyInjection;
+        namespace Core;
+        public interface IFooCommand { void Run(); }
+        public class FooCommand : IFooCommand, System.IDisposable { public void Run() { } public void Dispose() { } }
+        public interface IBarCommand { void Run(); }
+        public class BarCommand : IBarCommand { public void Run() { } }
+        public class NameComparer : System.Collections.Generic.IComparer<string> { public int Compare(string? x, string? y) => 0; }
+        public static class CoreServices
+        {
+            public static void AddCore(this IServiceCollection services)
+            {
+                services.AddScoped<IFooCommand, FooCommand>();
+            }
+        }
+        """;
+
+    /// <summary>Startup registers the services; one action calls each command, one neither.</summary>
+    static readonly (string, string, string)[] Host =
+    [
+        ("Core", "Core/Di.cs", """
+            namespace Microsoft.Extensions.DependencyInjection;
+            public interface IServiceCollection { }
+            public static class ServiceCollectionExtensions
+            {
+                public static IServiceCollection AddScoped<TService, TImplementation>(this IServiceCollection services) where TImplementation : TService => services;
+                public static IServiceCollection AddScoped<TService>(this IServiceCollection services, System.Func<System.IServiceProvider, TService> factory) => services;
+                public static IServiceCollection TryAddScoped<TService, TImplementation>(this IServiceCollection services) where TImplementation : TService => services;
+                public static IServiceCollection AddSingleton<TService, TImplementation>(this IServiceCollection services) where TImplementation : TService => services;
+                public static IServiceCollection AddTransient(this IServiceCollection services, System.Type service, System.Type implementation) => services;
+            }
+            """),
+        ("Api", "Api/Startup.cs", "using Core; using Microsoft.Extensions.DependencyInjection; public class Startup { public void ConfigureServices(IServiceCollection services) => services.AddCore(); }"),
+        ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class CommandsController(IFooCommand foo, IBarCommand bar) : ControllerBase
+            {
+                [HttpGet("foo")] public void Foo() => foo.Run();
+                [HttpGet("bar")] public void Bar() => bar.Run();
+                [HttpGet("other")] public void Other() { }
+            }
+            """),
+    ];
+
+    static string Reached(ImpactReport report) =>
+        string.Join(", ", report.Impacts.Where(i => i.Change.Display == "CoreServices.AddCore")
+            .SelectMany(i => i.Routes.Select(r => r.Route.ToString()).Distinct().Order().Concat(i.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}]")).Append(i.Note ?? "")))
+            .TrimEnd(',', ' ');
+
+    [Fact]
+    public async Task ChangedRegistrations_ReachWhatCallsTheirServices_NotTheStartupThatRunsThem()
+    {
+        var after = Services.Replace(
+            "services.AddScoped<IFooCommand, FooCommand>();",
+            "services.AddScoped<IFooCommand>(_ => new FooCommand());\n        services.TryAddScoped<IBarCommand, BarCommand>();");
+
+        var report = await AnalyzeChangeAsync(Services, after, Host);
+
+        Assert.Equal("GET /bar, GET /foo", Reached(report));
+    }
+
+    [Theory]
+    [InlineData("services.AddSingleton<System.Collections.Generic.IComparer<string>, NameComparer>();")] // the framework resolves it
+    [InlineData("System.Console.WriteLine();")] // no registration
+    [InlineData("services.AddCore();")] // another helper's registrations
+    public async Task OtherStatementsInRegistrationCode_StillReachTheHostsStartup(string statement)
+    {
+        var after = Services.Replace("services.AddScoped<IFooCommand, FooCommand>();", $"services.AddScoped<IFooCommand, FooCommand>(); {statement}");
+
+        var report = await AnalyzeChangeAsync(Services, after, Host);
+
+        Assert.Equal("Startup.ConfigureServices [startup]", Reached(report));
+    }
+
+    [Fact]
+    public async Task RemovedRegistration_OfAServiceThatIsGone_IsIgnored()
+    {
+        var before = Services.Replace("services.AddScoped<IFooCommand, FooCommand>();", "services.AddScoped<IFooCommand, FooCommand>(); services.AddTransient(typeof(IGone), typeof(Gone));")
+            + "public interface IGone { void Run(); } public class Gone : IGone { public void Run() { } }";
+
+        var report = await AnalyzeChangeAsync(before, Services, Host);
+
+        Assert.Equal("only removes registrations of services that are gone", Reached(report));
+    }
+
+    [Fact]
+    public async Task TypeCreatedOnlyByItsRegistration_ReachesWhatCallsTheService()
+    {
+        var report = await AnalyzeChangeAsync(Services, Services.Replace("public void Dispose() { }", "public void Dispose() => Run();"), Host);
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal("FooCommand.Dispose", impact.Change.Display);
+        Assert.Equal(["GET /foo"], impact.Routes.Select(r => r.Route.ToString()));
+        Assert.Empty(impact.EntryPoints);
     }
 
     [Fact]

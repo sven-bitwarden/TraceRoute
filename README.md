@@ -12,6 +12,9 @@ gh pr diff 1234 | trace-route -
 
 # somewhere else
 trace-route --repo ~/source/server --solution ~/source/server/bitwarden-server.slnx main feature-branch
+
+# every controller route the solution serves, as checked out: the whole suite a selection is part of
+trace-route --all-routes
 ```
 
 Until it's installed as a tool, run it with `dotnet run --project projects/TraceRoute/src/TraceRoute -- <args>`.
@@ -72,6 +75,10 @@ Each route shows its host project, the controller action, and the changed member
 - middleware
 - minimal-API mappers: the method that calls `MapGet`/`MapPost`/`MapGroup`..., because their route templates aren't
   built yet
+
+A DI registration (`services.AddScoped<IFooCommand, FooCommand>()`) reaches whatever calls `IFooCommand`, not the
+startup of every host that runs it; a change to registration code that can't be pinned to a service of the solution
+(options, middleware, a call to another registration helper, a service the framework resolves) is still host-wide.
 
 Besides calls, it follows code that runs without being called by name: a changed constructor reaches whatever uses
 the object, a request or response model's property reaches the actions that bind or return the model, a framework

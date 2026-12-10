@@ -19,6 +19,26 @@ public class ControllersTests
     }
 
     [Fact]
+    public async Task All_ListsEveryConcreteControllersRoutes_InheritedActionsUnderEachSubclass()
+    {
+        var solution = TestSolution.Create(
+            ("Api", "Api/C.cs", """
+                using Microsoft.AspNetCore.Mvc;
+                public abstract class ItemsController : ControllerBase { [HttpGet("{id}")] public void Get() { } }
+                [Route("ciphers")] public class CiphersController : ItemsController { [HttpPost("")] public void Post() { } public static void Helper() { } }
+                [Route("sends")] public class SendsController : ItemsController { }
+                """),
+            ("Api", "Api/Mvc.cs", TestSolution.MvcStubs),
+            ("Admin", "Admin/C.cs", "using Microsoft.AspNetCore.Mvc; public class HomeController : ControllerBase { public void Index() { } }"));
+
+        var routes = await Controllers.AllAsync(solution, TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            ["ANY /Home/Index  [Admin]", "POST /ciphers  [Api]", "GET /ciphers/{id}  [Api]", "GET /sends/{id}  [Api]"],
+            routes.Select(r => $"{r}  [{r.Host}]"));
+    }
+
+    [Fact]
     public async Task Tokens_AreExpanded_AndAsyncSuffixDropped() =>
         Assert.Equal(
             ["POST /api/Widgets/Create"],

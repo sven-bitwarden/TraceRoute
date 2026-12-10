@@ -134,6 +134,12 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
                 ? Impact.IgnoredBecause(change, file, "changes only EF indexes, entities that are gone, or properties only one side has")
                 : await ReachAsync(graph, change, file, mapped, ct);
         }
+        if (declared is IMethodSymbol && RegisteredServices(change, model) is { } services)
+        {
+            return services.Count == 0
+                ? Impact.IgnoredBecause(change, file, "only removes registrations of services that are gone")
+                : await ReachAsync(graph, change, file, [.. services.SelectMany(Symbols.CalledOn)], ct);
+        }
         IReadOnlyList<ISymbol> starts = declared switch
         {
             // A controller's own declaration (its [Route], filters, base class) affects every action on it and on its subclasses.
@@ -141,7 +147,7 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
             // An attribute's own declaration (its base class, [AttributeUsage]) affects whatever it decorates.
             INamedTypeSymbol type when Symbols.IsAttribute(type) => await graph.DecoratedAsync(type, ct),
             // Only adding interfaces changes what calls through them reach, nothing else: start from their members.
-            INamedTypeSymbol when AddedInterfaces(change, model) is { Count: > 0 } added => [.. added.SelectMany(MembersOf)],
+            INamedTypeSymbol when AddedInterfaces(change, model) is { Count: > 0 } added => [.. added.SelectMany(Symbols.CalledOn)],
             // Any other type's (base list, attributes, primary constructor) affects whatever uses its members, or the type itself.
             INamedTypeSymbol type => Symbols.DeclaredMembers(type) is { Count: > 0 } members ? members : [type],
             _ => Symbols.Member(declared) is { } member ? [member] : [],
@@ -154,7 +160,7 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
     /// <summary>What the statements an EF model configuration change adds or removes map; null when one maps the whole model.</summary>
     static async Task<IReadOnlyList<ISymbol>?> MappedAsync(CallerGraph graph, MemberChange change, SemanticModel model, CancellationToken ct)
     {
-        if (EfModel.ChangedStatements(change.OldNode, change.NewNode, model) is not { } statements)
+        if (MemberDiff.ChangedStatements(change.OldNode, change.NewNode, model) is not { } statements)
         {
             return null;
         }
@@ -168,6 +174,40 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
             mapped.AddRange(symbols);
         }
         return [.. mapped.Distinct(SymbolIdentity.Instance)];
+    }
+
+    /// <summary>
+    /// The services a method's changed statements register, when each statement it adds or removes is a DI registration
+    /// of a service of the solution's: what calls those services is what the change affects, not every request to the
+    /// hosts that run the method. Null otherwise. A removed registration of a type that's gone adds nothing: the code
+    /// that called the service changed too.
+    /// </summary>
+    static List<INamedTypeSymbol>? RegisteredServices(MemberChange change, SemanticModel model)
+    {
+        if (MemberDiff.ChangedStatements(change.OldNode, change.NewNode, model) is not { Count: > 0 } statements)
+        {
+            return null;
+        }
+        var services = new List<INamedTypeSymbol>();
+        foreach (var (statement, statementModel) in statements)
+        {
+            if (Registrations.ServicesIn(statement, statementModel) is not { } registered)
+            {
+                return null;
+            }
+            foreach (var service in registered)
+            {
+                if (service is INamedTypeSymbol named && Registrations.IsSolutions(named))
+                {
+                    services.Add(named);
+                }
+                else if (service is not { TypeKind: TypeKind.Error } || !statementModel.IsSpeculativeSemanticModel)
+                {
+                    return null;
+                }
+            }
+        }
+        return [.. services.Distinct(SymbolIdentity.Instance).Cast<INamedTypeSymbol>()];
     }
 
     /// <summary>
@@ -256,15 +296,6 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
 
         static HashSet<string> BaseNames(TypeDeclarationSyntax type) => type.BaseList?.Types.Select(t => t.Type.ToString()).ToHashSet() ?? [];
     }
-
-    /// <summary>
-    /// An interface's members, inherited ones included; the interface itself when it has none (a marker). Properties
-    /// and events stand for their accessors, which code never names.
-    /// </summary>
-    static IEnumerable<ISymbol> MembersOf(INamedTypeSymbol contract) =>
-        contract.AllInterfaces.Prepend(contract).SelectMany(i => i.GetMembers()).Where(m => m is not IMethodSymbol { AssociatedSymbol: not null }).ToList() is { Count: > 0 } members
-            ? members
-            : [contract];
 
     bool InDatabaseProject(string path) => _database.Value.Folders.Any(folder => path.StartsWith(folder, StringComparison.Ordinal));
 

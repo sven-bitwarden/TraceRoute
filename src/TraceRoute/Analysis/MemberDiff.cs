@@ -18,6 +18,37 @@ public sealed record MemberChange(ChangeKind Kind, string Display, SyntaxNode? O
 /// </summary>
 public static partial class MemberDiff
 {
+    /// <summary>
+    /// The statements one side of a method body has and the other doesn't, each with the model that binds it:
+    /// added ones in <paramref name="model"/>, removed ones speculatively after the new body's last statement, where its
+    /// locals are in scope. Null when either body is an expression or the removed statements can't be bound.
+    /// </summary>
+    public static List<(StatementSyntax Statement, SemanticModel Model)>? ChangedStatements(SyntaxNode? old, SyntaxNode? @new, SemanticModel model)
+    {
+        if (old is not BaseMethodDeclarationSyntax { Body: { } before } || @new is not BaseMethodDeclarationSyntax { Body: { } after })
+        {
+            return null;
+        }
+        var added = Without(after.Statements, before.Statements).Select(s => (s, model));
+        var removed = SyntaxFactory.Block(Without(before.Statements, after.Statements));
+        if (removed.Statements.Count == 0)
+        {
+            return [.. added];
+        }
+        return after.Statements.LastOrDefault() is { } last && model.TryGetSpeculativeSemanticModel(last.Span.End, removed, out var speculative)
+            ? [.. added, .. removed.Statements.Select(s => (s, speculative))]
+            : null;
+
+        // A multiset difference, compared by tokens so comments and layout don't count.
+        static List<StatementSyntax> Without(SyntaxList<StatementSyntax> statements, SyntaxList<StatementSyntax> other)
+        {
+            var remaining = other.Select(Tokens).ToList();
+            return [.. statements.Where(s => !remaining.Remove(Tokens(s)))];
+        }
+
+        static string Tokens(StatementSyntax statement) => string.Join(" ", statement.DescendantTokens().Select(t => t.Text));
+    }
+
     /// <param name="models">
     /// Both sides' semantic models, for a file whose <see cref="Scope"/> changed: then a member with the same text whose
     /// names bind to other symbols is modified too. Swapping one using can move every <c>IFeatureService</c> in the file

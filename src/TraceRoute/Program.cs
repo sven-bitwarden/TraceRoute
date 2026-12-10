@@ -57,6 +57,21 @@ try
         return 0;
     }
     var solutionPath = options.SolutionPath is { } solution ? Path.GetFullPath(solution) : FindSolution(repoRoot);
+    bool Loads(string project) =>
+        !ProjectFilter.IsAspireAppHost(project) && (options.IncludeTests || !ProjectFilter.IsTest(project, repoRoot));
+    if (options.AllRoutes)
+    {
+        var (all, _, loadFailures) = await SolutionLoader.LoadAsync(solutionPath, Loads, log, cancel.Token, options.NoCache ? null : git);
+        foreach (var failure in loadFailures)
+        {
+            log.WriteLine($"warning: project failed to load: {failure}");
+        }
+        foreach (var route in await TraceRoute.Endpoints.Controllers.AllAsync(all, cancel.Token))
+        {
+            Console.Out.WriteLine($"{route}  [{route.Host}]");
+        }
+        return 0;
+    }
 
     var changes = options.DiffPath is { } diffPath
         ? ChangeSet.FromDiff(diffPath == "-" ? Console.In.ReadToEnd() : File.ReadAllText(diffPath), git, repoRoot)
@@ -88,7 +103,7 @@ try
         // Test projects and Aspire app hosts aren't loaded at all: they can't hold a route, and loading and indexing them is slow.
         var (loaded, excluded, failures) = await SolutionLoader.LoadAsync(
             solutionPath,
-            project => !ProjectFilter.IsAspireAppHost(project) && (options.IncludeTests || !ProjectFilter.IsTest(project, repoRoot)),
+            Loads,
             log,
             cancel.Token,
             options.NoCache ? null : git);

@@ -14,13 +14,15 @@ public sealed record Options(
     string? JsonPath,
     string? RoutesPath = null,
     string? SdkPath = null,
-    bool NoCache = false)
+    bool NoCache = false,
+    bool AllRoutes = false)
 {
     public const string Usage = """
         Usage:
           trace-route [options] <file.diff | ->      trace a unified diff (- reads stdin)
           trace-route [options] <base> [<head>]      trace the changes between two commits (head defaults to HEAD)
           trace-route --routes <file | -> [<commit>] in an SDK repo: the exports that call these server routes
+          trace-route --all-routes                   every route the solution serves, as checked out: the whole suite
 
         In a Rust workspace (sdk-internal) it lists the wasm and UniFFI exports that reach the change instead of routes.
 
@@ -42,7 +44,7 @@ public sealed record Options(
     public static Options? Parse(string[] args)
     {
         string? repo = null, solution = null, json = null, routes = null, sdk = null;
-        var (includeTests, verbose, maxDepth, noCache) = (false, false, 64, false);
+        var (includeTests, verbose, maxDepth, noCache, allRoutes) = (false, false, 64, false, false);
         var positional = new List<string>();
 
         for (var i = 0; i < args.Length; i++)
@@ -59,6 +61,7 @@ public sealed record Options(
                 case "--sdk": sdk = Path.GetFullPath(Value()); break;
                 case "--include-tests": includeTests = true; break;
                 case "--no-cache": noCache = true; break;
+                case "--all-routes": allRoutes = true; break;
                 case "-v" or "--verbose": verbose = true; break;
                 case "--max-depth":
                     maxDepth = int.TryParse(Value(), out var depth) && depth > 0 ? depth : throw new ArgumentException("--max-depth needs a positive number.");
@@ -71,7 +74,7 @@ public sealed record Options(
 
         (string? Diff, string? Base, string Head) changes = positional switch
         {
-            [] when routes is not null => (null, null, "HEAD"),
+            [] when routes is not null || allRoutes => (null, null, "HEAD"),
             [var commit] when routes is not null => (null, null, commit),
             ["-"] => ("-", null, "HEAD"),
             [var diff] when File.Exists(diff) => (Path.GetFullPath(diff), null, "HEAD"),
@@ -80,6 +83,6 @@ public sealed record Options(
             _ => throw new ArgumentException("Expected a diff file, or one or two commits."),
         };
         var repoPath = Path.GetFullPath(repo ?? Directory.GetCurrentDirectory());
-        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json, routes, sdk, noCache);
+        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json, routes, sdk, noCache, allRoutes);
     }
 }

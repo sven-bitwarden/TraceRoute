@@ -10,4 +10,14 @@ public class OptionsTests
         Assert.Null(Options.Parse(["main"])!.JsonPath);
         Assert.Throws<ArgumentException>(() => Options.Parse(["main", "--json"]));
     }
+
+    [Fact]
+    public void AllRoutes_NeedsNoCommits()
+    {
+        var options = Options.Parse(["--all-routes", "--repo", "/tmp"])!;
+
+        Assert.True(options.AllRoutes);
+        Assert.Equal("HEAD", options.HeadRef);
+        Assert.False(Options.Parse(["main"])!.AllRoutes);
+    }
 }

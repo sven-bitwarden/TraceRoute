@@ -73,11 +73,16 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
 
     /// <summary>
     /// The members whose code is at <paramref name="position"/>. Usually the enclosing member. For a type named in a
-    /// signature, that member; in a base list, the derived type; in an attribute, what it decorates.
+    /// signature, that member; in a base list, the derived type; in an attribute, what it decorates; in a DI
+    /// registration of a service of the solution's, what code calls on the service.
     /// </summary>
     public async Task<IEnumerable<ISymbol>> CallersAtAsync(SemanticModel model, int position, bool typeUsage, CancellationToken ct)
     {
         var node = (await model.SyntaxTree.GetRootAsync(ct)).FindToken(position).Parent!;
+        if (typeUsage && Registrations.Registering(node, model) is { } service)
+        {
+            return Symbols.CalledOn(service); // DI hands it out as the service: what calls that is what uses it
+        }
         if (typeUsage && node.FirstAncestorOrSelf<BaseListSyntax>()?.Parent is BaseTypeDeclarationSyntax derived)
         {
             return HandedTo(model, node, ct) is { Count: > 0 } members ? members : [model.GetDeclaredSymbol(derived, ct)!];

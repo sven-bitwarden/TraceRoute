@@ -52,6 +52,24 @@ public static class Controllers
         .. await DeclaredActionsAsync(type, solution, ct),
     ];
 
+    /// <summary>Every route the solution's controllers serve: the whole suite a selection is part of.</summary>
+    public static async Task<IReadOnlyList<Route>> AllAsync(Solution solution, CancellationToken ct)
+    {
+        var routes = new List<Route>();
+        foreach (var project in solution.Projects)
+        {
+            var compilation = (await project.GetCompilationAsync(ct))!;
+            foreach (var controller in compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type, ct).OfType<INamedTypeSymbol>()
+                         .Where(t => !t.IsAbstract && t.DeclaredAccessibility == Accessibility.Public && IsControllerLike(t)))
+            {
+                routes.AddRange(Symbols.SelfAndBases(controller).Where(t => t.Locations.Any(l => l.IsInSource))
+                    .SelectMany(t => t.GetMembers()).Where(IsAction)
+                    .SelectMany(action => RoutesFor(controller, (IMethodSymbol)action, project.Name)));
+            }
+        }
+        return [.. routes.Distinct().OrderBy(r => r.Host, StringComparer.Ordinal).ThenBy(r => r.Template, StringComparer.Ordinal).ThenBy(r => r.Verb, StringComparer.Ordinal)];
+    }
+
     public static IEnumerable<Route> RoutesFor(INamedTypeSymbol controller, IMethodSymbol action, string host)
     {
         var controllerTemplates = Symbols.SelfAndBases(controller)
