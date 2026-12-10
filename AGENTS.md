@@ -115,6 +115,15 @@ Order of work:
        a helper, and treating it as binding made its static class a dead end (#8507, #8685, #8956).
      - So does an instance property, field or event that no code uses: reflection reads it (model binding,
        serialization, configuration binding, Handlebars).
+     - A public property that code *does* use is also read where its type is serialized (`Serializers`, 2026-12-10):
+       a `JsonSerializer.Serialize*` or `JsonConvert.SerializeObject` call whose value's static type can be the
+       property's type (a base or subtype), holds one (type arguments, public properties of solution models), or is
+       a `T` constrained to one. Serializing `this` keeps the walk's narrowing, so `Tokenable.ToToken` reaches the
+       routes that protect a token, not every caller (#7743: `get-authenticator` reads the removed `Valid` override
+       only by serializing it). An `object` or unconstrained `T` that's a parameter makes its method a serializer of
+       what its callers pass, up to three methods out (`CoreHelpers.ClassToJsonData` <- `Policy.SetDataModel<T>`);
+       from anywhere else it matches nothing, or every property change would reach every helper call.
+       `[JsonIgnore]` properties are skipped. Properties nothing calls keep the broader rule above.
      - A controller type's callers are the actions an instance can run (`Controllers.ActionsOnAsync`: its own, its
        subclasses', and inherited ones): MVC creates one per request. That's where an `OnActionExecuting` override
        or a property nothing reads ends up.

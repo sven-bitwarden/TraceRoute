@@ -421,6 +421,81 @@ public class ImpactAnalyzerTests
     }
 
     [Fact]
+    public async Task PropertyCodeReads_IsAlsoReadWhereItsTypeIsSerialized_ThroughThisOnABase_ByItsOwnTypesFactoryOnly()
+    {
+        const string before = """
+            namespace Core;
+            public abstract class Token
+            {
+                public abstract bool Valid { get; }
+                public string ToToken() => System.Text.Json.JsonSerializer.Serialize(this, GetType());
+            }
+            public class InviteToken : Token { public override bool Valid => true; }
+            public class EmailToken : Token { public override bool Valid => true; }
+            public interface IFactory<T> where T : Token { string Protect(T data); }
+            public class Factory<T> : IFactory<T> where T : Token { public string Protect(T data) => data.ToToken(); }
+            public class Note { public string Text { get; set; } = ""; public System.Collections.Generic.Dictionary<string, object> Meta { get; set; } = new(); }
+            public static class Tokens
+            {
+                public static string Protect<T>(T data) where T : Token => data.ToToken();
+                public static bool Check(Token token) => token.Valid;
+                public static string Save(Note note) => System.Text.Json.JsonSerializer.Serialize(note);
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("class InviteToken : Token { public override bool Valid => true; }", "class InviteToken : Token { public override bool Valid => false; }"), ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class TokensController : ControllerBase
+            {
+                [HttpPost("invite")] public string Invite(IFactory<InviteToken> factory) => factory.Protect(new InviteToken());
+                [HttpPost("email")] public string Email(IFactory<EmailToken> factory) => factory.Protect(new EmailToken()); // another token's factory
+                [HttpGet("check")] public bool Check(string token) => Tokens.Check(null!);
+                [HttpPost("note")] public string Note() => Tokens.Save(new Note());
+            }
+            """));
+
+        Assert.Equal(["GET /check", "POST /invite"], RoutesOf(report));
+    }
+
+    [Fact]
+    public async Task SerializingWrapper_ReadsWhatItsCallersPass_ConstrainedOrConcrete_ButNotJsonIgnored()
+    {
+        const string before = """
+            namespace Core;
+            public interface IPolicyData { }
+            public class ResetData : IPolicyData
+            {
+                public bool AutoEnroll { get; set; }
+                [System.Text.Json.Serialization.JsonIgnore] public bool Shown => AutoEnroll;
+            }
+            public class Other { public int Count { get; set; } }
+            public static class Json { public static string Write(object value) => System.Text.Json.JsonSerializer.Serialize(value); }
+            public class Policy
+            {
+                public string Data { get; set; } = "";
+                public void SetData<T>(T data) where T : IPolicyData => Data = Json.Write(data);
+            }
+            """;
+        const string controller = """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class PoliciesController : ControllerBase
+            {
+                [HttpPut("policy")] public void Put() => new Policy().SetData<ResetData>(null!); // no ResetData comes from here: only the serializer reads it
+                [HttpGet("reset")] public bool Get(ResetData data) => data.AutoEnroll && data.Shown;
+                [HttpPost("other")] public string Other() => Json.Write(new Other());
+            }
+            """;
+
+        var autoEnroll = await AnalyzeChangeAsync(before, before.Replace("public bool AutoEnroll { get; set; }", "public bool AutoEnroll { get; set; } = true;"), ("Api", "Api/C.cs", controller));
+        var shown = await AnalyzeChangeAsync(before, before.Replace("Shown => AutoEnroll;", "Shown => !AutoEnroll;"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /reset", "PUT /policy"], RoutesOf(autoEnroll));
+        Assert.Equal(["GET /reset"], RoutesOf(shown));
+    }
+
+    [Fact]
     public async Task TypeExtendingAFrameworkType_KeepsItsRegistrationsStartup_TheFrameworkCallsItThroughItsOwn()
     {
         const string before = """

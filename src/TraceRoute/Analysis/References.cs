@@ -223,6 +223,13 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
         token.Kind() is SyntaxKind.StringLiteralToken or SyntaxKind.InterpolatedStringTextToken
             or SyntaxKind.SingleLineRawStringLiteralToken or SyntaxKind.MultiLineRawStringLiteralToken;
 
+    /// <summary>The documents that use one of the identifiers.</summary>
+    public async Task<IEnumerable<Document>> DocumentsNamingAsync(IEnumerable<string> names)
+    {
+        var index = await _identifiers.Value;
+        return names.SelectMany(name => index[name]).Distinct().Select(solution.GetDocument).OfType<Document>();
+    }
+
     /// <summary>Whether code outside <paramref name="files"/> (full paths) names one of <paramref name="identifiers"/>.</summary>
     public async Task<bool> NamedOutsideAsync(IEnumerable<string> identifiers, IReadOnlySet<string> files)
     {

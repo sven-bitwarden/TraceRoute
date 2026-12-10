@@ -42,6 +42,8 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
 
     public Hosts Hosts { get; } = new(solution);
 
+    Serializers Serializers => field ??= new(References);
+
     /// <summary>
     /// A breadth-first walk up the callers. Each level's callers are searched concurrently, then claimed in order, so
     /// the result is deterministic. Each step remembers which type the code runs as (see <see cref="Node"/>).
@@ -86,7 +88,7 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
                 {
                     deadEnds.Add(DeadEndOf(node.Symbol));
                 }
-                next.AddRange(found.Select(caller => node.Step(caller, runtime)).OfType<Node>().Where(caller => parents.TryAdd(caller, node)));
+                next.AddRange(found.SelectMany(caller => node.Step(caller, runtime)).Where(caller => parents.TryAdd(caller, node)));
             }
             level = next;
         }
@@ -108,18 +110,33 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         public static readonly IEqualityComparer<Node> Comparer = new NodeComparer();
 
         /// <param name="runtimeTypes">Every type an <see cref="As"/> object can have, when the solution knows them all.</param>
-        /// <returns>The caller as a node, or null when its call can't be on an object of this node's type.</returns>
-        public Node? Step(Caller caller, IReadOnlyList<INamedTypeSymbol>? runtimeTypes)
+        /// <returns>
+        /// The caller as a node; none when its call can't be on an object of this node's type. A call on a value of the
+        /// caller's own type parameter (<c>data.ToToken()</c> in <c>DataProtectorTokenFactory&lt;T&gt;.Protect</c>) is the
+        /// caller as constructed for this node's type and its bases that <c>T</c> allows, so its own callers are only
+        /// those for that type (#7743: not every token's <c>Protect</c>).
+        /// </returns>
+        public IEnumerable<Node> Step(Caller caller, IReadOnlyList<INamedTypeSymbol>? runtimeTypes)
         {
             if (As is null)
             {
-                return new Node(caller.Symbol, caller.OnThis ? caller.Symbol.ContainingType : null);
+                return [new Node(caller.Symbol, caller.OnThis ? caller.Symbol.ContainingType : null)];
             }
             if (caller.OnThis)
             {
-                return caller.Symbol.ContainingType is { } type && CanBe(type) ? new Node(caller.Symbol, Symbols.IsBase(type, As) ? As : type) : null;
+                return caller.Symbol.ContainingType is { } type && CanBe(type) ? [new Node(caller.Symbol, Symbols.IsBase(type, As) ? As : type)] : [];
             }
-            return caller.Receiver is null || CanBe(caller.Receiver) ? new Node(caller.Symbol, null) : null;
+            if (caller.Receiver is ITypeParameterSymbol { TypeParameterKind: TypeParameterKind.Type } parameter
+                && caller.Symbol.ContainingType is { IsGenericType: true } generic
+                && SymbolIdentity.Instance.Equals(parameter.ContainingSymbol, generic.OriginalDefinition))
+            {
+                return Symbols.SelfAndBases(As).Where(t => parameter.ConstraintTypes.All(c => c is not INamedTypeSymbol constraint || Symbols.IsBase(constraint, t)))
+                    .Select(t => generic.OriginalDefinition.Construct([.. generic.OriginalDefinition.TypeParameters.Select(p => SymbolIdentity.Instance.Equals(p, parameter) ? t : (ITypeSymbol)p)]))
+                    .Select(constructed => constructed.GetMembers(caller.Symbol.Name).FirstOrDefault(m => SymbolIdentity.Instance.Equals(m.OriginalDefinition, caller.Symbol.OriginalDefinition)))
+                    .OfType<ISymbol>()
+                    .Select(member => new Node(member, null));
+            }
+            return caller.Receiver is null || CanBe(caller.Receiver) ? [new Node(caller.Symbol, null)] : [];
 
             bool CanBe(ITypeSymbol type) => runtimeTypes is null
                 ? Symbols.CanBeBoth(type, As)
@@ -212,7 +229,8 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
     /// <item>A member the framework calls (an override or implementation of a framework member, one with an attribute)
     /// runs wherever the framework gets its type: the type's usages are its callers.</item>
     /// <item>A property or field that no code uses is read by reflection (model binding, serialization, configuration),
-    /// so its type's usages are its callers too.</item>
+    /// so its type's usages are its callers too. A public property code does use is still read by the code that
+    /// serializes its type (see <see cref="Serializers"/>).</item>
     /// <item>ASP.NET reads an attribute (its members, filters, binding metadata) for whatever it decorates.</item>
     /// <item>MVC creates a controller for each request to one of its actions, so those are the controller type's callers
     /// (an <c>OnActionExecuting</c> override, a field nothing reads).</item>
@@ -238,14 +256,18 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
         {
             return (await DecoratedAsync(type, ct)).Select(decorated => new Caller(decorated));
         }
-        return symbol switch
+        // A serializer reads a public property whether or not code does; one nothing calls already reaches every origin of its type.
+        IEnumerable<Caller> serialized = symbol is IPropertySymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public } property && calledInCode && !Serializers.Ignore(property)
+            ? (await Serializers.OfAsync(type)).Select(site => new Caller(site.Caller, OnThis: site.OnThis))
+            : [];
+        return serialized.Concat(symbol switch
         {
             IMethodSymbol { MethodKind: MethodKind.Constructor, IsStatic: false } => Symbols.InstanceMembers(type).Select(member => new Caller(member, OnThis: true)),
             IMethodSymbol { MethodKind: MethodKind.StaticConstructor } => Symbols.DeclaredMembers(type).Where(member => !SymbolIdentity.Instance.Equals(member, symbol)).Select(member => new Caller(member)),
             _ when FrameworkCalls.Reach(symbol) => [new Caller(type)],
             IPropertySymbol { IsStatic: false } or IFieldSymbol { IsStatic: false } or IEventSymbol { IsStatic: false } when !calledInCode => [new Caller(type)],
             _ => [],
-        };
+        });
     }
 
     /// <summary>
