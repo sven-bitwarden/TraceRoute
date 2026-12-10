@@ -1,0 +1,16 @@
+# confidence: high — four #[bitwarden_ffi::wasm_export] PureCrypto methods renamed (plus their tracing span names); bodies otherwise unchanged
+# Changed items: PureCrypto::wrap_encapsulation_key -> wrap_public_key_encryption_public_key,
+#   unwrap_encapsulation_key -> unwrap_public_key_encryption_public_key,
+#   wrap_decapsulation_key -> wrap_public_key_encryption_private_key,
+#   unwrap_decapsulation_key -> unwrap_public_key_encryption_private_key (crates/bitwarden-wasm-internal/src/pure_crypto.rs)
+# No Rust callers outside the file's own tests; e2e/wasm test changes reach nothing.
+# Renamed exports (new names, as of the commit):
+PureCrypto.wrap_public_key_encryption_public_key  [wasm]
+PureCrypto.unwrap_public_key_encryption_public_key  [wasm]
+PureCrypto.wrap_public_key_encryption_private_key  [wasm]
+PureCrypto.unwrap_public_key_encryption_private_key  [wasm]
+# Removed exports (old names, as of the base commit; clients calling them break):
+PureCrypto.wrap_encapsulation_key  [wasm]
+PureCrypto.unwrap_encapsulation_key  [wasm]
+PureCrypto.wrap_decapsulation_key  [wasm]
+PureCrypto.unwrap_decapsulation_key  [wasm]

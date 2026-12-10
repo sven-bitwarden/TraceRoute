@@ -1,0 +1,13 @@
+# confidence: high — single-file change; SendAuthType is only used by SendAddRequest/SendEditRequest, consumed by three wasm exports
+# Changed items: SendAuthType enum (new HashedPassword variant; Tsify + uniffi::Enum, serde tag "type"),
+#   SendAuthType::auth_type (match arm), SendAuthType::auth_data (new arm), new SendAuthType::from_plaintext_password /
+#   from_hashed_password (no non-test callers: dead code).
+# SendAuthType is the `auth` field of SendAddRequest (create.rs) and SendEditRequest (edit.rs); deserialized at the wasm boundary,
+#   then validate()/auth_data()/auth_type() run in the encrypt_composite impls (create.rs:92-96, edit.rs:117-121).
+# bitwarden-uniffi's SendClient wraps only encrypt/decrypt operations; no uniffi export takes SendAddRequest/SendEditRequest.
+SendClient.create  [wasm]
+# create_send -> key_store.encrypt(SendAddRequest) -> encrypt_composite -> auth_data/auth_type; type crossing boundary (SendAddRequest.auth)
+SendClient.edit  [wasm]
+# edit_send -> SendEditRequestWithKey::encrypt_composite -> auth_data/auth_type; type crossing boundary (SendEditRequest.auth)
+SendClient.create_file_send  [wasm]
+# key_store.encrypt(SendAddRequest) -> encrypt_composite -> auth_data/auth_type; type crossing boundary (SendAddRequest.auth)

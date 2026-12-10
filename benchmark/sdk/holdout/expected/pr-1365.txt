@@ -1,0 +1,13 @@
+# confidence: high — all changed code is private to bitwarden-user-crypto-management::key_rotation, reached from two wasm exports
+# Changed items: rotation_context::creates_v2_upgrade_token (new), make_rotation_context (new upgrade_token_action param,
+#   org trust check skipped on V1->V2 upgrade), RotationContext.creates_v2_upgrade_token field;
+#   unlock::reencrypt_common_unlock_data (bool param, defers org account recovery), defer_organization_account_recovery_to_admins (new),
+#   make_upgrade_token_if_needed (bool param), reencrypt_master_password_change_unlock_data (passes false);
+#   rotate_user_keys::internal_rotate_user_keys; RotateUserKeysRequest (doc comment only);
+#   password_change_and_rotate_user_keys::internal_password_change_and_rotate_user_keys (passes UpgradeTokenAction::Skip).
+# rotate_user_keys / password_change_and_rotate_user_keys impls are wasm_bindgen only (no uniffi::export on them;
+#   bitwarden-uniffi only hands out the UserCryptoManagementClient, and nothing there wraps these methods).
+UserCryptoManagementClient.rotate_user_keys  [wasm]
+# -> internal_rotate_user_keys -> make_rotation_context (creates_v2_upgrade_token) / reencrypt_common_unlock_data -> make_upgrade_token_if_needed, defer_organization_account_recovery_to_admins
+UserCryptoManagementClient.password_change_and_rotate_user_keys  [wasm]
+# -> internal_password_change_and_rotate_user_keys -> make_rotation_context(..., Skip) / reencrypt_master_password_change_unlock_data -> reencrypt_common_unlock_data(false)

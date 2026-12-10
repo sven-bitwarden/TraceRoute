@@ -1,0 +1,8 @@
+# confidence: high — 1Password convert module is not reachable from any export (dead code outside tests and the test-utils CLI re-export)
+# Changed items: bitwarden-importers importers/onepassword/convert/{mod,card,claimed,credential,field,identity,login(was category),ssh_key,value}.rs;
+# Changed items: bitwarden-importers Cargo.toml adds bitwarden-ssh (workspace dep, no features; Cargo.lock edge only, no new crate or feature)
+#
+# convert::convert is only re-exported as `onepassword_convert` under the `test-utils` feature for an out-of-tree CLI;
+# onepassword/mod.rs marks it #[allow(dead_code)] "Nothing in the SDK calls into them yet". ImporterClient does not call it.
+# bitwarden-ssh is already built into both bindings (wasm-internal, uniffi, vault, exporters) with the same features,
+# so the dependency edge changes nothing in how exports are compiled.

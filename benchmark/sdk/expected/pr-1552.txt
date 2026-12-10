@@ -1,0 +1,6 @@
+# confidence: high — one new wasm method and its new free helper; the rest is pub use re-exports
+# Changed items: new free fn admin::get::list_org_login_ciphers (only called by the new method, not itself an export);
+# Changed items: new CipherAdminClient::list_org_login_ciphers in the #[cfg_attr(feature = "wasm", wasm_bindgen)] impl;
+# Changed items: re-export of GetOrganizationCiphersAdminError (visibility only, no behaviour).
+# No uniffi wrapper exists for CipherAdminClient.
+CipherAdminClient.list_org_login_ciphers  [wasm]

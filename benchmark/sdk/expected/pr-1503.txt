@@ -1,0 +1,24 @@
+# confidence: high — the only production users of the changed #[wasm_export] macro are two impl blocks in bitwarden-ipc
+# Changed items: bitwarden-ffi-macro wasm_export (now takes forwarded wasm_bindgen args, emits
+#   #[cfg_attr(feature = "wasm", ::bitwarden_ffi::_macro::wasm_bindgen(..))] itself, supports free fns, rejects generics/leftover
+#   #[wasm_bindgen]; #[wasm_only] rename/js_name handling reworked), new attrs.rs helpers, new wasm_record / wasm_object macros;
+#   bitwarden-ffi: new `wasm` feature + hidden `_macro` re-export module, re-exports of the new macros; Cargo.lock (tsify/serde deps);
+#   bitwarden-ipc: Cargo `wasm` feature forwards bitwarden-ffi/wasm; wasm/ipc_client.rs impl blocks switched to
+#   #[bitwarden_ffi::wasm_export(js_class = ..)].
+# wasm_record / wasm_object have no users outside bitwarden-ffi tests at this commit (dead for exports).
+# Not `*`: only the two impl blocks below expand through #[wasm_export] (git grep at 8242e4870e). Every pub fn in them is
+#   re-expanded by the changed macro (macro path). Rust names are the source names, before the __wasm_only_ rename.
+JsIpcClientSubscription.receive  [wasm]
+# macro: #[wasm_export(js_class = IpcClientSubscription)] + #[wasm_only]
+JsIpcClient.new_with_sdk_in_memory_sessions  [wasm]
+# macro: #[wasm_export(js_class = IpcClient)] + #[wasm_only]
+JsIpcClient.new_with_client_managed_sessions  [wasm]
+# macro
+JsIpcClient.start  [wasm]
+# macro
+JsIpcClient.is_running  [wasm]
+# macro
+JsIpcClient.send  [wasm]
+# macro
+JsIpcClient.subscribe  [wasm]
+# macro

@@ -1,0 +1,10 @@
+# confidence: high — all new and changed code is CLI-only (bitwarden-unlock's methods are behind feature "cli", enabled only by bw); no wasm/uniffi export reaches it
+# Changed items: new crate bitwarden-unlock (SessionKey, UnlockClient::generate_session_key/unlock/invalidate_session_key, UnlockError, UnlockMethod);
+#   none of it carries #[wasm_bindgen]/#[uniffi::export]/Tsify/uniffi derives, and the UnlockClient methods are #[cfg(feature = "cli")].
+# Changed items: PasswordManagerClient (bitwarden-pm, plain impl, not a binding export): invalidate_session_key removed, unlock() added.
+#   Callers at base and head are only the bw binary (key_management/lock.rs, platform/sync.rs): bw main only, no export.
+# Changed items: SESSION_PROTECTED_USER_KEY setting key type EncString -> SymmetricKeyEnvelope; a const Key<T>, used only by the
+#   CLI-gated UnlockClient (and at base only by PasswordManagerClient::invalidate_session_key, bw-only).
+# Changed items: InternalClient::initialize_user_crypto_decrypted_key pub(crate) -> pub: visibility only, no behaviour change.
+# Changed items: Cargo features/deps: bitwarden-pm's wasm/uniffi features now pull bitwarden-unlock/{wasm,uniffi}, which only enable
+#   features already on for those builds and add no exports; Cargo.lock only adds the new crate. CODEOWNERS/README: nothing.

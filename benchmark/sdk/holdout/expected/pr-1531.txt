@@ -1,0 +1,8 @@
+# confidence: high — new binary-only crate (bwac) plus a clap manifest move; nothing reaches wasm or uniffi
+# Changed items: new crate bitwarden_license/bitwarden-access-connector (cli.rs, lib.rs, main.rs: the `bwac` binary's
+#   command-line surface, no #[wasm_bindgen]/#[uniffi::export]); not a dependency of bitwarden-wasm-internal or
+#   bitwarden-uniffi.
+# Changed items: Cargo.toml adds workspace `clap` (>=4.5.4, <5, derive); bitwarden-cli and bw switch to it. Same
+#   resolution as before ("4.5.4" caret), Cargo.lock only gains the new crate. clap is used only by bitwarden-cli and bw,
+#   which are reachable only from the `bw` CLI's main, not from any binding.
+# Changed items: .github/CODEOWNERS, .github/renovate.json5 — CI/config only.

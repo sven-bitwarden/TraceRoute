@@ -1,0 +1,27 @@
+# confidence: high — new self-contained code in bitwarden-pam; reachable from the wasm build with the bitwarden-license feature
+# Changed items: bitwarden-pam lib.rs (AccessRuleId uuid_newtype, access_rules module + re-exports);
+#   pam_client.rs: PamClient now holds Arc<ApiConfigurations> (derive(FromClient) extracts it), new PamClient::access_rules;
+#   access_rules/client.rs: AccessRulesClient {list,get,create,update,delete} (new);
+#   access_rules/models.rs: AccessRuleView, AccessRuleAddEditRequest (Tsify), TryFrom<AccessRuleResponseModel> for AccessRuleView,
+#   TryFrom<AccessRuleAddEditRequest> for AccessRuleRequestModel; access_rules/conditions.rs: AccessCondition (Tsify, custom serde);
+#   access_rules/error.rs: AccessRuleError; access_rules/validate.rs: validate_request, is_valid_cidr, no_host_bits, AccessRuleValidationError;
+#   Cargo.toml/Cargo.lock: new deps of bitwarden-pam (all already in the workspace build; wasm feature additions already unified).
+# Wiring that already existed: bitwarden-wasm-internal (feature bitwarden-license) -> bitwarden-pm/bitwarden-license -> bitwarden-pam/wasm;
+#   CommercialPasswordManagerClient::pam -> PamClientExt::pam -> PamClient::from_client.
+# No uniffi: bitwarden-pam has no uniffi annotations and bitwarden-uniffi does not enable bitwarden-pm/bitwarden-license.
+AccessRulesClient.list  [wasm]
+# -> access_rules_api().get_all -> AccessRuleView::try_from -> AccessCondition deserialize
+AccessRulesClient.get  [wasm]
+# -> access_rules_api().get -> AccessRuleView::try_from
+AccessRulesClient.create  [wasm]
+# -> validate_request -> is_valid_cidr/no_host_bits; TryFrom<AccessRuleAddEditRequest> for AccessRuleRequestModel; AccessRuleView::try_from
+AccessRulesClient.update  [wasm]
+# -> validate_request; TryFrom<AccessRuleAddEditRequest>; access_rules_api().put; AccessRuleView::try_from
+AccessRulesClient.delete  [wasm]
+# -> access_rules_api().delete; AccessRuleError
+is_valid_cidr  [wasm]
+# free #[wasm_bindgen] fn in access_rules/validate.rs
+PamClient.access_rules  [wasm]
+# new export; builds AccessRulesClient from PamClient.api_configurations
+CommercialPasswordManagerClient.pam  [wasm]
+# -> PamClientExt::pam -> PamClient::from_client, whose derive(FromClient) now extracts Arc<ApiConfigurations> (changed PamClient struct)

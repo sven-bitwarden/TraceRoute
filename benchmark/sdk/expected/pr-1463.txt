@@ -1,0 +1,9 @@
+# confidence: medium — no Rust code changes; the new uniffi.toml for bitwarden-importers moves its UniFFI records to package com.bitwarden.importers / Swift module BitwardenImporters, which changes the generated bindings of the one export using them
+# Changed items: crates/bitwarden-importers/uniffi.toml (new), crates/bitwarden-sensitive-value/uniffi.toml (new),
+#   support/lints/uniffi_config (new dylint lint: dev tooling only, reaches nothing), .claude/rules docs, support/lints README/Cargo
+# bitwarden-importers UniFFI records whose generated Kotlin package / Swift module changes:
+#   ImportOptions, ImportTargetFolder, ImportTargetCollection, ImportSummary, CipherTypeCount (no #[uniffi::export] fns in the crate)
+# bitwarden-sensitive-value: only a uniffi::custom_type!(SensitiveString, String); SensitiveString is not used by any
+#   other crate's non-test code at this commit, so no export carries it: nothing reached.
+# Type crossing the boundary (ImportOptions param, ImportSummary return, nested CipherTypeCount/ImportTarget*):
+ImporterClient.import_kdbx  [uniffi]

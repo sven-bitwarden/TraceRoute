@@ -1,0 +1,5 @@
+# confidence: high — new crate bitwarden-crypto-primitives that no other crate depends on at the commit ("No crate uses it yet")
+# Changed items: new crate crates/bitwarden-crypto-primitives (all files new); workspace Cargo.toml adds it to [workspace.dependencies] and a release opt-level profile for it; Cargo.lock adds its entry and re-resolves windows-sys 0.59 -> 0.61.2 for a few Windows-only transitive deps (errno, rustix, tempfile, rustls-native-certs, ...); CODEOWNERS.
+# git grep at 3dd0ef5c86: no Cargo.toml or source outside the new crate references bitwarden-crypto-primitives / bitwarden_crypto_primitives, so neither bitwarden-wasm-internal nor bitwarden-uniffi links it.
+# The per-package [profile.release.package.bitwarden-crypto-primitives] opt-level only applies to that (unlinked) crate.
+# windows-sys bumps only affect Windows targets; the wasm32 and iOS/Android (uniffi) builds don't compile windows-sys. Nothing reached.

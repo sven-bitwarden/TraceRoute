@@ -1,0 +1,45 @@
+# confidence: medium — removal of the Ed25519 arms is concentrated in bitwarden-crypto signing; the export set is
+#   every account-crypto flow that makes, wraps, unwraps or verifies the user signing key (large call graph, traced by hand)
+# Changed items (non-test): bitwarden-crypto SignatureAlgorithm (Ed25519 variant + Display arm removed);
+#   SigningKey (RawSigningKey::Ed25519 removed: make, cose_algorithm, to_verifying_key, sign_raw, to_cose, from_cose,
+#   Debug); VerifyingKey (RawVerifyingKey::Ed25519 removed: algorithm, verify_raw, to_cose, from_cose — EdDSA COSE keys
+#   are now rejected — thumbprint, Debug); signing/cose.rs ed25519_signing_key/ed25519_verifying_key/okp_* removed.
+#   Everything else (bitwarden-core/-unlock tests, test_accounts, crypto examples, doc comments, e2e Kotlin/Swift/TS
+#   test vectors) is test/doc only.
+# No production code ever passed SignatureAlgorithm::Ed25519 (all callers are tests), so the live effect is via
+#   SigningKey::from_cose (KeyStoreContext::unwrap_signing_key) and VerifyingKey verify/to_cose/make paths.
+# Funnels in bitwarden-core: KeyStoreContext::{make_signing_key, wrap_signing_key, unwrap_signing_key,
+#   get_verifying_key, make_signed_public_key, sign} -> WrappedAccountCryptographicState::{make, rotate,
+#   set_to_context, to_request_model, to_wrapped_request_model}, SecurityState::sign,
+#   SignedSecurityState::verify_and_unwrap, SignedPublicKey::verify_and_unwrap.
+# Not listed: AuthClient.make_register_tde_keys [uniffi] passes a literal V1 state (no signing key); core
+#   AuthClient::login_password / login_api_key / login_device_complete are only called from the bw CLI; core
+#   CryptoClient::make_user_*_registration live in a non-exported impl block (reached via RegistrationClient below).
+
+# set_to_context (unwrap_signing_key -> SigningKey::from_cose, get_verifying_key, verify_and_unwrap -> verify_raw)
+#   <- InternalClient::initialize_user_crypto_* <- initialize_user_crypto
+CryptoClient.initialize_user_crypto  [wasm]
+CryptoClient.initialize_user_crypto  [uniffi]
+UnlockClient.unlock  [wasm]
+UnlockClient.unlock  [uniffi]
+# reinit_user_crypto -> set_to_context
+CryptoClient.reinit_user_crypto  [wasm]
+CryptoClient.reinit_user_crypto  [uniffi]
+# on_sync -> handle_v2_upgrade -> reinit_user_crypto -> set_to_context
+CryptoSyncHandlerClient.on_sync  [wasm]
+CryptoSyncHandlerClient.on_sync  [uniffi]
+# post_keys_for_* -> make_user_*_registration -> WrappedAccountCryptographicState::make (make_signing_key ->
+#   SigningKey::make, make_signed_public_key/SecurityState::sign -> sign_raw, wrap_signing_key -> to_cose)
+#   + to_request_model (unwrap_signing_key, get_verifying_key, verify_and_unwrap)
+RegistrationClient.post_keys_for_tde_registration  [wasm]
+RegistrationClient.post_keys_for_key_connector_registration  [wasm]
+RegistrationClient.post_keys_for_jit_password_registration  [wasm]
+RegistrationClient.post_keys_for_user_password_registration  [wasm]
+RegistrationClient.post_keys_for_tde_registration  [uniffi]
+RegistrationClient.post_keys_for_key_connector_registration  [uniffi]
+RegistrationClient.post_keys_for_jit_password_registration  [uniffi]
+RegistrationClient.post_keys_for_user_password_registration  [uniffi]
+# key rotation: rotate_account_cryptographic_state -> WrappedAccountCryptographicState::rotate (unwrap/wrap/make
+#   signing key, sign) + to_request_model / to_wrapped_request_model; rotate_user_keys also -> reinit_user_crypto
+UserCryptoManagementClient.rotate_user_keys  [wasm]
+UserCryptoManagementClient.password_change_and_rotate_user_keys  [wasm]

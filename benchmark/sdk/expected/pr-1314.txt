@@ -1,0 +1,7 @@
+# confidence: high — purely additive: three new wasm methods plus new view/request types used only by them
+# Changed items: AccessRequestsClient::{pre_check, cipher_access_state, request} (new); new types AccessApprovalMode, AccessPreCheckView, AccessRequestSummaryView, AccessRequestResultView, CipherAccessStateView, AccessRequestCreateRequest and their From/TryFrom impls; re-exports in access_requests/mod.rs and lib.rs; doc comments
+# Existing types (AccessRequestView, AccessLeaseView) and their TryFrom impls are unchanged; only reused by the new code.
+# bitwarden-pam has no uniffi exports at this commit.
+AccessRequestsClient.pre_check  [wasm]
+AccessRequestsClient.cipher_access_state  [wasm]
+AccessRequestsClient.request  [wasm]

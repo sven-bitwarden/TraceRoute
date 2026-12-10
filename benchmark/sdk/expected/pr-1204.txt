@@ -1,0 +1,59 @@
+# confidence: medium — the new envelope itself is not used by any export; the only change on an existing path is one new match arm in SafeObjectNamespace::try_from, which runs for every safe-envelope unseal. Its result there does not change (namespace 6 was "invalid", now "mismatch", both give InvalidNamespace), but the function runs, so the unseal paths are listed (static over-approximation)
+# Changed items: SafeObjectNamespace (new variant SecretProtectedKeyEnvelope = 6) and its TryFrom<i128> (new arm 6); new safe::SecretProtectedKeyEnvelope + Namespace/Error/HkdfSettings and serde/wasm-abi impls; new safe::extract_single_recipient (only used by the new envelope); uniffi::custom_type!(SecretProtectedKeyEnvelope) (a type, no export uses it); doc comments; examples/ (ignored)
+# SecretProtectedKeyEnvelope is not a parameter or return type of any export at this commit, so its new code reaches nothing.
+# Path: SafeObjectNamespace::try_from <- helpers::extract_safe_object_namespace <- helpers::validate_safe_namespaces <- {PasswordProtectedKeyEnvelope::unseal_ref, DataEnvelope::unseal_ref, SymmetricKeyEnvelope::unseal}
+#   (also <- helpers::debug_fmt <- Debug impls of those three envelopes; I found no non-test Debug formatting of them on export paths (instrument macros use skip_all))
+# SymmetricKeyEnvelope::unseal <- SessionKey::unwrap_to_context <- UnlockClient::unlock (bitwarden-unlock, cli feature only, no bindings): no line
+# Invite::unseal uses unwrap_symmetric_key, not an envelope: InviteLinkClient not affected
+
+# --- PasswordProtectedKeyEnvelope::unseal (PIN envelopes) ---
+# InitUserCryptoMethod::PinEnvelope -> InternalClient::initialize_user_crypto_pin_envelope; ::PinState -> PinLockSystem::unlock
+CryptoClient.initialize_user_crypto  [wasm]
+CryptoClient.initialize_user_crypto  [uniffi]
+CryptoClient.unseal_password_protected_key_envelope  [wasm]
+# pin::validate_pin_protected_user_key_envelope <- core AuthClient (no wasm attr) <- uniffi wrapper
+AuthClient.validate_pin_protected_user_key_envelope  [uniffi]
+# PinLockSystem::validate_pin
+PinSettingsClient.validate_pin  [wasm]
+PinSettingsClient.validate_pin  [uniffi]
+
+# --- DataEnvelope::unseal_with_wrapping_key <- SealedCipherBlob::unseal <- decrypt_blob_cipher <- Decryptable<CipherView|CipherListView> for Cipher and StrictDecrypt<Cipher> (blob-format ciphers) ---
+CiphersClient.decrypt  [wasm]
+CiphersClient.decrypt_list  [wasm]
+CiphersClient.decrypt_list_with_failures  [wasm]
+CiphersClient.decrypt_list_full_with_failures  [wasm]
+CiphersClient.list  [wasm]
+CiphersClient.get_all  [wasm]
+CiphersClient.get  [wasm]
+CiphersClient.create  [wasm]
+CiphersClient.edit  [wasm]
+CiphersClient.edit_partial  [wasm]
+CiphersClient.update_collection  [wasm]
+CiphersClient.restore  [wasm]
+CiphersClient.restore_many  [wasm]
+CiphersClient.share_cipher  [wasm]
+CiphersClient.share_ciphers_bulk  [wasm]
+CipherAdminClient.create  [wasm]
+CipherAdminClient.edit  [wasm]
+CipherAdminClient.update_collection  [wasm]
+CipherAdminClient.list_assigned_org_ciphers  [wasm]
+CipherAdminClient.list_org_ciphers  [wasm]
+CipherAdminClient.restore  [wasm]
+CipherAdminClient.restore_many  [wasm]
+AttachmentsClient.upgrade_attachment  [wasm]
+# uniffi wrappers (bitwarden-uniffi vault/ciphers.rs) over the vault CiphersClient
+CiphersClient.decrypt  [uniffi]
+CiphersClient.decrypt_list  [uniffi]
+CiphersClient.decrypt_list_with_failures  [uniffi]
+# prepare_ciphers_for_bulk_share -> update_password_history -> self.decrypt(stored cipher)
+CiphersClient.prepare_ciphers_for_bulk_share  [uniffi]
+# exporters: crate::Cipher::from_cipher -> key_store.decrypt::<CipherView>
+ExporterClient.export_vault  [wasm]
+ExporterClient.export_cxf  [wasm]
+ExporterClient.export_vault  [uniffi]
+ExporterClient.export_cxf  [uniffi]
+# user-crypto-management: should_regenerate::is_user_key_valid decrypts a personal cipher; key_rotation::reencrypt_ciphers decrypts ciphers without a cipher key
+UserCryptoManagementClient.regenerate_public_key_encryption_key_pair_if_needed  [wasm]
+UserCryptoManagementClient.should_regenerate_public_key_encryption_key_pair  [wasm]
+UserCryptoManagementClient.password_change_and_rotate_user_keys  [wasm]
+UserCryptoManagementClient.rotate_user_keys  [wasm]

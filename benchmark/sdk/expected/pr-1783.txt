@@ -1,0 +1,5 @@
+# confidence: high — one TryFrom and one boundary enum, used by a single export
+# Changed items: bitwarden-pam access_requests::models: AccessBadgeState gains the Unavailable variant (#[bitwarden_ffi::wasm_record], TS union gains "unavailable"); TryFrom<CipherAccessStateResponseModel> for CipherAccessStateView maps can_request == Some(false) to Unavailable. Rest is doc comments and tests.
+# AccessBadgeState is only held by CipherAccessStateView.badge_state; CipherAccessStateView is only built in AccessRequestsClient::cipher_access_state (git grep at 86bea6b5bc), and is not nested in any other type.
+# CipherAccessStateView::try_from <- AccessRequestsClient::cipher_access_state (also its return type crosses the boundary)
+AccessRequestsClient.cipher_access_state  [wasm]

@@ -1,0 +1,6 @@
+# confidence: high — no behaviour change
+# Changed items: bitwarden-access-connector integrations/entra.rs split into entra/{mod,graph,probe,test_support}.rs.
+# Line-level comparison of removed vs added lines shows only `use` lines, `pub(super)` visibility, `mod` declarations,
+# test scaffolding and rustfmt re-wrapping. Move-only refactor.
+# Also: bitwarden-access-connector is not a dependency of any binding crate; it is only reachable from the `bwac`
+# binary's main, so even a behaviour change here would reach no export.

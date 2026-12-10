@@ -1,0 +1,31 @@
+# confidence: high — wasm-only crate; accept flow changed and InviteLinkError lost a variant, so every export returning it is listed
+# Changed items: bitwarden-organization-invite-link:
+#   - new AcceptInviteLinkError (bitwarden_error flat) + AcceptInviteLinkError::from_api_error / from_validation_error,
+#     new validation_problem.rs (ValidationProblem::from_api_error / into_first_error, serde_json parsing)
+#   - InviteLinkUserClient::accept_and_optionally_confirm: returns AcceptInviteLinkError, maps get_invite /
+#     confirm_invite_link / accept_invite_link API errors through from_api_error
+#   - InviteLinkClient::accept_and_optionally_confirm (deprecated redirect): return type -> AcceptInviteLinkError
+#   - InviteLinkError: RecoveryKeyMismatch variant removed (moved to AcceptInviteLinkError); flat error's TS variant set changes
+#   - Cargo.toml/Cargo.lock: + serde_json, + tracing (used only by the new code)
+# No uniffi: the crate has no UniFFI exports and bitwarden-uniffi does not use it.
+# integration-tests/*.ts are test harness: nothing.
+# Accept flow (changed code + new error type):
+InviteLinkUserClient.accept_and_optionally_confirm  [wasm]
+InviteLinkClient.accept_and_optionally_confirm  [wasm]
+# Changed error type crossing the boundary (InviteLinkError returned in Result):
+InviteLinkUserClient.get_status  [wasm]
+InviteLinkUserClient.is_email_allowed  [wasm]
+InviteLinkAdminClient.get  [wasm]
+InviteLinkAdminClient.delete  [wasm]
+InviteLinkAdminClient.create  [wasm]
+InviteLinkAdminClient.refresh  [wasm]
+InviteLinkAdminClient.update_allowed_domains  [wasm]
+InviteLinkAdminClient.update_confirmation  [wasm]
+InviteLinkAdminClient.set_invite_confirmation  [wasm]
+InviteLinkAdminClient.create_invite_link  [wasm]
+InviteLinkAdminClient.refresh_invite_link  [wasm]
+InviteLinkAdminClient.get_invite_secret  [wasm]
+InviteLinkClient.create_invite_link  [wasm]
+InviteLinkClient.refresh_invite_link  [wasm]
+InviteLinkClient.set_invite_confirmation  [wasm]
+InviteLinkClient.get_invite_secret  [wasm]

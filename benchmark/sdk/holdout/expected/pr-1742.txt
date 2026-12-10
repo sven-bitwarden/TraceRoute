@@ -1,0 +1,6 @@
+# confidence: high — purely additive: one new export method and one new input record used only by it
+# Changed items: new ApprovalsClient::revoke (bitwarden-pam, #[bitwarden_ffi::wasm_export] impl), new wasm_record
+#   AccessRequestRevokeRequest + From<AccessRequestRevokeRequest> for AccessRequestRevokeRequestModel (only used by
+#   revoke), crate re-exports, tests. ApprovalsClient is reached via PamClient::approvals (bitwarden-pm commercial
+#   wasm build); the other ApprovalsClient methods and PamClient.approvals are untouched.
+ApprovalsClient.revoke  [wasm]

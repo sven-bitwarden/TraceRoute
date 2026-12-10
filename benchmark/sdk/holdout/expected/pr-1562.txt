@@ -1,0 +1,35 @@
+# confidence: medium — one-for-one attribute swap; listed because every PAM export's binding attribute changed, but
+#   the new macros expand to the same wasm_bindgen/Tsify attributes, so "no behaviour change" (zero lines) is defensible
+# Changed items (bitwarden-pam only): #[cfg_attr(feature="wasm", wasm_bindgen)] -> #[bitwarden_ffi::wasm_export] on the
+#   impl blocks of PamClient, AccessRequestsClient, AccessRulesClient, LeasesClient and on fn is_valid_cidr;
+#   -> #[bitwarden_ffi::wasm_object] on those four client structs; Tsify cfg_attr -> #[bitwarden_ffi::wasm_record] on
+#   every PAM model (AccessRequestView, AccessRuleView, AccessLeaseView, request types, status enums, AccessCondition...).
+#   Cargo.toml/Cargo.lock: bitwarden-ffi dependency + bitwarden-ffi/wasm feature forwarding for bitwarden-pam.
+# wasm_export expansion = #[cfg_attr(feature="wasm", ::bitwarden_ffi::_macro::wasm_bindgen)] (+ #[wasm_only] handling,
+#   unused here); wasm_record = derive(::bitwarden_ffi::_macro::Tsify), tsify(into_wasm_abi, from_wasm_abi). Same crates,
+#   so generated glue should be identical. No function bodies changed. No uniffi exports in bitwarden-pam.
+
+# export attribute changed (macro: wasm_export) / return types are wasm_object clients
+PamClient.access_rules  [wasm]
+PamClient.access_requests  [wasm]
+PamClient.leases  [wasm]
+# export attribute changed (macro: wasm_export); params/returns are wasm_record PAM models
+AccessRequestsClient.pre_check  [wasm]
+AccessRequestsClient.cipher_access_state  [wasm]
+AccessRequestsClient.request  [wasm]
+AccessRequestsClient.list_mine  [wasm]
+AccessRequestsClient.get  [wasm]
+AccessRequestsClient.activate  [wasm]
+AccessRequestsClient.cancel  [wasm]
+AccessRulesClient.list  [wasm]
+AccessRulesClient.get  [wasm]
+AccessRulesClient.create  [wasm]
+AccessRulesClient.update  [wasm]
+AccessRulesClient.delete  [wasm]
+LeasesClient.list_active  [wasm]
+LeasesClient.list_mine  [wasm]
+LeasesClient.extend  [wasm]
+LeasesClient.end  [wasm]
+is_valid_cidr  [wasm]
+# type crossing the boundary: returns PamClient, whose struct attribute changed to wasm_object (bitwarden-pm commercial)
+CommercialPasswordManagerClient.pam  [wasm]

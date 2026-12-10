@@ -1,0 +1,184 @@
+# confidence: medium — the RNG swap (rand::rng -> bitwarden_random::rng) sits under every symmetric encryption (AES-CBC-HMAC IV, XChaCha20/AES-GCM nonce), every key generation, signing, the password generators, SSH keygen and the IPC Noise handshake; the export set was enumerated per client, but this fan-out is wide enough that a borderline export may be missing or extra
+# Changed items: new crate bitwarden-random (rng(), SdkRngImpl, SdkCryptoResolver, SdkRandomNumberClient ffi exports); bitwarden-crypto: encrypt_aes256_hmac (aes.rs), Aes256GcmNonce::make, XChaCha20Poly1305Nonce::make, KeyConnectorKey::make, KeyId::make, MasterKey::make_user_key, PrivateKey::make, XChaCha20Poly1305Key::make, SymmetricCryptoKey::make_aes256_cbc_hmac_key / make_xchacha20_poly1305_key (SymmetricCryptoKey::make), rsa::make_key_pair, rsa::encrypt_rsa2048_oaep_sha1, HighEntropySecret::make, password_protected_key_envelope::make_salt (seal), SigningKey::make / sign_raw, StreamingAes256CbcHmacEncryptor::try_new, generate_random_bytes, generate_random_alphanumeric; bitwarden-core AuthClient::make_key_connector_keys; bitwarden-generators password/passphrase/username; bitwarden-ipc noise handshake (Builder::with_resolver(SdkCryptoResolver)); bitwarden-ssh generate_sshkey; bitwarden-uniffi Client::random (new); bitwarden-wasm-internal PureCrypto: make_aes256_cbc_hmac_key (new), rsa_encrypt_data, random_number, new_guid (deprecation attribute only).
+# Cargo: getrandom4/wasm_js was already enabled via bitwarden-core's wasm feature, so the wasm build of getrandom is unchanged; no `*`.
+# Not affected (decrypt/parse/accessor/no RNG): all decrypt*/unwrap*/decapsulate/verify exports, initialize_org_crypto, get_user_encryption_key, verify_asymmetric_keys, derive_key_connector, get_upgraded_user_key, unseal_password_protected_key_envelope, export_cxf, export_organization_vault (todo!), create_attachment (caller pre-encrypts), send access/upload/renew/remove_password, cipher delete/restore/list/get/update_collection/move_many, login/prelogin, password_rules, TOTP, cipher risk, collection trees, policies, IPC handler registration and subscriptions, sub-client accessors.
+
+# --- new crate exports (bitwarden-random ffi.rs) ---
+SdkRandomNumberClient.new  [wasm]
+SdkRandomNumberClient.gen_bytes  [wasm]
+SdkRandomNumberClient.gen_uuid  [wasm]
+SdkRandomNumberClient.gen_range  [wasm]
+SdkRandomNumberClient.new  [uniffi]
+SdkRandomNumberClient.gen_bytes  [uniffi]
+SdkRandomNumberClient.gen_uuid  [uniffi]
+SdkRandomNumberClient.gen_range  [uniffi]
+# new uniffi accessor returning SdkRandomNumberClient
+Client.random  [uniffi]
+
+# --- PureCrypto (wasm-internal) ---
+PureCrypto.make_aes256_cbc_hmac_key  [wasm]
+# changed body: rng swapped
+PureCrypto.rsa_encrypt_data  [wasm]
+PureCrypto.random_number  [wasm]
+# deprecation attribute only (d.ts @deprecated), body unchanged
+PureCrypto.new_guid  [wasm]
+# reach changed key generation (SymmetricCryptoKey::make / PrivateKey::make)
+PureCrypto.make_user_key_aes256_cbc_hmac  [wasm]
+PureCrypto.make_user_key_xchacha20_poly1305  [wasm]
+PureCrypto.rsa_generate_keypair  [wasm]
+# reach symmetric encryption (encrypt_aes256_hmac / XChaCha20 nonce / streaming encryptor)
+PureCrypto.symmetric_encrypt_string  [wasm]
+PureCrypto.symmetric_encrypt_bytes  [wasm]
+PureCrypto.symmetric_encrypt_filedata  [wasm]
+PureCrypto.encrypt_user_key_with_master_password  [wasm]
+PureCrypto.wrap_symmetric_key  [wasm]
+PureCrypto.wrap_encapsulation_key  [wasm]
+PureCrypto.wrap_decapsulation_key  [wasm]
+# RSA-OAEP encryption (UnsignedSharedKey::encapsulate_key_unsigned -> encrypt_rsa2048_oaep_sha1)
+PureCrypto.encapsulate_key_unsigned  [wasm]
+
+# --- core CryptoClient (wasm) and uniffi CryptoClient wrappers ---
+# initialize/reinit -> on_unlock_handler -> local user data key wrap (encrypt) + PinLockSystem::on_unlock (envelope seal)
+CryptoClient.initialize_user_crypto  [wasm]
+CryptoClient.initialize_user_crypto  [uniffi]
+CryptoClient.reinit_user_crypto  [uniffi]
+# make_key_pair -> rsa::make_key_pair
+CryptoClient.make_key_pair  [wasm]
+# make_v2_keys_for_v1_user: SymmetricCryptoKey::make, SigningKey::make, signing, encrypt
+CryptoClient.make_keys_for_user_crypto_v2  [wasm]
+# dangerous_get_v2_rotated_account_keys + security_state.sign: key make, encrypt, sign
+CryptoClient.get_v2_rotated_account_keys  [wasm]
+CryptoClient.make_update_kdf  [wasm]
+CryptoClient.make_update_kdf  [uniffi]
+CryptoClient.make_update_password  [uniffi]
+CryptoClient.enroll_pin  [wasm]
+CryptoClient.enroll_pin  [uniffi]
+CryptoClient.enroll_pin_with_encrypted_pin  [wasm]
+CryptoClient.enroll_pin_with_encrypted_pin  [uniffi]
+CryptoClient.encrypt_with_local_user_data_key  [wasm]
+CryptoClient.derive_pin_key  [uniffi]
+CryptoClient.derive_pin_user_key  [uniffi]
+# RotateableKeySet::new: key pair generation + wrap
+CryptoClient.make_prf_user_key_set  [uniffi]
+# UnsignedSharedKey::encapsulate_key_unsigned (RSA-OAEP)
+CryptoClient.enroll_admin_password_reset  [uniffi]
+
+# --- uniffi AuthClient (wraps core AuthClient) ---
+# changed: AuthClient::make_key_connector_keys (core) -> MasterKey::make_user_key, make_key_pair
+AuthClient.make_key_connector_keys  [uniffi]
+AuthClient.make_register_keys  [uniffi]
+AuthClient.make_register_tde_keys  [uniffi]
+# PrivateKey::make + generate_random_alphanumeric
+AuthClient.new_auth_request  [uniffi]
+# encapsulate_key_unsigned
+AuthClient.approve_auth_request  [uniffi]
+# DeviceKey::trust_device: make_aes256_cbc_hmac_key, PrivateKey::make, encrypt
+AuthClient.trust_device  [uniffi]
+
+# --- registration (bitwarden-auth RegistrationClient; WrappedAccountCryptographicState::make, KeyConnectorKey::make, encapsulate) ---
+RegistrationClient.post_keys_for_tde_registration  [wasm]
+RegistrationClient.post_keys_for_key_connector_registration  [wasm]
+RegistrationClient.post_keys_for_jit_password_registration  [wasm]
+RegistrationClient.post_keys_for_user_password_registration  [wasm]
+RegistrationClient.post_keys_for_tde_registration  [uniffi]
+RegistrationClient.post_keys_for_key_connector_registration  [uniffi]
+RegistrationClient.post_keys_for_jit_password_registration  [uniffi]
+RegistrationClient.post_keys_for_user_password_registration  [uniffi]
+
+# --- user crypto management ---
+# KeyConnectorKey::make
+UserCryptoManagementClient.migrate_to_key_connector  [wasm]
+UserCryptoManagementClient.password_change_and_rotate_user_keys  [wasm]
+UserCryptoManagementClient.rotate_user_keys  [wasm]
+# regenerate: PrivateKey::make + encrypt
+UserCryptoManagementClient.regenerate_public_key_encryption_key_pair_if_needed  [wasm]
+UserCryptoManagementClient.regenerate_public_key_encryption_key_pair_if_needed_with_ciphers  [wasm]
+# PinLockSystem::set_pin: PasswordProtectedKeyEnvelope::seal (make_salt) + encrypt pin
+PinSettingsClient.set_pin  [wasm]
+PinSettingsClient.set_pin  [uniffi]
+
+# --- invite link: InviteBundle::make (key make + seal) ---
+InviteLinkClient.make_invite  [wasm]
+
+# --- generators (password/passphrase/username now use bitwarden_random::rng) ---
+GeneratorClient.password  [wasm]
+GeneratorClient.passphrase  [wasm]
+GeneratorClients.password  [uniffi]
+GeneratorClients.passphrase  [uniffi]
+GeneratorClients.username  [uniffi]
+
+# --- ssh keygen (generate_sshkey) ---
+generate_ssh_key  [wasm]
+SshClient.generate_ssh_key  [uniffi]
+
+# --- vault: ciphers (encrypt / generate_cipher_key / reencrypt) ---
+CiphersClient.create  [wasm]
+CiphersClient.edit  [wasm]
+CiphersClient.encrypt  [wasm]
+CiphersClient.encrypt_list  [wasm]
+CiphersClient.encrypt_cipher_for_rotation  [wasm]
+CiphersClient.set_fido2_credentials  [wasm]
+CiphersClient.move_to_organization  [wasm]
+CiphersClient.share_cipher  [wasm]
+CiphersClient.share_ciphers_bulk  [wasm]
+CiphersClient.prepare_ciphers_for_bulk_share  [wasm]
+CipherAdminClient.create  [wasm]
+CipherAdminClient.edit  [wasm]
+CiphersClient.encrypt  [uniffi]
+CiphersClient.move_to_organization  [uniffi]
+CiphersClient.prepare_ciphers_for_bulk_share  [uniffi]
+# attachments: upgrade re-encrypts; uniffi encrypt_buffer/encrypt_file encrypt (attachment key make)
+AttachmentsClient.upgrade_attachment  [wasm]
+AttachmentsClient.encrypt_buffer  [uniffi]
+AttachmentsClient.encrypt_file  [uniffi]
+# folders
+FoldersClient.create  [wasm]
+FoldersClient.edit  [wasm]
+FoldersClient.encrypt  [wasm]
+FoldersClient.encrypt  [uniffi]
+# collections
+CollectionsClient.encrypt  [wasm]
+CollectionsClient.encrypt_list  [wasm]
+CollectionsClient.encrypt  [uniffi]
+CollectionsClient.encrypt_list  [uniffi]
+# password history
+PasswordHistoryClient.encrypt  [uniffi]
+
+# --- sends (generate_random_bytes for send key + encrypt) ---
+SendClient.create  [wasm]
+SendClient.create_file_send  [wasm]
+SendClient.edit  [wasm]
+SendClient.encrypt  [uniffi]
+SendClient.encrypt_buffer  [uniffi]
+SendClient.encrypt_file  [uniffi]
+
+# --- exporters / importers ---
+# export_vault EncryptedJson: generate_random_bytes salt + encrypt
+ExporterClient.export_vault  [wasm]
+ExporterClient.export_vault  [uniffi]
+# import_cxf -> encrypt_import
+ExporterClient.import_cxf  [wasm]
+ExporterClient.import_cxf  [uniffi]
+ImporterClient.import_kdbx  [wasm]
+ImporterClient.import_kdbx  [uniffi]
+
+# --- fido2 (save_credential/update_credential encrypt the cipher; device auth key builds a RotateableKeySet) ---
+ClientFido2Authenticator.make_credential  [uniffi]
+ClientFido2Authenticator.get_assertion  [uniffi]
+ClientFido2Client.register  [uniffi]
+ClientFido2Client.authenticate  [uniffi]
+ClientDeviceAuthKeyAuthenticator.create_device_auth_key  [uniffi]
+
+# --- IPC: NoiseCryptoProvider handshake now built with SdkCryptoResolver (send -> initiator, start/receive loop -> responder) ---
+JsIpcClient.send  [wasm]
+JsIpcClient.start  [wasm]
+# request -> IpcClient::send (Arc<dyn IpcClient> = IpcClientImpl<NoiseCryptoProvider>)
+ipc_request_discover  [wasm]
+ipc_request_get_biometrics_status  [wasm]
+ipc_request_unlock_biometrics  [wasm]
+ipc_request_authenticate_biometrics  [wasm]
+# shared unlock leader/follower send_typed over the IPC client
+SharedUnlockLeader.start  [wasm]
+SharedUnlockLeader.handle_device_event  [wasm]
+SharedUnlockFollower.start  [wasm]
+SharedUnlockFollower.handle_device_event  [wasm]

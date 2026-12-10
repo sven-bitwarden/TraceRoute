@@ -1,0 +1,10 @@
+# confidence: high — three cipher-list decrypt methods rewritten to take LargeVec and return DecryptListError; their only non-test callers are the UniFFI wrappers, which were changed with them
+# Changed items: CiphersClient::{decrypt_list, decrypt_list_with_failures, decrypt_list_full_with_failures} (bitwarden-vault, #[wasm_export]); new private CiphersClient::decrypt_ciphers_with_failures, decrypt_ciphers, unwrap_strict_failure, type DecryptedCipher; new DecryptListError (only returned by these three); bitwarden-uniffi CiphersClient wrappers + From<DecryptListError> for BitwardenError
+# Not affecting exports: Cargo.toml/Cargo.lock (criterion dev-dependency, [[bench]]), benches/, e2e/ (Kotlin/Swift/wasm tests and perf), .github, build-jvm.sh, READMEs
+CiphersClient.decrypt_list  [wasm]
+CiphersClient.decrypt_list_with_failures  [wasm]
+CiphersClient.decrypt_list_full_with_failures  [wasm]
+# bitwarden-uniffi vault/ciphers.rs wrappers (changed, and wrap the changed inner methods)
+CiphersClient.decrypt_list  [uniffi]
+CiphersClient.decrypt_list_with_failures  [uniffi]
+CiphersClient.decrypt_list_full_with_failures  [uniffi]

@@ -1,0 +1,70 @@
+# confidence: medium — serde-only change (Serialize output omits None fields); reaches wasm exports that serialize these types across the boundary (Tsify/serde-wasm-bindgen) or into the Cipher repository. UniFFI excluded on purpose: uniffi::Record lowering does not go through serde.
+# Changed items: #[serde_with::skip_serializing_none] on bitwarden-vault Attachment, AttachmentView, BankAccount, BankAccountView, BankAccountListView,
+#   Card, CardView, CardListView, EncryptionContext, Cipher, CipherView, CipherListView, DriversLicense, DriversLicenseView, Field, FieldView,
+#   FieldListView, Identity, IdentityView, LocalData, LocalDataView, LoginUri, LoginUriView, Fido2Credential, Fido2CredentialListView,
+#   Fido2CredentialView, Fido2CredentialFullView, Fido2CredentialNewView, Login, LoginView, LoginListView, Passport, PassportView, SshKey;
+#   Cargo.toml/Cargo.lock add serde_with (macros only, compile-time).
+# Not affected: the sealed cipher blob (blob/v1.rs) serializes its own *DataV1 types; bitwarden-exporters serializes its own Cipher/Login/... types.
+# Containing types (also cross the wasm boundary): DecryptCipherListResult, DecryptCipherResult, ListOrganizationCiphersResult, CreatedAttachment,
+#   AttachmentEncryptResult, CipherCreateRequest/CipherEditRequest (FieldView, AttachmentView), SendItemView{data: CipherView} -> SendView,
+#   SendViewType -> SendAddRequest/SendEditRequest, SendAccessItemView -> SendAccessView, CreateFileSendResponse(SendView)
+# --- type crossing the boundary (params/returns contain changed types) ---
+CiphersClient.create  [wasm]
+CiphersClient.edit  [wasm]
+CiphersClient.edit_gated  [wasm]
+CiphersClient.edit_partial  [wasm]
+CiphersClient.update_collection  [wasm]
+CiphersClient.list  [wasm]
+CiphersClient.get_all  [wasm]
+CiphersClient.get  [wasm]
+CiphersClient.encrypt  [wasm]
+CiphersClient.encrypt_cipher_for_rotation  [wasm]
+CiphersClient.encrypt_list  [wasm]
+CiphersClient.decrypt  [wasm]
+CiphersClient.decrypt_list  [wasm]
+CiphersClient.decrypt_list_with_failures  [wasm]
+CiphersClient.decrypt_list_full_with_failures  [wasm]
+CiphersClient.set_fido2_credentials  [wasm]
+CiphersClient.move_to_organization  [wasm]
+CiphersClient.restore  [wasm]
+CiphersClient.restore_many  [wasm]
+CiphersClient.share_cipher  [wasm]
+CiphersClient.prepare_ciphers_for_bulk_share  [wasm]
+CiphersClient.share_ciphers_bulk  [wasm]
+CipherAdminClient.create  [wasm]
+CipherAdminClient.edit  [wasm]
+CipherAdminClient.update_collection  [wasm]
+CipherAdminClient.list_assigned_org_ciphers  [wasm]
+CipherAdminClient.list_org_ciphers  [wasm]
+CipherAdminClient.list_org_login_ciphers  [wasm]
+CipherAdminClient.restore  [wasm]
+CipherAdminClient.restore_many  [wasm]
+AttachmentsClient.create_attachment  [wasm]
+AttachmentsClient.delete_attachment  [wasm]
+AttachmentsClient.decrypt_buffer  [wasm]
+AttachmentsClient.upgrade_attachment  [wasm]
+AttachmentAdminClient.delete_attachment  [wasm]
+EmergencyAccessClient.view_vault_items  [wasm]
+LeasesClient.leased_cipher  [wasm]
+# ExporterClient: Vec<bitwarden_vault::Cipher> params / Vec<EncryptionContext> return
+ExporterClient.export_vault  [wasm]
+ExporterClient.export_organization_vault  [wasm]
+ExporterClient.export_cxf  [wasm]
+ExporterClient.import_cxf  [wasm]
+# SendView / SendAddRequest / SendEditRequest / SendAccessView nest CipherView via SendItemView
+SendClient.create  [wasm]
+SendClient.create_file_send  [wasm]
+SendClient.edit  [wasm]
+SendClient.list  [wasm]
+SendClient.get  [wasm]
+SendClient.remove_password  [wasm]
+SendClient.encrypt_send_for_rotation  [wasm]
+SendClient.decrypt_send  [wasm]
+SendClient.decrypt_send_access  [wasm]
+# --- serialize Cipher into the Cipher repository (client-managed JS repo via serde-wasm-bindgen, or SDK-managed DB via serde_json) without the type in the signature ---
+# process_soft_delete -> repository.set
+CiphersClient.soft_delete  [wasm]
+CiphersClient.soft_delete_many  [wasm]
+# bulk_update_collections.rs / move_many.rs -> repository.set_bulk
+CiphersClient.bulk_update_collections  [wasm]
+CiphersClient.move_many  [wasm]

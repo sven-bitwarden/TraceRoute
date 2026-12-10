@@ -1,0 +1,16 @@
+# confidence: high — all changes in bitwarden-autotype/src/wasm.rs (wasm only; crate is not a uniffi dependency)
+# Changed items: from_renderer -> from_source(info, expected, name) used by AutotypeSetEnabledHandler,
+# Changed items: AutotypeSetKeyboardShortcutHandler, AutotypeListRunningAppsHandler (same Source::DesktopRenderer check, new log field);
+# Changed items: new RawJsAutotypeRenderDriver (extern "C", not an export), AutotypeCredentials (+ hand-written Debug),
+# Changed items: JsAutotypeRenderDriver, AutotypeGetCredentialsRequest/Response, AutotypeGetCredentialsHandler,
+# Changed items: new exports register_autotype_render_handlers, autotype_request_get_credentials; TS custom section text (not an export)
+#
+# existing handlers built here (their handle() now calls from_source)
+register_autotype_handlers  [wasm]
+# new export: builds AutotypeGetCredentialsHandler / JsAutotypeRenderDriver
+register_autotype_render_handlers  [wasm]
+# new export: sends AutotypeGetCredentialsRequest, returns AutotypeGetCredentialsResponse (contains AutotypeCredentials)
+autotype_request_get_credentials  [wasm]
+# trait dispatch: IpcClient::start -> handle_rpc_request -> RpcHandlerRegistry::handle -> dyn ErasedRpcHandler::handle
+# reaches every registered RpcHandler impl, including the autotype handlers above
+JsIpcClient.start  [wasm]

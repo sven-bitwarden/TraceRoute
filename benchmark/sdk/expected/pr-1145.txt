@@ -1,0 +1,8 @@
+# confidence: high — new crate that no other workspace crate depends on yet
+# Changed items: new crate bitwarden-sensitive-value (Sensitive<T>, SensitiveString, SensitiveSlice, types.rs TS custom
+#   sections, uniffi::custom_type! for SensitiveString, setup_scaffolding), workspace Cargo.toml dependency entry, Cargo.lock
+#   package entry, CODEOWNERS, README, examples/.
+# git grep at the commit: no crate (bitwarden-wasm-internal, bitwarden-uniffi or any crate they depend on) references
+#   bitwarden-sensitive-value / bitwarden_sensitive_value, so nothing is compiled into either binding.
+# The crate itself declares no #[wasm_bindgen]/#[uniffi::export] functions (only typescript_custom_section constants and a
+#   uniffi custom type), so it adds no exports either. Examples are ignored. Nothing affected.

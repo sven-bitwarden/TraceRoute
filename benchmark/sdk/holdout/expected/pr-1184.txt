@@ -1,0 +1,5 @@
+# confidence: high — single changed function with two direct binding wrappers
+# Changed items: bitwarden-ssh import.rs: import_pkcs8_key (retry with rewrap on Parsing), new parse_pkcs8_pem, new rewrap_pem
+# import_pkcs8_key <- import_key <- bindings; no other non-test caller of import_key (export.rs uses are in #[cfg(test)])
+import_ssh_key  [wasm]
+SshClient.import_ssh_key  [uniffi]

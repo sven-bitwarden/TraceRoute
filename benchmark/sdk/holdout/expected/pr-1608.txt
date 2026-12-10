@@ -1,0 +1,13 @@
+# confidence: medium — pure module split except OrganizationProvider.id: Uuid -> ProviderId; that type only crosses the boundary inside the client-managed repository interface, and nothing exported reads it
+# Changed items: bitwarden-organizations lib.rs split into types.rs / profile.rs (items moved verbatim, doc comments only otherwise);
+# Changed items: new uuid_newtype ProviderId (serde newtype = same JSON as Uuid; tsify Tagged<Uuid,"ProviderId">; uniffi custom_newtype over Uuid);
+# Changed items: OrganizationProvider.id field type Uuid -> ProviderId (nested in ProfileOrganization.details.provider)
+#
+# ProfileOrganization is read only by OrganizationsClient::get_by_id / get_all, which carry no wasm_bindgen/uniffi export
+# (PasswordManagerClient::organizations in bitwarden-pm is a plain Rust accessor; no binding crate calls it).
+# The type crosses the boundary only through the client-managed repository: create_client_managed_repositories! puts
+# ProfileOrganizationRepository (JS / Swift-Kotlin implemented, Rust calls it) into the `Repositories` parameter of the
+# registration export. Listed for recall: the generated TS/Swift/Kotlin type for the repository's item changes; the
+# export itself does not deserialize ProfileOrganization.
+StateClient.register_client_managed_repositories  [wasm]
+StateClient.register_client_managed_repositories  [uniffi]

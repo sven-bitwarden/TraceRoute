@@ -1,0 +1,16 @@
+# confidence: high — new binding surface for ManagedSettingsClient; nothing else in the workspace used the crate yet
+# Changed items: ManagedSettingsClient gets #[wasm_bindgen] on the struct and a #[cfg_attr(feature = "wasm", wasm_bindgen)] impl
+#   holding new (constructor), update_profile (now also logs via tracing), is_managed, get; re-exported from bitwarden-wasm-internal.
+# Changed items: ManagementProfile derives Tsify / uniffi::Record (crosses the boundary in update_profile).
+# Changed items: new bitwarden-uniffi ManagedSettingsBindingClient (#[uniffi::export]) wrapping the four methods.
+# Changed items: Cargo features/deps (tracing, wasm-bindgen, tsify, uniffi) only for these two crates; no other export uses them.
+# cell() / current_profile() stay off the binding surface and have no callers outside the crate.
+ManagedSettingsClient.new  [wasm]
+ManagedSettingsClient.update_profile  [wasm]
+ManagedSettingsClient.is_managed  [wasm]
+ManagedSettingsClient.get  [wasm]
+# uniffi wrappers call the inner client methods
+ManagedSettingsBindingClient.new  [uniffi]
+ManagedSettingsBindingClient.update_profile  [uniffi]
+ManagedSettingsBindingClient.is_managed  [uniffi]
+ManagedSettingsBindingClient.get  [uniffi]

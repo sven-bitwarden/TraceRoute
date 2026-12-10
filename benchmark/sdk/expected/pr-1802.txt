@@ -1,0 +1,34 @@
+# confidence: medium — the fido paths are clear; judgement calls are the non-pub uniffi method and leaving out the Cargo.lock feature-unification changes
+# Changed items: passkey/passkey-client git rev bump (0.5 -> 0.6, new passkey-crypto); bitwarden-fido is only bound through
+#   bitwarden-uniffi (platform/fido2), not wasm. Exports below are the ones running passkey-rs' Authenticator/Client or the changed code.
+# Changed items: crypto.rs: new BitwardenFidoCrypto/BitwardenFidoRng CryptoBackend (key generation, RNG), cose_key_to_pkcs8 / pkcs8_to_cose_key
+#   rewritten on passkey-crypto's Pkcs8 trait.
+# Changed items: lib.rs: CipherViewContainer now one credential + PasskeyAccessor impl, TryFrom<CipherViewContainer> for Passkey moved/rewritten,
+#   fill_with_credential and try_from_credential_view removed, try_from_credential_full takes make_credential::Options.
+# Changed items: authenticator.rs: get_assertion options, get_selected_credential(credential_id), get_authenticator with crypto backend,
+#   CredentialStoreImpl::find_credentials (skips unparsable), save_credential options type, update_credential (keeps other credentials).
+# Changed items: client.rs: register/authenticate look up the selected credential by result.raw_id.
+# Changed items: device_auth_key.rs: Authenticator::new with BitwardenFidoCrypto, StatusCode matching, sha256 backend, PasskeyItem = Passkey
+#   (record parsed on load in find_credentials), TryFrom<DeviceAuthKeyRecord> for Passkey (username fields).
+# Changed items: types.rs: PrfInputValues::hash_webauthn_prf_input uses RustCryptoSha2 (PRF inputs of get_assertion / authenticate).
+# Not affected: ClientFido2.authenticator/client/device_auth_key_authenticator only build wrapper objects;
+#   ClientFido2.get_fido2_autofill_credentials, ClientFido2Authenticator.silently_discover_credentials / credentials_for_autofill only go
+#   through bitwarden_fido::Fido2CredentialStore (the foreign trait) and Fido2CredentialAutofillView, which don't touch passkey-rs or changed code;
+#   ClientDeviceAuthKeyAuthenticator.unregister_device_auth_key only uses the store and the server API.
+#   bitwarden-exporters only uses string_to_guid_bytes (unchanged).
+# Cargo.lock: besides passkey-*, only feature unification on shared crates (ed25519-dalek +serde, elliptic-curve 0.14 +pem,
+#   primeorder 0.14 +once_cell, old serdect 0.2 dropped from p256 0.13 stack). No behaviour change for other crates' exports, so no `*`.
+
+# Fido2Authenticator::make_credential <- get_authenticator(BitwardenFidoCrypto::generate_key), CredentialStoreImpl::find_credentials/save_credential, cose_key_to_pkcs8
+ClientFido2Authenticator.make_credential  [uniffi]
+# Fido2Authenticator::get_assertion <- options, get_selected_credential, find_credentials, update_credential, pkcs8_to_cose_key, PRF hashing
+ClientFido2Authenticator.get_assertion  [uniffi]
+# Fido2Client::register / authenticate <- passkey-client 0.6, get_selected_credential(raw_id), the authenticator's store/crypto paths
+ClientFido2Client.register  [uniffi]
+ClientFido2Client.authenticate  [uniffi]
+# DeviceAuthKeyAuthenticator::create_device_auth_key <- Authenticator::new(.., BitwardenFidoCrypto), StatusCode match, RustCryptoSha2,
+#   DeviceAuthKeyStoreInternal::find_credentials (exclude list) / save_credential
+ClientDeviceAuthKeyAuthenticator.create_device_auth_key  [uniffi]
+# DeviceAuthKeyAuthenticator::assert_device_auth_key <- get_assertion::Options, find_credentials parsing record via TryFrom<DeviceAuthKeyRecord> for Passkey.
+#   Declared `async fn` without `pub` inside the #[uniffi::export] impl; UniFFI still exports it, so listed for recall.
+ClientDeviceAuthKeyAuthenticator.assert_device_auth_key  [uniffi]

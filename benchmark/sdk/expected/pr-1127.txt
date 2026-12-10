@@ -1,0 +1,86 @@
+# confidence: medium — the rewritten MemoryDatabase (Option<Store> behind with_store/with_store_mut) is the SDK-managed DB of every binding client; every repository/setting op can reach it through Arc<dyn Repository<T>> (DBRepository). SQLite/IndexedDB rewrites are dead code at this commit (StateRegistry::new_with_db has no non-test callers).
+# Changed items: bitwarden-state MemoryDatabase::new + get/list/set/set_bulk/remove/remove_bulk/remove_all (with_store*), MemoryDatabase::wipe (new);
+#   SqliteDatabase (Option<Connection>, with_conn/with_tx, initialize, all ops, wipe); IndexedDbDatabase (DatabaseHandle w/ Drop, with_store, initialize, all ops, wipe);
+#   Database::wipe + SystemDatabase::wipe; StateRegistry::wipe (new, no callers); DatabaseError::Closed (new variant, only produced after wipe) + re-export; Cargo (tracing dep, test feature).
+# --- client construction: ClientBuilder::build -> StateRegistry::new_with_memory_db -> MemoryDatabase::new ---
+PasswordManagerClient.new  [wasm]
+Client.new  [uniffi]
+# --- settings (SettingItem repository) ---
+# InternalClient::get_login_method / set_login_method / init_user_id, ACCOUNT_CRYPTO_STATE update
+CryptoClient.initialize_user_crypto  [wasm]
+CryptoClient.initialize_user_crypto  [uniffi]
+# get_kdf -> get_login_method
+CryptoClient.make_update_kdf  [wasm]
+CryptoClient.make_update_kdf  [uniffi]
+CryptoClient.make_update_password  [uniffi]
+CryptoClient.derive_pin_key  [uniffi]
+CryptoClient.derive_pin_user_key  [uniffi]
+AuthClient.validate_password  [uniffi]
+AuthClient.validate_password_user_key  [uniffi]
+AuthClient.validate_pin  [uniffi]
+# tde::make_register_tde_keys -> set_login_method
+AuthClient.make_register_tde_keys  [uniffi]
+# export_vault (EncryptedJson) -> InternalClient::get_kdf -> get_login_method
+ExporterClient.export_vault  [wasm]
+ExporterClient.export_vault  [uniffi]
+# OrganizationSharedKey repository
+CryptoClient.initialize_org_crypto  [wasm]
+CryptoClient.initialize_org_crypto  [uniffi]
+# FlagsClient::load/get (FLAGS setting)
+PlatformClient.load_flags  [wasm]
+PlatformClient.load_flags  [uniffi]
+# --- Cipher repository (get_repository) and/or flags (is_strict_decrypt, encrypt reads flags) ---
+CiphersClient.create  [wasm]
+CiphersClient.edit  [wasm]
+CiphersClient.edit_partial  [wasm]
+CiphersClient.update_collection  [wasm]
+CiphersClient.list  [wasm]
+CiphersClient.get_all  [wasm]
+CiphersClient.get  [wasm]
+CiphersClient.delete  [wasm]
+CiphersClient.delete_many  [wasm]
+CiphersClient.soft_delete  [wasm]
+CiphersClient.soft_delete_many  [wasm]
+CiphersClient.delete_attachment  [wasm]
+CiphersClient.move_many  [wasm]
+CiphersClient.bulk_update_collections  [wasm]
+CiphersClient.restore  [wasm]
+CiphersClient.restore_many  [wasm]
+CiphersClient.share_cipher  [wasm]
+CiphersClient.prepare_ciphers_for_bulk_share  [wasm]
+CiphersClient.share_ciphers_bulk  [wasm]
+CiphersClient.encrypt  [wasm]
+CiphersClient.encrypt_cipher_for_rotation  [wasm]
+CiphersClient.encrypt_list  [wasm]
+CiphersClient.decrypt  [wasm]
+CiphersClient.decrypt_list  [wasm]
+CiphersClient.decrypt_list_with_failures  [wasm]
+CiphersClient.decrypt_list_full_with_failures  [wasm]
+CipherAdminClient.create  [wasm]
+CipherAdminClient.edit  [wasm]
+CipherAdminClient.update_collection  [wasm]
+CipherAdminClient.list_assigned_org_ciphers  [wasm]
+CipherAdminClient.list_org_ciphers  [wasm]
+CipherAdminClient.restore  [wasm]
+CipherAdminClient.restore_many  [wasm]
+# uniffi wrappers of the vault CiphersClient (flags via encrypt / is_strict_decrypt; update_password_history reads the Cipher repository)
+CiphersClient.encrypt  [uniffi]
+CiphersClient.decrypt  [uniffi]
+CiphersClient.decrypt_list  [uniffi]
+CiphersClient.decrypt_list_with_failures  [uniffi]
+CiphersClient.prepare_ciphers_for_bulk_share  [uniffi]
+# --- Folder repository ---
+FoldersClient.create  [wasm]
+FoldersClient.edit  [wasm]
+FoldersClient.get  [wasm]
+FoldersClient.list  [wasm]
+# --- Send repository ---
+SendClient.create  [wasm]
+SendClient.create_file_send  [wasm]
+SendClient.edit  [wasm]
+SendClient.delete  [wasm]
+SendClient.list  [wasm]
+SendClient.get  [wasm]
+SendClient.remove_password  [wasm]
+# Not exported: SyncClient::sync (LAST_SYNC, FolderSyncHandler), UnlockClient, Client::save_to_state/load_from_state, PasswordManagerTokenHandler
+#   (bindings use ClientManagedTokenHandler), AuthClient login_* / login_device_complete (bw CLI / SM only), PlatformClient::get_user_api_key.

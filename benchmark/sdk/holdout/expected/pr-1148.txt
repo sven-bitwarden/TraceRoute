@@ -1,0 +1,105 @@
+# confidence: medium — core paths are clear; the long BitwardenError tail is listed because that uniffi error enum gained a variant
+# Changed items: InternalClient::initialize_user_crypto_decrypted_key (the "key store already initialized" check moved here, returns CryptoInitialization)
+# Changed items: WrappedAccountCryptographicState::set_to_context (check removed); AccountCryptographyInitializationError::KeyStoreAlreadyInitialized removed
+#   (flat error; only set_to_context built it; it is not returned directly by any export, MakeKeysError wraps it opaquely)
+# Changed items: crypto.rs initialize_user_crypto now calls new on_unlock_handler (same local-data-key + PIN on_unlock steps)
+# Changed items: new crypto/reinit_user_crypto.rs (uniffi feature): reinit_user_crypto, ReinitUserCryptoRequest, ReinitUserCryptoError;
+#   core CryptoClient::reinit_user_crypto (plain impl, not itself an export); uniffi CryptoClient::reinit_user_crypto (new export)
+# Changed items: bitwarden-uniffi BitwardenError gains ReinitUserCrypto(#[from] ReinitUserCryptoError) between MobileCrypto and AuthValidate
+# Swift integration tests: test harness, nothing.
+#
+# initialize_user_crypto_decrypted_key callers outside tests:
+#   crypto.rs initialize_user_crypto (all unlock methods, directly and via _master_password_unlock/_pin/_pin_envelope/_key_connector_key)
+#     <- core CryptoClient::initialize_user_crypto
+#   tde.rs make_register_tde_keys <- core AuthClient::make_register_tde_keys (no wasm export) <- uniffi AuthClient.make_register_tde_keys
+#   initialize_user_crypto_master_password_unlock also <- login_password / login_api_key / complete_auth_request (core AuthClient,
+#     only called from the bw CLI) -> no export
+#   bitwarden-unlock UnlockClient::unlock (feature "cli", bw only) -> no export
+CryptoClient.initialize_user_crypto  [wasm]
+CryptoClient.initialize_user_crypto  [uniffi]
+AuthClient.make_register_tde_keys  [uniffi]
+# new export (reinit_user_crypto -> set_to_context, on_unlock_handler)
+CryptoClient.reinit_user_crypto  [uniffi]
+#
+# Type crossing the boundary: BitwardenError (uniffi::Error) is the error of every bitwarden-uniffi export returning
+# crate::Result; inserting a variant re-indexes the variants after it in the FFI lowering. Every export that can return it:
+AuthClient.hash_password  [uniffi]
+AuthClient.make_register_keys  [uniffi]
+AuthClient.make_key_connector_keys  [uniffi]
+AuthClient.validate_password  [uniffi]
+AuthClient.validate_password_user_key  [uniffi]
+AuthClient.validate_pin  [uniffi]
+AuthClient.new_auth_request  [uniffi]
+AuthClient.approve_auth_request  [uniffi]
+AuthClient.trust_device  [uniffi]
+RegistrationClient.post_keys_for_tde_registration  [uniffi]
+RegistrationClient.post_keys_for_key_connector_registration  [uniffi]
+RegistrationClient.post_keys_for_jit_password_registration  [uniffi]
+RegistrationClient.post_keys_for_user_password_registration  [uniffi]
+CryptoClient.initialize_org_crypto  [uniffi]
+CryptoClient.get_user_encryption_key  [uniffi]
+CryptoClient.make_update_password  [uniffi]
+CryptoClient.derive_pin_key  [uniffi]
+CryptoClient.derive_pin_user_key  [uniffi]
+CryptoClient.enroll_pin  [uniffi]
+CryptoClient.enroll_pin_with_encrypted_pin  [uniffi]
+CryptoClient.enroll_admin_password_reset  [uniffi]
+CryptoClient.derive_key_connector  [uniffi]
+CryptoClient.make_prf_user_key_set  [uniffi]
+CryptoClient.make_update_kdf  [uniffi]
+CryptoClient.get_upgraded_user_key  [uniffi]
+Client.http_get  [uniffi]
+ClientDeviceAuthKeyAuthenticator.create_device_auth_key  [uniffi]
+ClientFido2.decrypt_fido2_autofill_credentials  [uniffi]
+ClientFido2Authenticator.make_credential  [uniffi]
+ClientFido2Authenticator.get_assertion  [uniffi]
+ClientFido2Authenticator.silently_discover_credentials  [uniffi]
+ClientFido2Authenticator.credentials_for_autofill  [uniffi]
+ClientFido2Client.register  [uniffi]
+ClientFido2Client.authenticate  [uniffi]
+PlatformClient.fingerprint  [uniffi]
+PlatformClient.user_fingerprint  [uniffi]
+PlatformClient.load_flags  [uniffi]
+ServerCommunicationConfigClient.get_config  [uniffi]
+ServerCommunicationConfigClient.get_cookies  [uniffi]
+ServerCommunicationConfigClient.set_communication_type  [uniffi]
+ServerCommunicationConfigClient.set_communication_type_v2  [uniffi]
+ServerCommunicationConfigClient.acquire_cookie  [uniffi]
+GeneratorClients.password  [uniffi]
+GeneratorClients.passphrase  [uniffi]
+GeneratorClients.username  [uniffi]
+ExporterClient.export_vault  [uniffi]
+ExporterClient.export_organization_vault  [uniffi]
+ExporterClient.export_cxf  [uniffi]
+ExporterClient.import_cxf  [uniffi]
+SendClient.encrypt  [uniffi]
+SendClient.encrypt_buffer  [uniffi]
+SendClient.encrypt_file  [uniffi]
+SendClient.decrypt  [uniffi]
+SendClient.decrypt_list  [uniffi]
+SendClient.decrypt_buffer  [uniffi]
+SendClient.decrypt_file  [uniffi]
+SshClient.generate_ssh_key  [uniffi]
+SshClient.import_ssh_key  [uniffi]
+AttachmentsClient.encrypt_buffer  [uniffi]
+AttachmentsClient.encrypt_file  [uniffi]
+AttachmentsClient.decrypt_buffer  [uniffi]
+AttachmentsClient.decrypt_file  [uniffi]
+CiphersClient.encrypt  [uniffi]
+CiphersClient.decrypt  [uniffi]
+CiphersClient.decrypt_list  [uniffi]
+CiphersClient.decrypt_list_with_failures  [uniffi]
+CiphersClient.decrypt_fido2_credentials  [uniffi]
+CiphersClient.move_to_organization  [uniffi]
+CiphersClient.prepare_ciphers_for_bulk_share  [uniffi]
+CollectionsClient.encrypt  [uniffi]
+CollectionsClient.encrypt_list  [uniffi]
+CollectionsClient.decrypt  [uniffi]
+CollectionsClient.decrypt_list  [uniffi]
+FoldersClient.encrypt  [uniffi]
+FoldersClient.decrypt  [uniffi]
+FoldersClient.decrypt_list  [uniffi]
+VaultClient.generate_totp  [uniffi]
+VaultClient.generate_totp_cipher_view  [uniffi]
+PasswordHistoryClient.encrypt  [uniffi]
+PasswordHistoryClient.decrypt_list  [uniffi]

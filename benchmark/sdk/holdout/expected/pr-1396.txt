@@ -1,0 +1,10 @@
+# confidence: high — two callers of the changed encrypt_import, both traced to their exports
+# Changed items: bitwarden-exporters export::encrypt_import (takes user_id, records the wrapping key id, returns EncryptionContext instead of Cipher); export::import_cxf (needs an authenticated user id, returns Vec<EncryptionContext>); ExporterClient::import_cxf return type; bitwarden-importers pipeline::submit_import (builds CipherRequestModel from EncryptionContext); bitwarden-uniffi ExporterClient::import_cxf return type. Cargo.toml/Cargo.lock: tokio and bitwarden-core test-fixtures as dev-dependencies only (tests). README only docs.
+# encrypt_import <- import_cxf <- ExporterClient::import_cxf (changed export, return type now EncryptionContext)
+ExporterClient.import_cxf  [wasm]
+# uniffi wrapper of the above (changed signature)
+ExporterClient.import_cxf  [uniffi]
+# encrypt_import <- pipeline::submit_import <- import::import_kdbx <- ImporterClient::import_kdbx
+ImporterClient.import_kdbx  [wasm]
+# uniffi wrapper calls bitwarden_importers ImporterClient::import_kdbx
+ImporterClient.import_kdbx  [uniffi]

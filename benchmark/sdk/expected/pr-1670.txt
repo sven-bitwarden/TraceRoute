@@ -1,0 +1,9 @@
+# confidence: high — single early-return added to PinLockSystem::on_unlock; only caller is on_unlock_handler, reached from initialize_user_crypto and reinit_user_crypto
+# Changed items: PinLockSystem::on_unlock (bitwarden-core/src/key_management/pin_lock_system.rs) — keep existing ephemeral PIN envelope if it wraps the current user key; rest is tests
+# PinLockSystem::on_unlock <- on_unlock_handler <- crypto::initialize_user_crypto <- CryptoClient::initialize_user_crypto
+CryptoClient.initialize_user_crypto  [wasm]
+CryptoClient.initialize_user_crypto  [uniffi]
+# PinLockSystem::on_unlock <- on_unlock_handler <- reinit_user_crypto <- CryptoClient::reinit_user_crypto
+CryptoClient.reinit_user_crypto  [wasm]
+CryptoClient.reinit_user_crypto  [uniffi]
+# also: complete_auth_request -> client.crypto().initialize_user_crypto, but only via AuthClient::login_device_complete, which is called only by the bw CLI (not exported)

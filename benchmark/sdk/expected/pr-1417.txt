@@ -1,0 +1,10 @@
+# confidence: high — single private handler changed, one exported entry point on each binding
+# Changed items: handle_account_cryptographic_state (now reads local state and refuses V2->V1), new is_v2_to_v1_downgrade,
+#   tracing dependency added to bitwarden-crypto-sync-handler (Cargo.toml/Cargo.lock; only used for the new warn!)
+# handle_account_cryptographic_state <- handle_crypto_sync <- CryptoSyncHandlerClient::on_sync (wasm_bindgen + uniffi::export)
+CryptoSyncHandlerClient.on_sync  [wasm]
+CryptoSyncHandlerClient.on_sync  [uniffi]
+# handle_crypto_sync is also reached by CryptoSyncHandler (impl bitwarden_sync::SyncHandler, not on wasm32), registered by
+#   PasswordManagerClient::new_with_sync and run by SyncClient::sync; SyncClient is not exported on either binding,
+#   only the bw CLI calls .sync().sync(...) (binary main) -> no line.
+# Client.crypto_sync_handler (uniffi) / PasswordManagerClient.crypto_sync_handler (wasm) only construct the client; they do not run the changed code.

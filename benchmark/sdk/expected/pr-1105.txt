@@ -1,0 +1,10 @@
+# confidence: high — purely additive infrastructure with no production users at this commit
+# Changed items: bitwarden-core FromClientShared trait (new) + blanket impl FromClientPart<Arc<T>> for Client where T: FromClientShared (new);
+#   re-export in client/mod.rs; bitwarden-core-macro #[client_trait] attribute macro (new); syn "full" feature on bitwarden-core-macro;
+#   mockall/tokio "macros" dev-dependencies (tests only); Cargo.lock dev-dep entry.
+# No type implements FromClientShared outside crates/bitwarden-core/tests/from_client_shared.rs, and #[client_trait] is used nowhere
+#   outside that test, so the blanket impl and the macro are dead code for every export (git grep at f761ad5580).
+# The existing FromClientPart<Arc<ApiConfigurations>> impl is unchanged (ApiConfigurations does not implement FromClientShared),
+#   so every existing #[derive(FromClient)] expansion resolves to the same impls as before.
+# syn "full" feature: syn is already built with "full" by other proc-macro crates in the workspace (feature unification);
+#   derive(FromClient) codegen is unchanged, so no export's compiled code changes.

@@ -1,0 +1,6 @@
+# confidence: high — only change outside CI/docs/scripts is config.rs of the bitwarden-access-connector crate, which only the `bwac` binary uses
+# Changed items: bitwarden_license/bitwarden-access-connector/src/config.rs (cloud URL defaults, Environment enum for `base`),
+#   README.md, SECURITY.md, scripts/examples/*, .github workflows, renovate.json5
+# bitwarden-access-connector is depended on by no other crate (no Cargo.toml in the workspace references it) and has no
+#   wasm_bindgen/uniffi exports; config.rs is reached only from the bwac binary's main: not an export, no lines.
+# CI, docs, renovate and example scripts reach nothing.

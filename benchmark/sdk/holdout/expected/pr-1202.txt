@@ -1,0 +1,334 @@
+# confidence: medium — `*` rests on the Cargo.lock refresh (judgement call on the brief's dependency rule); the explicit code-change reach below is a name-based call graph plus manual checks, so expect some over-approximation
+# Changed items (dependencies): Cargo.lock refreshes ~30 transitive crates linked into both bindings: zeroize 1.8.2->1.9.0 and
+#   zeroize_derive 1.5.0 (ZeroizeOnDrop on every key/secret type), uuid 1.23.3 (every ID type, uniffi Uuid custom type, tsify ids),
+#   block-buffer 0.12.1 (sha1/sha2/hmac: MAC check on every AES-CBC-HMAC EncString, PBKDF2/HKDF), aead 0.6.0 (chacha20poly1305),
+#   memchr/regex (serde_json), smallvec (tracing-subscriber), zerocopy (ppv-lite86/rand_chacha: all key/IV generation),
+#   http/h2 (every API call), time (zxcvbn), p256/p384/p521/ecdsa/elliptic-curve/rfc6979 (ssh, fido), crypto-primes, plus
+#   Cargo.toml [patch.crates-io] crypto-bigint -> git tag v0.7.5 (rsa: all RSA ops) and new aes-gcm dependency in bitwarden-crypto.
+#   Foundational crates used across essentially every non-trivial export of both bindings -> `*` per the dependency rule.
+# Changed items (code, bitwarden-crypto): new hazmat::symmetric_encryption::{xchacha20 (moved from src/xchacha20.rs), aes_gcm};
+#   new cose::symmetric (encrypt_cose/decrypt_cose/encrypt_cose0/decrypt_cose0 for XChaCha20Poly1305 and Aes256Gcm,
+#   encrypt_xchacha20_poly1305, decrypt_xchacha20_poly1305; old versions removed from cose.rs); EncString::encrypt_xchacha20_poly1305;
+#   KeyDecryptable<SymmetricCryptoKey, Vec<u8>> for EncString; KeyStoreContext::{unwrap_symmetric_key, decrypt_data_with_symmetric_key};
+#   DataEnvelope::{seal_ref, unseal_ref}; PasswordProtectedKeyEnvelope::{seal, seal_ref_with_settings, unseal_ref} (COSE byte layout
+#   changes); SymmetricKeyEnvelope::{seal, unseal}. bitwarden-core auth/pin.rs change is test-only.
+*  [wasm]
+*  [uniffi]
+# Direct code-change reach (subsumed by `*` above; listed explicitly in case the dependency rule is judged not to apply).
+# Most vault/send/collection exports reach via XChaCha EncString encrypt (PrimitiveEncryptable -> encrypt_data_with_symmetric_key ->
+#   EncString::encrypt_xchacha20_poly1305) or decrypt (Decryptable for EncString -> decrypt_data_with_symmetric_key), or key unwrap.
+# AttachmentsClient::decrypt_buffer -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+AttachmentsClient.decrypt_buffer  [uniffi]
+# AttachmentsClient::decrypt_file -> AttachmentsClient::decrypt_buffer -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+AttachmentsClient.decrypt_file  [uniffi]
+# AttachmentsClient::encrypt_buffer -> [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+AttachmentsClient.encrypt_buffer  [uniffi]
+# AttachmentsClient::encrypt_file -> AttachmentsClient::encrypt_buffer -> [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+AttachmentsClient.encrypt_file  [uniffi]
+# AuthClient::make_key_connector_keys -> make_key_connector_keys -> MasterKey::make_user_key -> make_user_key -> PinKey::encrypt_user_key -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+AuthClient.make_key_connector_keys  [uniffi]
+# AuthClient::make_register_keys -> make_register_keys -> MasterKey::make_user_key -> make_user_key -> PinKey::encrypt_user_key -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+AuthClient.make_register_keys  [uniffi]
+# AuthClient::make_register_tde_keys -> make_register_tde_keys -> InternalClient::initialize_user_crypto_decrypted_key -> V2UpgradeToken::unwrap_v2 -> KeyStoreContext::unwrap_symmetric_key
+AuthClient.make_register_tde_keys  [uniffi]
+# AuthClient::trust_device -> trust_device -> DeviceKey::trust_device -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+AuthClient.trust_device  [uniffi]
+# AuthClient::validate_password_user_key -> validate_password_user_key -> DeviceKey::decrypt_user_key -> EncString::decrypt_with_key
+AuthClient.validate_password_user_key  [uniffi]
+# AuthClient::validate_pin -> validate_pin -> DeviceKey::decrypt_user_key -> EncString::decrypt_with_key
+AuthClient.validate_pin  [uniffi]
+# AuthClient::validate_pin_protected_user_key_envelope -> validate_pin_protected_user_key_envelope -> SymmetricKeyEnvelope::unseal
+AuthClient.validate_pin_protected_user_key_envelope  [uniffi]
+# CiphersClient::decrypt -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.decrypt  [uniffi]
+# CiphersClient::decrypt_fido2_credentials -> CipherView::decrypt_fido2_credentials -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.decrypt_fido2_credentials  [uniffi]
+# CiphersClient::decrypt_list -> KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.decrypt_list  [uniffi]
+# CiphersClient::decrypt_list_with_failures -> KeyStore::decrypt_list_with_failures -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.decrypt_list_with_failures  [uniffi]
+# CiphersClient::encrypt -> CipherView::generate_cipher_key -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.encrypt  [uniffi]
+# CiphersClient::move_to_organization -> CipherView::move_to_organization -> CipherView::reencrypt_cipher_keys -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.move_to_organization  [uniffi]
+# CiphersClient::prepare_ciphers_for_bulk_share -> CiphersClient::prepare_encrypted_ciphers_for_bulk_share -> CiphersClient::encrypt -> CipherView::generate_cipher_key -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.prepare_ciphers_for_bulk_share  [uniffi]
+# DeviceAuthKeyAuthenticator::create_device_auth_key -> RotateableKeySet::new -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+ClientDeviceAuthKeyAuthenticator.create_device_auth_key  [uniffi]
+# ClientFido2::decrypt_fido2_autofill_credentials -> Fido2CredentialAutofillView::from_cipher_view -> CipherView::decrypt_fido2_credentials -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+ClientFido2.decrypt_fido2_autofill_credentials  [uniffi]
+# Fido2Authenticator::get_assertion -> Fido2Authenticator::get_selected_credential -> CipherView::decrypt_fido2_credentials -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+ClientFido2Authenticator.get_assertion  [uniffi]
+# Fido2Authenticator::silently_discover_credentials -> Fido2CredentialAutofillView::from_cipher_view -> CipherView::decrypt_fido2_credentials -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+ClientFido2Authenticator.silently_discover_credentials  [uniffi]
+# Fido2Client::authenticate -> Fido2Authenticator::get_selected_credential -> CipherView::decrypt_fido2_credentials -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+ClientFido2Client.authenticate  [uniffi]
+# CollectionsClient::decrypt -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CollectionsClient.decrypt  [uniffi]
+# CollectionsClient::decrypt_list -> KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CollectionsClient.decrypt_list  [uniffi]
+# CollectionsClient::encrypt -> [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+CollectionsClient.encrypt  [uniffi]
+# CryptoClient::derive_key_connector -> derive_key_connector -> DeviceKey::decrypt_user_key -> EncString::decrypt_with_key
+CryptoClient.derive_key_connector  [uniffi]
+# CryptoClient::derive_pin_key -> derive_pin_key -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+CryptoClient.derive_pin_key  [uniffi]
+# CryptoClient::derive_pin_user_key -> derive_pin_user_key -> EncString::decrypt_with_key
+CryptoClient.derive_pin_user_key  [uniffi]
+# CryptoClient::enroll_pin -> enroll_pin -> PasswordProtectedKeyEnvelope::seal
+CryptoClient.enroll_pin  [uniffi]
+# CryptoClient::enroll_pin_with_encrypted_pin -> enroll_pin -> PasswordProtectedKeyEnvelope::seal
+CryptoClient.enroll_pin_with_encrypted_pin  [uniffi]
+# CryptoClient::get_upgraded_user_key -> V2UpgradeToken::unwrap_v2 -> KeyStoreContext::unwrap_symmetric_key
+CryptoClient.get_upgraded_user_key  [uniffi]
+# CryptoClient::initialize_user_crypto -> initialize_user_crypto -> InternalClient::initialize_user_crypto_pin_envelope -> SymmetricKeyEnvelope::unseal
+CryptoClient.initialize_user_crypto  [uniffi]
+# CryptoClient::make_prf_user_key_set -> make_prf_user_key_set -> RotateableKeySet::new -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+CryptoClient.make_prf_user_key_set  [uniffi]
+# CryptoClient::make_update_kdf -> make_update_kdf -> MasterPasswordUnlockData::derive -> MasterPasswordUnlockData::derive_ref -> PinKey::encrypt_user_key -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+CryptoClient.make_update_kdf  [uniffi]
+# CryptoClient::make_update_password -> make_update_password -> PinKey::encrypt_user_key -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+CryptoClient.make_update_password  [uniffi]
+# CryptoClient::reinit_user_crypto -> reinit_user_crypto -> V2UpgradeToken::unwrap_v2 -> KeyStoreContext::unwrap_symmetric_key
+CryptoClient.reinit_user_crypto  [uniffi]
+# ExporterClient::export_cxf -> export_cxf -> Cipher::from_cipher -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+ExporterClient.export_cxf  [uniffi]
+# ExporterClient::export_vault -> export_vault -> KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+ExporterClient.export_vault  [uniffi]
+# ExporterClient::import_cxf -> import_cxf -> encrypt_import -> CipherView::encrypt_composite -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+ExporterClient.import_cxf  [uniffi]
+# FoldersClient::decrypt -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+FoldersClient.decrypt  [uniffi]
+# FoldersClient::decrypt_list -> KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+FoldersClient.decrypt_list  [uniffi]
+# FoldersClient::encrypt -> [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+FoldersClient.encrypt  [uniffi]
+# ImporterClient::import_kdbx -> import_kdbx -> submit_import -> CipherView::encrypt_composite -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+ImporterClient.import_kdbx  [uniffi]
+# PasswordHistoryClient::decrypt_list -> KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+PasswordHistoryClient.decrypt_list  [uniffi]
+# PasswordHistoryClient::encrypt -> [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+PasswordHistoryClient.encrypt  [uniffi]
+# PinLockSystem::get_pin -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+PinSettingsClient.get_pin  [uniffi]
+# PinLockSystem::set_pin -> PasswordProtectedKeyEnvelope::seal
+PinSettingsClient.set_pin  [uniffi]
+# PinLockSystem::validate_pin -> SymmetricKeyEnvelope::unseal
+PinSettingsClient.validate_pin  [uniffi]
+# RegistrationClient::post_keys_for_jit_password_registration -> internal_post_keys_for_jit_password_registration -> CryptoClient::make_user_jit_master_password_registration -> make_user_jit_master_password_registration -> WrappedAccountCryptographicState::to_request_model -> KeyStoreContext::unwrap_private_key -> EncString::decrypt_with_key
+RegistrationClient.post_keys_for_jit_password_registration  [uniffi]
+# RegistrationClient::post_keys_for_key_connector_registration -> internal_post_keys_for_key_connector_registration -> CryptoClient::make_user_key_connector_registration -> make_user_key_connector_registration -> PinKey::encrypt_user_key -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+RegistrationClient.post_keys_for_key_connector_registration  [uniffi]
+# RegistrationClient::post_keys_for_tde_registration -> internal_post_keys_for_tde_registration -> CryptoClient::make_user_tde_registration -> make_user_tde_registration -> DeviceKey::trust_device -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+RegistrationClient.post_keys_for_tde_registration  [uniffi]
+# RegistrationClient::post_keys_for_user_password_registration -> internal_post_keys_for_user_password_registration -> CryptoClient::make_user_password_registration -> make_user_password_registration -> WrappedAccountCryptographicState::to_request_model -> KeyStoreContext::unwrap_private_key -> EncString::decrypt_with_key
+RegistrationClient.post_keys_for_user_password_registration  [uniffi]
+# SendClient::decrypt -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.decrypt  [uniffi]
+# SendClient::decrypt_buffer -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.decrypt_buffer  [uniffi]
+# SendClient::decrypt_file -> SendClient::decrypt_buffer -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.decrypt_file  [uniffi]
+# SendClient::decrypt_list -> KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.decrypt_list  [uniffi]
+# SendClient::encrypt -> [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+SendClient.encrypt  [uniffi]
+# SendClient::encrypt_buffer -> Send::get_key -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.encrypt_buffer  [uniffi]
+# SendClient::encrypt_file -> SendClient::encrypt_buffer -> Send::get_key -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.encrypt_file  [uniffi]
+# TotpClient::generate_totp_cipher_view -> generate_totp_cipher_view -> CipherListView::get_totp_key -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+VaultClient.generate_totp_cipher_view  [uniffi]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+AttachmentsClient.decrypt_buffer  [wasm]
+# Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+AttachmentsClient.upgrade_attachment  [wasm]
+# CipherView::generate_cipher_key -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CipherAdminClient.create  [wasm]
+# edit_cipher -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CipherAdminClient.edit  [wasm]
+# KeyStore::decrypt_list_with_failures -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CipherAdminClient.list_assigned_org_ciphers  [wasm]
+# list_org_ciphers -> KeyStore::decrypt_list_with_failures -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CipherAdminClient.list_org_ciphers  [wasm]
+# restore_as_admin -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CipherAdminClient.restore  [wasm]
+# restore_many_as_admin -> KeyStore::decrypt_list_with_failures -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CipherAdminClient.restore_many  [wasm]
+# add_to_collections -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CipherAdminClient.update_collection  [wasm]
+# CipherView::generate_cipher_key -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.create  [wasm]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.decrypt  [wasm]
+# CipherView::decrypt_fido2_credentials -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.decrypt_fido2_credentials  [wasm]
+# CipherView::decrypt_fido2_private_key -> CipherView::get_fido2_credentials -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.decrypt_fido2_private_key  [wasm]
+# KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.decrypt_list  [wasm]
+# KeyStore::decrypt_list_with_failures -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.decrypt_list_full_with_failures  [wasm]
+# KeyStore::decrypt_list_with_failures -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.decrypt_list_with_failures  [wasm]
+# edit_cipher -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.edit  [wasm]
+# partial_edit_cipher -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.edit_partial  [wasm]
+# CipherView::generate_cipher_key -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.encrypt  [wasm]
+# encrypt_blob_cipher_with_wrapping_key -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.encrypt_cipher_for_rotation  [wasm]
+# CipherView::generate_cipher_key -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.encrypt_list  [wasm]
+# get_cipher -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.get  [wasm]
+# get_all_ciphers -> KeyStore::decrypt_list_with_failures -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.get_all  [wasm]
+# list_ciphers -> KeyStore::decrypt_list_with_failures -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.list  [wasm]
+# CipherView::move_to_organization -> CipherView::reencrypt_cipher_keys -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.move_to_organization  [wasm]
+# CiphersClient::prepare_encrypted_ciphers_for_bulk_share -> CiphersClient::encrypt -> CipherView::generate_cipher_key -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.prepare_ciphers_for_bulk_share  [wasm]
+# restore -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.restore  [wasm]
+# restore_many -> KeyStore::decrypt_list_with_failures -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.restore_many  [wasm]
+# CipherView::set_new_fido2_credentials -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.set_fido2_credentials  [wasm]
+# CiphersClient::decrypt -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.share_cipher  [wasm]
+# CiphersClient::decrypt -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.share_ciphers_bulk  [wasm]
+# CiphersClient::decrypt -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CiphersClient.update_collection  [wasm]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CollectionsClient.decrypt  [wasm]
+# KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CollectionsClient.decrypt_list  [wasm]
+# [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+CollectionsClient.encrypt  [wasm]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+CryptoClient.decrypt_with_local_user_data_key  [wasm]
+# [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+CryptoClient.encrypt_with_local_user_data_key  [wasm]
+# enroll_pin -> PasswordProtectedKeyEnvelope::seal
+CryptoClient.enroll_pin  [wasm]
+# enroll_pin -> PasswordProtectedKeyEnvelope::seal
+CryptoClient.enroll_pin_with_encrypted_pin  [wasm]
+# get_v2_rotated_account_keys -> dangerous_get_v2_rotated_account_keys -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+CryptoClient.get_v2_rotated_account_keys  [wasm]
+# initialize_user_crypto -> InternalClient::initialize_user_crypto_pin_envelope -> SymmetricKeyEnvelope::unseal
+CryptoClient.initialize_user_crypto  [wasm]
+# make_v2_keys_for_v1_user -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+CryptoClient.make_keys_for_user_crypto_v2  [wasm]
+# make_update_kdf -> MasterPasswordUnlockData::derive -> MasterPasswordUnlockData::derive_ref -> PinKey::encrypt_user_key -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+CryptoClient.make_update_kdf  [wasm]
+# SymmetricKeyEnvelope::unseal
+CryptoClient.unseal_password_protected_key_envelope  [wasm]
+# verify_asymmetric_keys -> EncString::decrypt_with_key
+CryptoClient.verify_asymmetric_keys  [wasm]
+# export_cxf -> Cipher::from_cipher -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+ExporterClient.export_cxf  [wasm]
+# export_vault -> KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+ExporterClient.export_vault  [wasm]
+# import_cxf -> encrypt_import -> CipherView::encrypt_composite -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+ExporterClient.import_cxf  [wasm]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+FoldersClient.create  [wasm]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+FoldersClient.decrypt  [wasm]
+# KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+FoldersClient.decrypt_list  [wasm]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+FoldersClient.edit  [wasm]
+# [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+FoldersClient.encrypt  [wasm]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+FoldersClient.get  [wasm]
+# KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+FoldersClient.list  [wasm]
+# import_kdbx -> submit_import -> CipherView::encrypt_composite -> Cipher::decrypt_cipher_key -> KeyStoreContext::unwrap_symmetric_key
+ImporterClient.import_kdbx  [wasm]
+# SymmetricKeyEnvelope::unseal
+InviteLinkClient.get_invite_key  [wasm]
+# InviteBundle::make -> KeyStoreContext::wrap_symmetric_key -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+InviteLinkClient.make_invite  [wasm]
+# PinLockSystem::get_pin -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+PinSettingsClient.get_pin  [wasm]
+# PinLockSystem::set_pin -> PasswordProtectedKeyEnvelope::seal
+PinSettingsClient.set_pin  [wasm]
+# PinLockSystem::validate_pin -> SymmetricKeyEnvelope::unseal
+PinSettingsClient.validate_pin  [wasm]
+# DeviceKey::decrypt_user_key -> EncString::decrypt_with_key
+PureCrypto.decrypt_user_key_with_master_key  [wasm]
+# DeviceKey::decrypt_user_key -> EncString::decrypt_with_key
+PureCrypto.decrypt_user_key_with_master_password  [wasm]
+# PinKey::encrypt_user_key -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+PureCrypto.encrypt_user_key_with_master_password  [wasm]
+# PureCrypto::symmetric_decrypt_string -> EncString::decrypt_with_key
+PureCrypto.symmetric_decrypt  [wasm]
+# PureCrypto::symmetric_decrypt_filedata -> EncString::decrypt_with_key
+PureCrypto.symmetric_decrypt_array_buffer  [wasm]
+# EncString::decrypt_with_key
+PureCrypto.symmetric_decrypt_bytes  [wasm]
+# EncString::decrypt_with_key
+PureCrypto.symmetric_decrypt_filedata  [wasm]
+# EncString::decrypt_with_key
+PureCrypto.symmetric_decrypt_string  [wasm]
+# [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+PureCrypto.symmetric_encrypt_bytes  [wasm]
+# [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+PureCrypto.symmetric_encrypt_filedata  [wasm]
+# [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+PureCrypto.symmetric_encrypt_string  [wasm]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+PureCrypto.unwrap_decapsulation_key  [wasm]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+PureCrypto.unwrap_encapsulation_key  [wasm]
+# KeyStoreContext::unwrap_symmetric_key
+PureCrypto.unwrap_symmetric_key  [wasm]
+# PureCrypto::symmetric_decrypt_bytes -> EncString::decrypt_with_key
+PureCrypto.verifying_key_for_signing_key  [wasm]
+# [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+PureCrypto.wrap_decapsulation_key  [wasm]
+# [u8]::encrypt -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+PureCrypto.wrap_encapsulation_key  [wasm]
+# KeyStoreContext::wrap_symmetric_key -> KeyStoreContext::encrypt_data_with_symmetric_key -> EncString::encrypt_xchacha20_poly1305
+PureCrypto.wrap_symmetric_key  [wasm]
+# internal_post_keys_for_jit_password_registration -> CryptoClient::make_user_jit_master_password_registration -> make_user_jit_master_password_registration -> WrappedAccountCryptographicState::to_request_model -> KeyStoreContext::unwrap_private_key -> EncString::decrypt_with_key
+RegistrationClient.post_keys_for_jit_password_registration  [wasm]
+# internal_post_keys_for_key_connector_registration -> CryptoClient::make_user_key_connector_registration -> make_user_key_connector_registration -> PinKey::encrypt_user_key -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+RegistrationClient.post_keys_for_key_connector_registration  [wasm]
+# internal_post_keys_for_tde_registration -> CryptoClient::make_user_tde_registration -> make_user_tde_registration -> DeviceKey::trust_device -> [u8]::encrypt_with_key -> EncString::encrypt_xchacha20_poly1305
+RegistrationClient.post_keys_for_tde_registration  [wasm]
+# internal_post_keys_for_user_password_registration -> CryptoClient::make_user_password_registration -> make_user_password_registration -> WrappedAccountCryptographicState::to_request_model -> KeyStoreContext::unwrap_private_key -> EncString::decrypt_with_key
+RegistrationClient.post_keys_for_user_password_registration  [wasm]
+# create_send -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.create  [wasm]
+# AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.create_file_send  [wasm]
+# edit_send -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.edit  [wasm]
+# get_send -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.get  [wasm]
+# list_sends -> KeyStore::decrypt_list -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.list  [wasm]
+# remove_send_password -> AttachmentFile::decrypt -> KeyStoreContext::unwrap_symmetric_key
+SendClient.remove_password  [wasm]
+# UserCryptoManagementClient::regenerate_public_key_encryption_key_pair_if_needed_with_ciphers -> internal_regenerate_public_key_encryption_key_pair -> KeyStoreContext::unwrap_private_key -> EncString::decrypt_with_key
+UserCryptoManagementClient.password_change_and_rotate_user_keys  [wasm]
+# internal_regenerate_public_key_encryption_key_pair -> KeyStoreContext::unwrap_private_key -> EncString::decrypt_with_key
+UserCryptoManagementClient.regenerate_public_key_encryption_key_pair_if_needed  [wasm]
+# UserCryptoManagementClient::regenerate_public_key_encryption_key_pair_if_needed_with_ciphers -> internal_regenerate_public_key_encryption_key_pair -> KeyStoreContext::unwrap_private_key -> EncString::decrypt_with_key
+UserCryptoManagementClient.rotate_user_keys  [wasm]
+# internal_should_regenerate_public_key_encryption_key_pair -> check_key_pair -> KeyStoreContext::unwrap_private_key -> EncString::decrypt_with_key
+UserCryptoManagementClient.should_regenerate_public_key_encryption_key_pair  [wasm]
+# Added by manual tracing:
+# KeyStore::encrypt_list(CollectionView) -> CollectionView::encrypt_composite -> String encrypt -> XChaCha EncString (generic dispatch)
+CollectionsClient.encrypt_list  [uniffi]
+CollectionsClient.encrypt_list  [wasm]
+# passkey Authenticator (external crate) -> CredentialStoreImpl::find_credentials/save_credential -> decrypt_fido2_credentials / key_store.encrypt (trait impl)
+ClientFido2Authenticator.make_credential  [uniffi]
+ClientFido2Client.register  [uniffi]

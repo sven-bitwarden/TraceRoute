@@ -1,0 +1,13 @@
+# confidence: medium — the directly changed wasm exports are certain; `*` is a judgement: the changed FlightRecorderLayer::on_event (suppression check + sink push) is installed globally by init_sdk and runs for every tracing event any wasm export emits, and the wasm crate's build now turns on bitwarden-logging's new "ipc" feature
+# Changed items: bitwarden-logging FlightRecorderLayer (new sink slot, on_event now checks is_suppressed and pushes through the active sink), init_flight_recorder (records sink), write_flight_recorder (suppression + sink instead of buffer), FlightRecorderEvent (new optional `process` field; Tsify type returned by FlightRecorderClient.read) and From<&tracing::Event>, CircularBuffer::{capacity, take_all} (new), new sink.rs (FlightRecorderSink, LocalBufferSink, SinkSlot), suppress.rs (without_flight_recorder), ipc.rs (forwarder/collector, read_flight_recorder_aggregated, ReadFlightRecorderHandler: RpcHandler, FlightRecorderCollectorRole wasm_record), Cargo features (ipc; wasm crate enables it), bitwarden-wasm-internal flight_recorder.rs
+# Not exports: e2e/wasm tests, benches, README
+# UniFFI: bitwarden-uniffi does not install FlightRecorderLayer or use the changed global functions (it uses its own logging callback), and does not enable the "ipc" feature; the instrument macro is unchanged, so no uniffi lines.
+*  [wasm]
+# Explicit, directly changed or added:
+init_sdk  [wasm]
+FlightRecorderClient.read  [wasm]
+FlightRecorderClient.write  [wasm]
+# count reads the buffer length; the buffer is unchanged but now filled through the sink
+FlightRecorderClient.count  [wasm]
+enable_flight_recorder_forwarding  [wasm]
+enable_flight_recorder_collection  [wasm]

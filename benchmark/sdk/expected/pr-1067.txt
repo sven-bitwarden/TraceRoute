@@ -1,0 +1,5 @@
+# confidence: high — no behaviour change (new dylint lint crate under support/lints; only lint-allow attributes and a check-cfg entry in shipped code)
+# Changed items: support/lints/repr_with_tsify (new dylint lint, not part of the SDK build), support/lints registration/README;
+#   Cargo.toml [lints] check-cfg adds cfg(dylint_lib) (silences unexpected_cfgs only; no codegen change);
+#   #[cfg_attr(dylint_lib = "bitwarden_lints", allow(repr_with_tsify))] on FileUploadType, SendType, AuthType (bitwarden-send):
+#   the cfg is only set under dylint, and an allow attribute does not change the type's derives, serialization or bindings.

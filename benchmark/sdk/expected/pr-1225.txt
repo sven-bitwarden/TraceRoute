@@ -1,0 +1,5 @@
+# confidence: high — single changed TryFrom impl with one non-test caller, which is a wasm export
+# Changed items: TryFrom<(PasswordPreloginResponseModel, &str)> for PasswordPreloginResponse (was TryFrom<PasswordPreloginResponseModel>; salt now falls back to normalized email), LoginClient::get_password_prelogin
+# PasswordPreloginResponse struct itself unchanged; the TryFrom conversion is only called from get_password_prelogin.
+# LoginClient (bitwarden-auth) has no uniffi export at this commit.
+LoginClient.get_password_prelogin  [wasm]

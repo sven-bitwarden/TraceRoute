@@ -1,0 +1,5 @@
+# confidence: high — one new wasm method plus its new return type, nothing else changed
+# Changed items: new UserCryptoManagementClient::get_untrusted_memberships (impl is #[cfg_attr(feature = "wasm", wasm_bindgen)]);
+# Changed items: new struct UntrustedMembershipsResponse (Tsify), only returned by the new method.
+# Not uniffi: the impl block is wasm-only and bitwarden-uniffi has no wrapper for it.
+UserCryptoManagementClient.get_untrusted_memberships  [wasm]

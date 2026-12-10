@@ -1,0 +1,40 @@
+# confidence: high — attachment code moved into attachment_client/ with new wasm-only operations; existing shared code only gained additions
+# Changed items:
+#   - AttachmentsClient (bitwarden-vault): now #[derive(FromClient)] with key_store/api_configurations/repository/http_client
+#     fields instead of a Client; decrypt_buffer/encrypt_buffer/encrypt_file/decrypt_file now read self.key_store; new admin()
+#   - VaultClient::attachments now builds AttachmentsClient::from_client
+#   - new FromClientPart<reqwest::Client> for Client (bitwarden-core), used only by the AttachmentsClient derive
+#   - new AttachmentsClient ops: create_attachment (+finalize_create), delete_attachment, get_attachment_download_url
+#     (+get_emergency_access_attachment_download_url), renew_file_upload_url, upgrade_attachment
+#     (+download_and_reencrypt, upload_reencrypted); new AttachmentAdminClient with delete_attachment, get_attachment_download_url
+#   - new Cipher::make_attachment_material, AttachmentMaterial, Attachment::encryption_version / AttachmentEncryptionVersion
+#     (pub(crate), only called from the new create/upgrade code)
+#   - removed cipher_client/delete_attachment.rs (CiphersClient::delete_attachment) and
+#     cipher_client/admin/delete_attachment.rs (CipherAdminClient::delete_attachment); errors moved to attachment_client
+#   - Cargo: bitwarden-vault gains bitwarden-api-base, tokio io-util, tokio-util, reqwest "stream"+"multipart"
+#     (wasm-streams in lock). Additive features used by the new upload/download code; not treated as `*`.
+
+# AttachmentsClient construction/fields changed -> every method on it, plus the getter that builds it
+VaultClient.attachments  [wasm]
+VaultClient.attachments  [uniffi]
+# ^ bitwarden-uniffi VaultClient::attachments wraps bitwarden_vault::VaultClient::attachments
+AttachmentsClient.decrypt_buffer  [wasm]
+AttachmentsClient.admin  [wasm]
+# bitwarden-uniffi AttachmentsClient wrappers -> bitwarden_vault AttachmentsClient (encrypt_buffer/encrypt_file/decrypt_file are not wasm-exported)
+AttachmentsClient.encrypt_buffer  [uniffi]
+AttachmentsClient.encrypt_file  [uniffi]
+AttachmentsClient.decrypt_buffer  [uniffi]
+AttachmentsClient.decrypt_file  [uniffi]
+
+# New exports (wasm only; no uniffi wrappers added)
+AttachmentsClient.create_attachment  [wasm]
+AttachmentsClient.delete_attachment  [wasm]
+AttachmentsClient.get_attachment_download_url  [wasm]
+AttachmentsClient.renew_file_upload_url  [wasm]
+AttachmentsClient.upgrade_attachment  [wasm]
+AttachmentAdminClient.delete_attachment  [wasm]
+AttachmentAdminClient.get_attachment_download_url  [wasm]
+
+# Removed exports (as of the base commit; moved to AttachmentsClient/AttachmentAdminClient)
+CiphersClient.delete_attachment  [wasm]
+CipherAdminClient.delete_attachment  [wasm]

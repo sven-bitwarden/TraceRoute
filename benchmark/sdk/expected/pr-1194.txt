@@ -1,0 +1,360 @@
+# confidence: medium — every changed site is a tracing attribute rewrite with equivalent span fields (behaviour-preserving); listed literally as changed fns. Reach is broad (EncString decrypt / key unwrap core), traced with a name-based call graph plus manual trait/serde/type-boundary checks; some over-approximation through name collisions likely remains.
+# Changed items (production arm; all #[tracing::instrument(...)] -> #[bitwarden_logging::instrument(...)]):
+#   bitwarden-crypto: TryFrom<&CoseKey> for SymmetricCryptoKey; KeyDecryptable<_,String> for EncString::decrypt_with_key;
+#     KeyConnectorKey::{wrap_user_key,unwrap_user_key,encrypt_user_key,decrypt_user_key}; MasterKey::{encrypt_user_key,decrypt_user_key};
+#     PublicKey::{from_der,to_der}; PrivateKey::{from_pem,from_der,to_der}; KeyStoreContext::{unwrap_symmetric_key,unwrap_private_key,
+#     is_v1_symmetric_key,decrypt_data_with_symmetric_key}; Decryptable<_,_,Vec<u8>|String> for EncString.
+#   bitwarden-core: EncryptionSettings::set_org_keys; InternalClient::initialize_user_crypto_{key_connector_key,decrypted_key,pin,pin_envelope,master_password_unlock};
+#     WrappedAccountCryptographicState::{to_request_model,get_from_key_store,rotate}; key_management::crypto::initialize_user_crypto;
+#     WrappedLocalUserDataKey::{from_context_user_key,rewrap_with_user_key,unwrap_to_context}; MasterPasswordUnlockData::derive;
+#     MasterPasswordAuthenticationData::derive; V2UpgradeToken::{create,unwrap_v1,unwrap_v2}.
+#   bitwarden-user-crypto-management: reencrypt_data/_folders/_ciphers/_sends; PartialRotateableKeyset::rotate_userkey;
+#     internal_password_change_and_rotate_user_keys; internal_rotate_user_keys; internal_regenerate_public_key_encryption_key_pair;
+#     internal_should_regenerate_public_key_encryption_key_pair(_with_ciphers).
+#   bitwarden-vault: Cipher::{decrypt_cipher_key,make_attachment_material}; Decryptable for Cipher and StrictDecrypt<Cipher>.
+# Not counted: MasterKey::derive / derive_master_key_hash (only the dangerous-crypto-debug arm changed, instrument -> tracing::instrument,
+#   identical macro); Cargo.toml/Cargo.lock add bitwarden-logging dep to 4 crates (already linked into both bindings); dylint lint default
+#   (CI only).
+# Path notes: '<-' chains abbreviated; most vault/send/collection exports reach via KeyStore decrypt -> Decryptable for EncString ->
+#   KeyStoreContext::decrypt_data_with_symmetric_key, or cipher-key unwrap (Cipher::decrypt_cipher_key -> unwrap_symmetric_key).
+# AttachmentsClient::decrypt_buffer -> EncString::decrypt
+AttachmentsClient.decrypt_buffer  [uniffi]
+# AttachmentsClient::decrypt_file -> AttachmentsClient::decrypt_buffer -> EncString::decrypt
+AttachmentsClient.decrypt_file  [uniffi]
+# AuthClient::approve_auth_request -> approve_auth_request -> PublicKey::from_der
+AuthClient.approve_auth_request  [uniffi]
+# AuthClient::make_key_connector_keys -> make_key_connector_keys -> CryptoClient::make_key_pair -> make_key_pair -> SymmetricCryptoKey::try_from
+AuthClient.make_key_connector_keys  [uniffi]
+# AuthClient::make_register_keys -> make_register_keys -> CryptoClient::make_key_pair -> make_key_pair -> SymmetricCryptoKey::try_from
+AuthClient.make_register_keys  [uniffi]
+# AuthClient::make_register_tde_keys -> make_register_tde_keys -> InternalClient::initialize_user_crypto_decrypted_key
+AuthClient.make_register_tde_keys  [uniffi]
+# AuthClient::new_auth_request -> new_auth_request -> PrivateKey::to_der
+AuthClient.new_auth_request  [uniffi]
+# AuthClient::trust_device -> trust_device -> DeviceKey::trust_device -> PrivateKey::to_der
+AuthClient.trust_device  [uniffi]
+# AuthClient::validate_password_user_key -> validate_password_user_key -> KeyConnectorKey::decrypt_user_key
+AuthClient.validate_password_user_key  [uniffi]
+# AuthClient::validate_pin -> validate_pin -> KeyConnectorKey::decrypt_user_key
+AuthClient.validate_pin  [uniffi]
+# AuthClient::validate_pin_protected_user_key_envelope -> validate_pin_protected_user_key_envelope -> SymmetricKeyEnvelope::unseal -> SymmetricCryptoKey::try_from
+AuthClient.validate_pin_protected_user_key_envelope  [uniffi]
+# CiphersClient::decrypt -> EncString::decrypt
+CiphersClient.decrypt  [uniffi]
+# CiphersClient::decrypt_fido2_credentials -> CipherView::decrypt_fido2_credentials -> EncString::decrypt
+CiphersClient.decrypt_fido2_credentials  [uniffi]
+# CiphersClient::decrypt_list -> KeyStore::decrypt_list -> EncString::decrypt
+CiphersClient.decrypt_list  [uniffi]
+# CiphersClient::decrypt_list_with_failures -> KeyStore::decrypt_list_with_failures -> EncString::decrypt
+CiphersClient.decrypt_list_with_failures  [uniffi]
+# CiphersClient::encrypt -> CipherView::generate_cipher_key -> Cipher::decrypt_cipher_key
+CiphersClient.encrypt  [uniffi]
+# CiphersClient::move_to_organization -> CipherView::move_to_organization -> CipherView::reencrypt_cipher_keys -> Cipher::decrypt_cipher_key
+CiphersClient.move_to_organization  [uniffi]
+# CiphersClient::prepare_ciphers_for_bulk_share -> CiphersClient::prepare_encrypted_ciphers_for_bulk_share -> CiphersClient::update_password_history -> CiphersClient::decrypt -> EncString::decrypt
+CiphersClient.prepare_ciphers_for_bulk_share  [uniffi]
+# DeviceAuthKeyAuthenticator::create_device_auth_key -> RotateableKeySet::new -> PrivateKey::to_der
+ClientDeviceAuthKeyAuthenticator.create_device_auth_key  [uniffi]
+# ClientFido2::decrypt_fido2_autofill_credentials -> Fido2CredentialAutofillView::from_cipher_view -> CipherView::decrypt_fido2_credentials -> EncString::decrypt
+ClientFido2.decrypt_fido2_autofill_credentials  [uniffi]
+# Fido2Authenticator::get_assertion -> Fido2Authenticator::get_selected_credential -> CipherView::decrypt_fido2_credentials -> EncString::decrypt
+ClientFido2Authenticator.get_assertion  [uniffi]
+# Fido2Authenticator::silently_discover_credentials -> Fido2CredentialAutofillView::from_cipher_view -> CipherView::decrypt_fido2_credentials -> EncString::decrypt
+ClientFido2Authenticator.silently_discover_credentials  [uniffi]
+# Fido2Client::authenticate -> Fido2Authenticator::get_selected_credential -> CipherView::decrypt_fido2_credentials -> EncString::decrypt
+ClientFido2Client.authenticate  [uniffi]
+# CollectionsClient::decrypt -> EncString::decrypt
+CollectionsClient.decrypt  [uniffi]
+# CollectionsClient::decrypt_list -> KeyStore::decrypt_list -> EncString::decrypt
+CollectionsClient.decrypt_list  [uniffi]
+# CryptoClient::derive_key_connector -> derive_key_connector -> KeyConnectorKey::decrypt_user_key
+CryptoClient.derive_key_connector  [uniffi]
+# CryptoClient::derive_pin_key -> derive_pin_key -> derive_pin_protected_user_key -> KeyConnectorKey::encrypt_user_key
+CryptoClient.derive_pin_key  [uniffi]
+# CryptoClient::derive_pin_user_key -> derive_pin_user_key -> EncString::decrypt_with_key
+CryptoClient.derive_pin_user_key  [uniffi]
+# CryptoClient::enroll_admin_password_reset -> enroll_admin_password_reset -> PublicKey::from_der
+CryptoClient.enroll_admin_password_reset  [uniffi]
+# CryptoClient::enroll_pin_with_encrypted_pin -> EncString::decrypt
+CryptoClient.enroll_pin_with_encrypted_pin  [uniffi]
+# CryptoClient::get_upgraded_user_key -> V2UpgradeToken::unwrap_v2
+CryptoClient.get_upgraded_user_key  [uniffi]
+# CryptoClient::initialize_org_crypto -> initialize_org_crypto -> InternalClient::initialize_org_crypto -> EncryptionSettings::set_org_keys
+CryptoClient.initialize_org_crypto  [uniffi]
+# CryptoClient::initialize_user_crypto -> initialize_user_crypto
+CryptoClient.initialize_user_crypto  [uniffi]
+# CryptoClient::make_prf_user_key_set -> make_prf_user_key_set -> RotateableKeySet::new -> PrivateKey::to_der
+CryptoClient.make_prf_user_key_set  [uniffi]
+# CryptoClient::make_update_kdf -> make_update_kdf -> MasterPasswordUnlockData::derive
+CryptoClient.make_update_kdf  [uniffi]
+# CryptoClient::make_update_password -> make_update_password -> KeyConnectorKey::encrypt_user_key
+CryptoClient.make_update_password  [uniffi]
+# CryptoClient::reinit_user_crypto -> reinit_user_crypto -> V2UpgradeToken::unwrap_v2
+CryptoClient.reinit_user_crypto  [uniffi]
+# ExporterClient::export_cxf -> export_cxf -> Cipher::from_cipher -> EncString::decrypt
+ExporterClient.export_cxf  [uniffi]
+# ExporterClient::export_vault -> export_vault -> KeyStore::decrypt_list -> EncString::decrypt
+ExporterClient.export_vault  [uniffi]
+# ExporterClient::import_cxf -> import_cxf -> encrypt_import -> AttachmentFileView::encrypt_composite -> Cipher::decrypt_cipher_key
+ExporterClient.import_cxf  [uniffi]
+# FoldersClient::decrypt -> EncString::decrypt
+FoldersClient.decrypt  [uniffi]
+# FoldersClient::decrypt_list -> KeyStore::decrypt_list -> EncString::decrypt
+FoldersClient.decrypt_list  [uniffi]
+# ImporterClient::import_kdbx -> import_kdbx -> submit_import -> AttachmentFileView::encrypt_composite -> Cipher::decrypt_cipher_key
+ImporterClient.import_kdbx  [uniffi]
+# PasswordHistoryClient::decrypt_list -> KeyStore::decrypt_list -> EncString::decrypt
+PasswordHistoryClient.decrypt_list  [uniffi]
+# PinLockSystem::get_pin -> EncString::decrypt
+PinSettingsClient.get_pin  [uniffi]
+# PinLockSystem::validate_pin -> SymmetricKeyEnvelope::unseal -> SymmetricCryptoKey::try_from
+PinSettingsClient.validate_pin  [uniffi]
+# PlatformClient::user_fingerprint -> generate_user_fingerprint -> PrivateKey::to_der
+PlatformClient.user_fingerprint  [uniffi]
+# RegistrationClient::post_keys_for_jit_password_registration -> internal_post_keys_for_jit_password_registration -> CryptoClient::make_user_jit_master_password_registration -> make_user_jit_master_password_registration -> MasterPasswordUnlockData::derive
+RegistrationClient.post_keys_for_jit_password_registration  [uniffi]
+# RegistrationClient::post_keys_for_key_connector_registration -> internal_post_keys_for_key_connector_registration -> CryptoClient::make_user_key_connector_registration -> make_user_key_connector_registration -> KeyConnectorKey::encrypt_user_key
+RegistrationClient.post_keys_for_key_connector_registration  [uniffi]
+# RegistrationClient::post_keys_for_tde_registration -> internal_post_keys_for_tde_registration -> CryptoClient::make_user_tde_registration -> make_user_tde_registration -> WrappedAccountCryptographicState::to_request_model
+RegistrationClient.post_keys_for_tde_registration  [uniffi]
+# RegistrationClient::post_keys_for_user_password_registration -> internal_post_keys_for_user_password_registration -> CryptoClient::make_user_password_registration -> make_user_password_registration -> MasterPasswordUnlockData::derive
+RegistrationClient.post_keys_for_user_password_registration  [uniffi]
+# SendClient::decrypt -> EncString::decrypt
+SendClient.decrypt  [uniffi]
+# SendClient::decrypt_buffer -> EncString::decrypt
+SendClient.decrypt_buffer  [uniffi]
+# SendClient::decrypt_file -> SendClient::decrypt_buffer -> EncString::decrypt
+SendClient.decrypt_file  [uniffi]
+# SendClient::decrypt_list -> KeyStore::decrypt_list -> EncString::decrypt
+SendClient.decrypt_list  [uniffi]
+# SendClient::encrypt_buffer -> Send::get_key -> EncString::decrypt
+SendClient.encrypt_buffer  [uniffi]
+# SendClient::encrypt_file -> SendClient::encrypt_buffer -> Send::get_key -> EncString::decrypt
+SendClient.encrypt_file  [uniffi]
+# TotpClient::generate_totp_cipher_view -> generate_totp_cipher_view -> CipherListView::get_totp_key -> EncString::decrypt
+VaultClient.generate_totp_cipher_view  [uniffi]
+# EncString::decrypt
+AttachmentsClient.decrypt_buffer  [wasm]
+# EncString::decrypt
+AttachmentsClient.upgrade_attachment  [wasm]
+# create_cipher -> EncString::decrypt
+CipherAdminClient.create  [wasm]
+# edit_cipher -> EncString::decrypt
+CipherAdminClient.edit  [wasm]
+# KeyStore::decrypt_list_with_failures -> EncString::decrypt
+CipherAdminClient.list_assigned_org_ciphers  [wasm]
+# list_org_ciphers -> KeyStore::decrypt_list_with_failures -> EncString::decrypt
+CipherAdminClient.list_org_ciphers  [wasm]
+# restore_as_admin -> EncString::decrypt
+CipherAdminClient.restore  [wasm]
+# restore_many_as_admin -> KeyStore::decrypt_list_with_failures -> EncString::decrypt
+CipherAdminClient.restore_many  [wasm]
+# add_to_collections -> EncString::decrypt
+CipherAdminClient.update_collection  [wasm]
+# create_cipher -> EncString::decrypt
+CiphersClient.create  [wasm]
+# EncString::decrypt
+CiphersClient.decrypt  [wasm]
+# CipherView::decrypt_fido2_credentials -> EncString::decrypt
+CiphersClient.decrypt_fido2_credentials  [wasm]
+# CipherView::decrypt_fido2_private_key -> CipherView::get_fido2_credentials -> EncString::decrypt
+CiphersClient.decrypt_fido2_private_key  [wasm]
+# KeyStore::decrypt_list -> EncString::decrypt
+CiphersClient.decrypt_list  [wasm]
+# KeyStore::decrypt_list_with_failures -> EncString::decrypt
+CiphersClient.decrypt_list_full_with_failures  [wasm]
+# KeyStore::decrypt_list_with_failures -> EncString::decrypt
+CiphersClient.decrypt_list_with_failures  [wasm]
+# edit_cipher -> EncString::decrypt
+CiphersClient.edit  [wasm]
+# partial_edit_cipher -> EncString::decrypt
+CiphersClient.edit_partial  [wasm]
+# CipherView::generate_cipher_key -> Cipher::decrypt_cipher_key
+CiphersClient.encrypt  [wasm]
+# SymmetricCryptoKey::try_from
+CiphersClient.encrypt_cipher_for_rotation  [wasm]
+# CipherView::generate_cipher_key -> Cipher::decrypt_cipher_key
+CiphersClient.encrypt_list  [wasm]
+# get_cipher -> EncString::decrypt
+CiphersClient.get  [wasm]
+# get_all_ciphers -> KeyStore::decrypt_list_with_failures -> EncString::decrypt
+CiphersClient.get_all  [wasm]
+# list_ciphers -> KeyStore::decrypt_list_with_failures -> EncString::decrypt
+CiphersClient.list  [wasm]
+# CipherView::move_to_organization -> CipherView::reencrypt_cipher_keys -> Cipher::decrypt_cipher_key
+CiphersClient.move_to_organization  [wasm]
+# CiphersClient::prepare_encrypted_ciphers_for_bulk_share -> CiphersClient::update_password_history -> CiphersClient::decrypt -> EncString::decrypt
+CiphersClient.prepare_ciphers_for_bulk_share  [wasm]
+# restore -> EncString::decrypt
+CiphersClient.restore  [wasm]
+# restore_many -> KeyStore::decrypt_list_with_failures -> EncString::decrypt
+CiphersClient.restore_many  [wasm]
+# CipherView::set_new_fido2_credentials -> Cipher::decrypt_cipher_key
+CiphersClient.set_fido2_credentials  [wasm]
+# CiphersClient::decrypt -> EncString::decrypt
+CiphersClient.share_cipher  [wasm]
+# CiphersClient::decrypt -> EncString::decrypt
+CiphersClient.share_ciphers_bulk  [wasm]
+# CiphersClient::decrypt -> EncString::decrypt
+CiphersClient.update_collection  [wasm]
+# EncString::decrypt
+CollectionsClient.decrypt  [wasm]
+# KeyStore::decrypt_list -> EncString::decrypt
+CollectionsClient.decrypt_list  [wasm]
+# EncString::decrypt
+CryptoClient.decrypt_with_local_user_data_key  [wasm]
+# EncString::decrypt
+CryptoClient.enroll_pin_with_encrypted_pin  [wasm]
+# SymmetricCryptoKey::try_from
+CryptoClient.get_key_id_for_symmetric_key  [wasm]
+# get_v2_rotated_account_keys -> dangerous_get_v2_rotated_account_keys -> PrivateKey::to_der
+CryptoClient.get_v2_rotated_account_keys  [wasm]
+# initialize_org_crypto -> InternalClient::initialize_org_crypto -> EncryptionSettings::set_org_keys
+CryptoClient.initialize_org_crypto  [wasm]
+# initialize_user_crypto
+CryptoClient.initialize_user_crypto  [wasm]
+# make_key_pair -> SymmetricCryptoKey::try_from
+CryptoClient.make_key_pair  [wasm]
+# make_v2_keys_for_v1_user -> PrivateKey::to_der
+CryptoClient.make_keys_for_user_crypto_v2  [wasm]
+# make_update_kdf -> MasterPasswordUnlockData::derive
+CryptoClient.make_update_kdf  [wasm]
+# SymmetricKeyEnvelope::unseal -> SymmetricCryptoKey::try_from
+CryptoClient.unseal_password_protected_key_envelope  [wasm]
+# verify_asymmetric_keys -> PrivateKey::from_der
+CryptoClient.verify_asymmetric_keys  [wasm]
+# export_cxf -> Cipher::from_cipher -> EncString::decrypt
+ExporterClient.export_cxf  [wasm]
+# export_vault -> KeyStore::decrypt_list -> EncString::decrypt
+ExporterClient.export_vault  [wasm]
+# import_cxf -> encrypt_import -> AttachmentFileView::encrypt_composite -> Cipher::decrypt_cipher_key
+ExporterClient.import_cxf  [wasm]
+# EncString::decrypt
+FoldersClient.create  [wasm]
+# EncString::decrypt
+FoldersClient.decrypt  [wasm]
+# KeyStore::decrypt_list -> EncString::decrypt
+FoldersClient.decrypt_list  [wasm]
+# EncString::decrypt
+FoldersClient.edit  [wasm]
+# EncString::decrypt
+FoldersClient.get  [wasm]
+# KeyStore::decrypt_list -> EncString::decrypt
+FoldersClient.list  [wasm]
+# import_kdbx -> submit_import -> AttachmentFileView::encrypt_composite -> Cipher::decrypt_cipher_key
+ImporterClient.import_kdbx  [wasm]
+# SymmetricKeyEnvelope::unseal -> SymmetricCryptoKey::try_from
+InviteLinkClient.unseal_invite_key  [wasm]
+# MasterPasswordAuthenticationData::derive
+LoginClient.login_via_password  [wasm]
+# PinLockSystem::get_pin -> EncString::decrypt
+PinSettingsClient.get_pin  [wasm]
+# PinLockSystem::validate_pin -> SymmetricKeyEnvelope::unseal -> SymmetricCryptoKey::try_from
+PinSettingsClient.validate_pin  [wasm]
+# PrivateKey::from_der
+PureCrypto.decapsulate_key_unsigned  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.decrypt_user_key_with_master_key  [wasm]
+# KeyConnectorKey::decrypt_user_key
+PureCrypto.decrypt_user_key_with_master_password  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.encapsulate_key_unsigned  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.encrypt_user_key_with_master_password  [wasm]
+# EncString::decrypt
+PureCrypto.rsa_decrypt_data  [wasm]
+# PrivateKey::from_der
+PureCrypto.rsa_extract_public_key  [wasm]
+# PrivateKey::to_der
+PureCrypto.rsa_generate_keypair  [wasm]
+# PureCrypto::symmetric_decrypt_string -> SymmetricCryptoKey::try_from
+PureCrypto.symmetric_decrypt  [wasm]
+# PureCrypto::symmetric_decrypt_filedata -> SymmetricCryptoKey::try_from
+PureCrypto.symmetric_decrypt_array_buffer  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.symmetric_decrypt_bytes  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.symmetric_decrypt_filedata  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.symmetric_decrypt_string  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.symmetric_encrypt_bytes  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.symmetric_encrypt_filedata  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.symmetric_encrypt_string  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.unwrap_decapsulation_key  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.unwrap_encapsulation_key  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.unwrap_symmetric_key  [wasm]
+# PrivateKey::to_der
+PureCrypto.verify_and_unwrap_signed_public_key  [wasm]
+# PureCrypto::symmetric_decrypt_bytes -> SymmetricCryptoKey::try_from
+PureCrypto.verifying_key_for_signing_key  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.wrap_decapsulation_key  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.wrap_encapsulation_key  [wasm]
+# SymmetricCryptoKey::try_from
+PureCrypto.wrap_symmetric_key  [wasm]
+# internal_post_keys_for_jit_password_registration -> CryptoClient::make_user_jit_master_password_registration -> make_user_jit_master_password_registration -> MasterPasswordUnlockData::derive
+RegistrationClient.post_keys_for_jit_password_registration  [wasm]
+# internal_post_keys_for_key_connector_registration -> CryptoClient::make_user_key_connector_registration -> make_user_key_connector_registration -> KeyConnectorKey::encrypt_user_key
+RegistrationClient.post_keys_for_key_connector_registration  [wasm]
+# internal_post_keys_for_tde_registration -> CryptoClient::make_user_tde_registration -> make_user_tde_registration -> WrappedAccountCryptographicState::to_request_model
+RegistrationClient.post_keys_for_tde_registration  [wasm]
+# internal_post_keys_for_user_password_registration -> CryptoClient::make_user_password_registration -> make_user_password_registration -> MasterPasswordUnlockData::derive
+RegistrationClient.post_keys_for_user_password_registration  [wasm]
+# create_send -> EncString::decrypt
+SendClient.create  [wasm]
+# EncString::decrypt
+SendClient.create_file_send  [wasm]
+# edit_send -> EncString::decrypt
+SendClient.edit  [wasm]
+# get_send -> EncString::decrypt
+SendClient.get  [wasm]
+# list_sends -> KeyStore::decrypt_list -> EncString::decrypt
+SendClient.list  [wasm]
+# remove_send_password -> EncString::decrypt
+SendClient.remove_password  [wasm]
+# get_key_rotation_data -> V1OrganizationMembership::try_from -> parse_public_key -> PublicKey::from_der
+UserCryptoManagementClient.get_untrusted_emergency_access_public_keys  [wasm]
+# get_key_rotation_data -> V1OrganizationMembership::try_from -> parse_public_key -> PublicKey::from_der
+UserCryptoManagementClient.get_untrusted_memberships  [wasm]
+# get_key_rotation_data -> V1OrganizationMembership::try_from -> parse_public_key -> PublicKey::from_der
+UserCryptoManagementClient.get_untrusted_organization_public_keys  [wasm]
+# internal_migrate_to_key_connector -> KeyConnectorKey::wrap_user_key
+UserCryptoManagementClient.migrate_to_key_connector  [wasm]
+# internal_password_change_and_rotate_user_keys
+UserCryptoManagementClient.password_change_and_rotate_user_keys  [wasm]
+# internal_regenerate_public_key_encryption_key_pair
+UserCryptoManagementClient.regenerate_public_key_encryption_key_pair_if_needed  [wasm]
+# internal_rotate_user_keys
+UserCryptoManagementClient.rotate_user_keys  [wasm]
+# internal_should_regenerate_public_key_encryption_key_pair
+UserCryptoManagementClient.should_regenerate_public_key_encryption_key_pair  [wasm]
+# Added by manual tracing (trait impls in external crates, serde/FromWasmAbi conversions of SymmetricCryptoKey, dyn handler dispatch):
+# KeyStore::encrypt(AttachmentFileView) -> AttachmentFileView::encrypt_composite -> Cipher::decrypt_cipher_key (generic dispatch)
+AttachmentsClient.encrypt_buffer  [uniffi]
+# -> bitwarden_vault AttachmentsClient::encrypt_file -> encrypt_buffer (as above)
+AttachmentsClient.encrypt_file  [uniffi]
+# passkey Authenticator (external crate) -> CredentialStoreImpl::find_credentials/save_credential -> decrypt_fido2_credentials / key_store.encrypt(CipherView) (trait impl)
+ClientFido2Authenticator.make_credential  [uniffi]
+# Fido2Client::register -> passkey client -> make_credential path above (trait impl)
+ClientFido2Client.register  [uniffi]
+# receive loop deserializes FollowerMessage{LockState::Unlocked{user_key: SymmetricCryptoKey}} -> FromStr -> try_from_cose -> TryFrom<&CoseKey> (serde)
+SharedUnlockLeader.start  [wasm]
+# DeviceEvent::ManualUnlock{user_key} from_wasm_abi (tsify/serde) -> SymmetricCryptoKey Deserialize -> TryFrom<&CoseKey>
+SharedUnlockLeader.handle_device_event  [wasm]
+# as SharedUnlockLeader.start (LeaderMessage/LockState deserialize)
+SharedUnlockFollower.start  [wasm]
+# DeviceEvent from_wasm_abi (as above)
+SharedUnlockFollower.handle_device_event  [wasm]
+# returns UnlockBiometricsResponse{user_key: Option<SymmetricCryptoKey>} deserialized from IPC -> TryFrom<&CoseKey> (type crossing)
+ipc_request_unlock_biometrics  [wasm]
+# UnlockBiometricsHandler::handle -> JsBiometricsUnlock::unlock_biometrics -> SymmetricCryptoKey::from_str -> TryFrom<&CoseKey>
+ipc_register_biometrics_handlers  [wasm]
+# IpcClient message loop -> RpcHandlerRegistry dyn dispatch -> UnlockBiometricsHandler::handle (as above)
+JsIpcClient.start  [wasm]

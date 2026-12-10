@@ -1,0 +1,24 @@
+# confidence: high — purely additive PAM code; the only new entry points are the two PamClient getters and the methods of the two new wasm_bindgen sub-clients
+# Changed items: bitwarden-pam: new AccessRequestsClient (list_mine/get/activate/cancel) + models (AccessRequestView,
+#   AccessRequestStatus, AccessDecisionVerdict, AccessRequestDecisionView, AccessDecider, AccessApprover, TryFrom/From
+#   from bitwarden_api_api models), new LeasesClient (list_active/list_mine/extend/end) + models (AccessLeaseView,
+#   AccessLeaseStatus, AccessLeaseExtensionRequest, AccessLeaseRevokeRequest), new LeasingError (bitwarden_error flat),
+#   new uuid newtypes AccessLeaseId/AccessRequestId, PamClient::access_requests / PamClient::leases added.
+# Cargo.toml/Cargo.lock: bitwarden-pam now depends on bitwarden-vault (+ bitwarden-vault/wasm), only for CipherId; the
+#   wasm build already enables bitwarden-vault/wasm, so nothing else changes.
+# No uniffi: bitwarden-pam has no UniFFI exports and bitwarden-uniffi does not use it.
+# New getters on PamClient:
+PamClient.access_requests  [wasm]
+PamClient.leases  [wasm]
+# New AccessRequestsClient exports (all return LeasingError / new models):
+AccessRequestsClient.list_mine  [wasm]
+AccessRequestsClient.get  [wasm]
+AccessRequestsClient.activate  [wasm]
+AccessRequestsClient.cancel  [wasm]
+# New LeasesClient exports:
+LeasesClient.list_active  [wasm]
+LeasesClient.list_mine  [wasm]
+LeasesClient.extend  [wasm]
+LeasesClient.end  [wasm]
+# Not listed: CommercialPasswordManagerClient.pam [wasm] only constructs PamClient (an opaque client handle whose struct is
+#   unchanged); it runs none of the new code.

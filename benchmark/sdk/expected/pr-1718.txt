@@ -1,0 +1,36 @@
+# confidence: medium — wasm-only behaviour (unlock handler registered and sync trigger both behind cfg(feature = "wasm")); unlock reach depends on handler registration at PasswordManagerClient construction; reinit paths reach only the handler's early-return check
+# Changed items:
+#   bitwarden-encrypted-migrator: EncryptedMigratorClient no longer wasm_object/wasm_export (run_migrations export removed),
+#     new trigger_background_migrations, new EncryptedMigratorUnlockHandler (UnlockHandler impl), new scheduler.rs
+#     (process-wide Scheduler, spawn_delayed_run, is_unlocked, RunInProgress Drop), runner.rs (DynEncryptedMigration,
+#     run_migrations with needs_migration), user_run_states.rs, migration.rs (EncryptedMigration trait, MigrationNeed),
+#     migrations::all, AccountRecoveryV2UpgradeMigration (impl EncryptedMigration, needs_migration via flags, run signature)
+#   bitwarden-pm: PasswordManagerClient::new_with_client_tokens registers EncryptedMigratorUnlockHandler (wasm only);
+#     PasswordManagerClient::encrypted_migrator removed (not an export in bitwarden-pm)
+#   bitwarden-wasm-internal: PasswordManagerClient::encrypted_migrator export removed
+#   bitwarden-crypto-sync-handler: CryptoSyncHandlerClient::on_sync triggers background migrations (wasm only)
+#   bitwarden-core: new InternalClient::perform_local_unlock_migrations (used only by the unlock handler); doc-only edits
+#     in crypto_client.rs (disable_local_unlock_migrations) and crypto_settings.rs
+#   bitwarden-threading: new MaybeSend / MaybeSendFuture / BoxMaybeSendFuture (used only by the migrator)
+#   Cargo.toml/Cargo.lock: dependency moves between internal crates only
+# Uniffi: nothing. uniffi's client is built with new_with_client_tokens_and_certificate (no handler registered), and the
+#   on_sync trigger is cfg(feature = "wasm"); CryptoSyncHandlerClient.on_sync [uniffi] compiles unchanged.
+# bw CLI (AuthClient::login_device_complete -> initialize_user_crypto) is not an export and registers no handler.
+#
+# Removed exports (traced from base):
+EncryptedMigratorClient.run_migrations  [wasm]
+PasswordManagerClient.encrypted_migrator  [wasm]
+# Client construction registers the unlock handler (new_with_client_tokens):
+PasswordManagerClient.new  [wasm]
+# Sync trigger: on_sync -> EncryptedMigratorClient::trigger_background_migrations -> scheduler
+#   (also on_sync -> handle_v2_upgrade -> reinit_user_crypto -> on_unlock_handler -> handler with method None)
+CryptoSyncHandlerClient.on_sync  [wasm]
+# Unlock: initialize_user_crypto -> on_unlock_handler -> UnlockHandlers::run_handlers (dyn UnlockHandler)
+#   -> EncryptedMigratorUnlockHandler::on_unlock -> perform_local_unlock_migrations -> trigger -> scheduler/runner/migration
+CryptoClient.initialize_user_crypto  [wasm]
+UnlockClient.unlock  [wasm]
+# reinit_user_crypto -> on_unlock_handler -> EncryptedMigratorUnlockHandler::on_unlock with method None (runs the
+#   handler's changed check only; schedules nothing):
+CryptoClient.reinit_user_crypto  [wasm]
+# rotate_user_keys -> apply_v2_upgrade -> reinit_user_crypto -> handler (method None), same as above:
+UserCryptoManagementClient.rotate_user_keys  [wasm]

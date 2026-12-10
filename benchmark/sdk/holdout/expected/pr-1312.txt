@@ -1,0 +1,17 @@
+# confidence: high — new crate with one new export plus accessors; the only change to existing code paths is a new state-bridge field (new foreign/JS interface methods) and a sync-handler registration in a function nobody calls
+# Changed items: new crate bitwarden-crypto-sync-handler (CryptoSyncData, CryptoSyncUserDecryption, handle_crypto_sync, CryptoSyncHandlerClient::on_sync,
+#   CryptoSyncHandler (SyncHandler impl, non-wasm)); bitwarden-core key_management::webauthn_prf (new WebAuthnPrfUnlockOption/Data, TryFrom API model);
+#   state_bridge! gains field webauthn_prf_unlock_data (new set/get/clear on StateBridgeImpl, StateBridge, StateBridgeClient (not exported),
+#   RawWasmStateBridge extern methods, WasmStateBridge TS interface, StateBridgeForeignImpl foreign trait);
+#   bitwarden-pm PasswordManagerClient::crypto_sync_handler + new_with_sync registers CryptoSyncHandler; accessors in wasm-internal and uniffi; Cargo deps/features.
+# New exports:
+CryptoSyncHandlerClient.on_sync  [wasm]
+CryptoSyncHandlerClient.on_sync  [uniffi]
+PasswordManagerClient.crypto_sync_handler  [wasm]
+Client.crypto_sync_handler  [uniffi]
+# Type crossing the boundary: register_bridge_impl takes the JS WasmStateBridge / foreign StateBridgeForeignImpl whose interface gained
+#   set/get/clear_webauthn_prf_unlock_data (hosts must implement them)
+StateBridgeClient.register_bridge_impl  [wasm]
+StateBridgeClient.register_bridge_impl  [uniffi]
+# Not affected: PasswordManagerClient::new_with_sync (bitwarden-pm) has no callers, so the CryptoSyncHandler registration is dead code;
+#   the generated StateBridgeClient set/get/clear methods are not exported. Swift/TS test harness changes reach nothing.

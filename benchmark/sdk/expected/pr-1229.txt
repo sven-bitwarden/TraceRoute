@@ -1,0 +1,28 @@
+# confidence: high — small set of IPC exports; all paths go through IpcClientImpl::send/start and IpcClientExt
+# Changed items: bitwarden-ipc NoiseCryptoProvider (send: session removal on unreachable/fatal, Other no longer
+#   returned as Err; perform_handshake/receive: transport_send_error), IpcErrorKind::is_fatal -> kind() + ErrorKind,
+#   SendError (struct -> enum, Unreachable), RequestError (+Unreachable, From<SendError>), IpcClientImpl::send and
+#   start loop, IpcClientExt::send_typed/request, WasmCommunicationError (+Unreachable) and
+#   JsCommunicationBackend::send (CommunicationBackend impl), shared-unlock Follower::send_message.
+#   lib.rs test-support re-exports, doc comments, Cargo dev-deps and tests.rs: no runtime effect.
+# Not affected: IpcClient.new_with_sdk_in_memory_sessions / new_with_client_managed_sessions, is_running, subscribe,
+#   IpcClientSubscription.receive (reads the broadcast channel only), IpcCommunicationBackend.new/receive,
+#   OutgoingMessage/IncomingMessage constructors, SharedUnlock*.try_new (constructors only store the client).
+# ipc_register_discover_handler / ipc_register_biometrics_handlers only register handlers; the handler's response is
+#   sent (through the changed NoiseCryptoProvider::send) from the loop spawned by JsIpcClient.start, so not listed.
+
+# IpcClientImpl::send -> NoiseCryptoProvider::send -> JsCommunicationBackend::send; SendError Display changed
+JsIpcClient.send  [wasm]
+# IpcClientImpl::start loop -> NoiseCryptoProvider::receive (transport_send_error), error.kind(), RPC response send
+JsIpcClient.start  [wasm]
+# IpcClientExt::request -> send -> RequestError::from; RequestError (returned) gains Unreachable
+ipc_request_discover  [wasm]
+ipc_request_get_biometrics_status  [wasm]
+ipc_request_unlock_biometrics  [wasm]
+ipc_request_authenticate_biometrics  [wasm]
+# Follower::start / handle_device_event -> Follower::send_message (changed) -> send_typed -> IpcClientImpl::send
+SharedUnlockFollower.start  [wasm]
+SharedUnlockFollower.handle_device_event  [wasm]
+# Leader::start (receive_message) / handle_device_event -> Leader::send_message -> send_typed -> IpcClientImpl::send
+SharedUnlockLeader.start  [wasm]
+SharedUnlockLeader.handle_device_event  [wasm]
