@@ -1,4 +1,5 @@
-# confidence: high — removes [RequireFeature(GenerateInviteLink)] attributes and an Identity guard; the affected actions are exactly the decorated ones plus the Identity controller (constructor changed)
+# confidence: high — removes [RequireFeature(GenerateInviteLink)] attributes and an Identity guard; the affected actions are exactly the decorated ones plus the two Identity actions that lost the guard
+# changed 2026-12-10: removed 4 routes/entries reached only through dependency-only constructor changes (Identity AccountsController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationInviteLinksController (class-level [RequireFeature] removed), OrganizationUsersController.AcceptInviteLink / GetInvite,
 #   OrganizationsController.GetPrivateKey ([RequireFeature] removed), Identity AccountsController ctor (IFeatureService dropped),
 #   PostRegisterSendVerificationEmail / PostRegisterFinish (guard call removed), GuardOpenOrgInviteFeatureEnabled (removed).
@@ -22,8 +23,4 @@ GET /organizations/{orgId}/private-key  [Api]
 # --- Identity AccountsController: guard removed from these two ---
 POST /accounts/register/send-verification-email  [Identity]
 POST /accounts/register/finish  [Identity]
-# constructor changed (IFeatureService parameter removed): the rest of the controller's actions (constructor)
-POST /accounts/register/verification-email-clicked  [Identity]
-POST /accounts/prelogin  [Identity]
-POST /accounts/prelogin/password  [Identity]
-GET /accounts/webauthn/assertion-options  [Identity]
+# dropped: the controller's other 4 actions, reached only via the dependency-only ctor change (IFeatureService parameter removed)

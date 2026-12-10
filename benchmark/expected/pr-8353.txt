@@ -1,4 +1,5 @@
 # confidence: medium — call paths are short and enumerated by git grep at SHA, but the Api AccountsController ctor change fans out to every action on it, and the
+# changed 2026-12-10: removed 35 routes/entries reached only through dependency-only constructor changes (Api AccountsController, TwoFactorEmailService), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 #   SharedWeb registration move touches every host that calls AddDefaultServices / AddCustomIdentityServices (listed as startup entries)
 # Changed members: Api AccountsController ctor (+ ICurrentContext, ILogger) + ResendNewDeviceOtpAsync; OtpTokenProvider<TOptions>.GenerateTokenAsync / ValidateTokenAsync
 #   (+ BuildCacheKey, GetEntryAsync, OtpCacheEntry; IOtpTokenProvider gains optional boundValue); NewDeviceVerificationOtpStore + INewDeviceVerificationOtpStore (new);
@@ -8,45 +9,12 @@
 #   Seeder UserEmailTokenCodeQuery.Run (new NewDeviceVerification code type). Device.MaxIdentifierLength is a new const with the same value as the old [MaxLength(50)]: no behaviour change.
 #   EmailTokenProvider and readme: comments only.
 
-# --- Api AccountsController: ctor changed -> every action (via ctor); ResendNewDeviceOtpAsync body changed -> TwoFactorEmailService -> NewDeviceVerificationOtpStore -> OtpTokenProvider
+# --- Api AccountsController: ResendNewDeviceOtpAsync body changed -> TwoFactorEmailService -> NewDeviceVerificationOtpStore -> OtpTokenProvider
 POST /accounts/resend-new-device-otp  [Api]
-POST /accounts/password-hint  [Api]  # via ctor
-POST /accounts/email-token  [Api]  # via ctor
-POST /accounts/email  [Api]  # via ctor
-POST /accounts/verify-email  [Api]  # via ctor
-POST /accounts/verify-email-token  [Api]  # via ctor
-POST /accounts/password  [Api]  # via ctor
-POST /accounts/set-password  [Api]  # via ctor
-POST /accounts/verify-password  [Api]  # via ctor
-POST /accounts/kdf  [Api]  # via ctor
-POST /accounts/security-stamp  [Api]  # via ctor
-GET /accounts/profile  [Api]  # via ctor
-GET /accounts/organizations  [Api]  # via ctor
-PUT /accounts/profile  [Api]  # via ctor
-POST /accounts/profile  [Api]  # via ctor
-PUT /accounts/avatar  [Api]  # via ctor
-POST /accounts/avatar  [Api]  # via ctor
-GET /accounts/revision-date  [Api]  # via ctor
-POST /accounts/keys  [Api]  # via ctor
-GET /accounts/keys  [Api]  # via ctor
-DELETE /accounts  [Api]  # via ctor
-POST /accounts/delete  [Api]  # via ctor
-POST /accounts/delete-recover  [Api]  # via ctor
-POST /accounts/delete-recover-token  [Api]  # via ctor
-DELETE /accounts/sso/{organizationId}  [Api]  # via ctor
-GET /accounts/sso/user-identifier  [Api]  # via ctor
-POST /accounts/api-key  [Api]  # via ctor
-POST /accounts/rotate-api-key  [Api]  # via ctor
-PUT /accounts/update-temp-password  [Api]  # via ctor
-PUT /accounts/update-tde-offboarding-password  [Api]  # via ctor
-POST /accounts/request-otp  [Api]  # via ctor
-POST /accounts/verify-otp  [Api]  # via ctor
-PUT /accounts/verify-devices  [Api]  # via ctor
-POST /accounts/verify-devices  [Api]  # via ctor
+# dropped: its 33 other actions, listed before only via the ctor (+ ICurrentContext, ILogger; dependency-only)
 
-# --- Api TwoFactorController: ITwoFactorEmailService members (TwoFactorEmailService ctor changed -> routes that use the type)
-POST /two-factor/send-email  [Api]  # SendTwoFactorSetupEmailAsync; via TwoFactorEmailService ctor
-POST /two-factor/send-email-login  [Api]  # SendTwoFactorEmailAsync; via TwoFactorEmailService ctor
+# --- Api TwoFactorController: dropped send-email / send-email-login (SendTwoFactorSetupEmailAsync / SendTwoFactorEmailAsync are unchanged); listed before only via the
+#   TwoFactorEmailService ctor (+ INewDeviceVerificationOtpStore; dependency-only)
 
 # --- Identity (IdentityServer): BaseRequestValidator.ValidateAsync -> ValidateNewDeviceAsync -> DeviceValidator.ValidateRequestDeviceAsync
 #     -> HandleNewDeviceVerificationAsync -> TwoFactorEmailService.VerifyNewDeviceVerificationOtpAsync / SendNewDeviceVerificationEmailAsync -> OTP store -> OtpTokenProvider

@@ -1,4 +1,5 @@
 # confidence: medium — direct paths fully enumerated by grep at SHA; the judgement call is UserService's constructor (new IRevokeTwoFactorRememberTokensCommand dependency): strictly every route that resolves
+# changed 2026-12-10: removed 18 routes/entries reached only through dependency-only constructor changes (EmergencyAccessService), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 #   IUserService / UserManager<User> constructs it (practically every authenticated route in every host), and that host-wide fan-out is not enumerated here (same call as pr-8510's token providers)
 # Changed members (behaviour): UserService ctor + DisableTwoFactorProviderAsync (revokes remember tokens when 2FA ends) + RecoverTwoFactorAsync (revokes before save);
 #   ResetUserTwoFactorCommand primary ctor + ResetAsync; EmergencyAccessService ctor + FinishRecoveryTakeoverAsync + PasswordAsync;
@@ -19,28 +20,10 @@ DELETE /two-factor/webauthn/all  [Api]
 DELETE /two-factor/email  [Api]
 # (DELETE /organizations/{id}/two-factor/duo calls IOrganizationService.DisableTwoFactorProviderAsync, unchanged; DELETE /two-factor/webauthn uses DeleteTwoFactorWebAuthnCredentialCommand, which doesn't call it)
 
-# --- Api EmergencyAccessController: FinishRecoveryTakeoverAsync / PasswordAsync changed; EmergencyAccessService ctor changed, and the controller injects it, so every action (constructor)
+# --- Api EmergencyAccessController.Password -> EmergencyAccessService.FinishRecoveryTakeoverAsync (one branch) / PasswordAsync (the other), both changed
 POST /emergency-access/{id}/password  [Api]
-GET /emergency-access/trusted  [Api]
-GET /emergency-access/granted  [Api]
-GET /emergency-access/{id}  [Api]
-GET /emergency-access/{id}/policies  [Api]
-PUT /emergency-access/{id}  [Api]
-DELETE /emergency-access/{id}  [Api]
-POST /emergency-access/invite  [Api]
-POST /emergency-access/{id}/reinvite  [Api]
-POST /emergency-access/{id}/accept  [Api]
-POST /emergency-access/{id}/confirm  [Api]
-POST /emergency-access/{id}/initiate  [Api]
-POST /emergency-access/{id}/approve  [Api]
-POST /emergency-access/{id}/reject  [Api]
-POST /emergency-access/{id}/takeover  [Api]
-POST /emergency-access/{id}/view  [Api]
-GET /emergency-access/{id}/{cipherId}/attachment/{attachmentId}  [Api]
-# EmergencyAccessController.Password calls both FinishRecoveryTakeoverAsync (one branch) and PasswordAsync (the other), so it is reached directly, not only via ctor
-# Api jobs resolve IEmergencyAccessService (constructor): SendNotificationsAsync / HandleTimedOutRequestsAsync
-entry EmergencyAccessNotificationJob.ExecuteJobAsync  [Quartz job]
-entry EmergencyAccessTimeoutJob.ExecuteJobAsync  [Quartz job]
+# Dropped: the controller's other 16 actions and the EmergencyAccessNotificationJob / EmergencyAccessTimeoutJob entries, reached only via
+#   EmergencyAccessService's ctor (gained IRevokeTwoFactorRememberTokensCommand, dependency-only)
 
 # --- Api OrganizationUsersController: RecoverAccount -> IAdminRecoverAccountCommand.RecoverAccountAsync -> IResetUserTwoFactorCommand.ResetAsync (changed)
 PUT /organizations/{orgId}/users/{id}/recover-account  [Api]

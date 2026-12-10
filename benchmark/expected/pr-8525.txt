@@ -1,5 +1,6 @@
 # confidence: medium — call chains are short and fully grepped at SHA; the judgement calls are the removed "Custom_Email" token provider
-#   (a DI registration in SharedWeb AddCustomIdentityServices, listed as startup entries for every host that calls it) and the TwoFactorEmailService ctor change.
+# changed 2026-12-10: removed 1 routes/entries reached only through dependency-only constructor changes (TwoFactorEmailService), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
+#   (a DI registration in SharedWeb AddCustomIdentityServices, listed as startup entries for every host that calls it) and the TwoFactorEmailService ctor change (dependency-only).
 # Changed members: TwoFactorController.SendEmailSetup, SendEmailLoginAsync, PutEmail, GetEmailSetupDeviceIdentifier (new private);
 #   TwoFactorEmailLoginRequestModel.DeviceIdentifier (new property); EmailTwoFactorTokenProvider (deleted) + its AddTokenProvider registration (removed);
 #   ITwoFactorEmailService/TwoFactorEmailService: ctor (UserManager -> IOtpTokenProvider), SendTwoFactorLoginEmailAsync (was SendTwoFactorEmailAsync),
@@ -18,13 +19,13 @@ POST /two-factor/send-email-login  [Api]
 PUT /two-factor/email  [Api]
 POST /two-factor/email  [Api]
 
-# --- Api AccountsController: ctor only (TwoFactorEmailService ctor changed); ResendNewDeviceOtpAsync -> ITwoFactorEmailService.SendNewDeviceVerificationEmailAsync
-POST /accounts/resend-new-device-otp  [Api]
+# --- Api AccountsController: dropped POST /accounts/resend-new-device-otp, listed only via TwoFactorEmailService's ctor (UserManager -> IOtpTokenProvider,
+#   a dependency swap); SendNewDeviceVerificationEmailAsync itself is unchanged
 
 # --- Identity (/connect/token) ---
 # BaseRequestValidator.ValidateAsync -> ITwoFactorAuthenticationValidator.VerifyTwoFactorAsync(..., DeviceIdentifier) -> TwoFactorEmailService.VerifyTwoFactorLoginTokenAsync;
 #   BuildTwoFactorResultAsync -> BuildTwoFactorParams (email branch); RequiresTwoFactorAsync -> UserManager.GetValidTwoFactorProvidersAsync (Custom_Email provider no longer registered);
-#   DeviceValidator also uses ITwoFactorEmailService (ctor).
+#   DeviceValidator also uses ITwoFactorEmailService (dependency-only ctor change; reaches nothing by itself).
 entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
 entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
 entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]

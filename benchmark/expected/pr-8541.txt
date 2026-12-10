@@ -1,4 +1,5 @@
 # confidence: high — the six changed PAM commands each have one consumer (an endpoint handler), the new notifiers are only injected into those commands, and HubHelpers has two callers;
+# changed 2026-12-10: removed 9 routes/entries reached only through dependency-only constructor changes (ActivateAccessRequestCommand, CancelAccessRequestCommand, DecideAccessRequestCommand, RequestLeaseExtensionCommand, RevokeAccessLeaseCommand, SubmitAccessRequestCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 #   all enumerated by git grep at SHA
 # Changed members: Activate/Cancel/Decide/RequestLeaseExtension/RevokeAccessLease/SubmitAccessRequest commands (ctors gain notifier dependencies; ActivateAsync/CancelAsync/DecideAsync/
 #   ExtendAsync/RevokeAsync/SubmitAsync now push/mail); new notifiers ApproverInboxNotifier, RequesterNotifier, AccessMailNotifier, ApproverMailNotifier, RequesterMailNotifier,
@@ -7,24 +8,17 @@
 #   .mjml sources are not code.
 
 # --- PAM minimal APIs (bitwarden_license Pam; PamEndpointsExtensions.MapPamEndpoints from Api Startup.Configure)
-# AccessRequestEndpointsHandler injects Decide/Activate/Cancel commands (ctors changed); its other endpoints are reached via constructor only
+# AccessRequestEndpointsHandler injects Decide/Activate/Cancel commands
 minimal-api POST /access-requests/{id:guid}/decision  [Api]
 minimal-api POST /access-requests/{id:guid}/activate  [Api]
 minimal-api POST /access-requests/{id:guid}/revoke  [Api]
-minimal-api GET /access-requests/inbox  [Api]  # via constructor
-minimal-api GET /access-requests/history  [Api]  # via constructor
-minimal-api GET /access-requests/mine  [Api]  # via constructor
-minimal-api GET /access-requests/{id:guid}  [Api]  # via constructor
 # LeaseEndpointsHandler injects Revoke and RequestLeaseExtension commands
 minimal-api POST /leases/{id:guid}/revoke  [Api]
 minimal-api POST /leases/{id:guid}/extend  [Api]
-minimal-api GET /leases/active  [Api]  # via constructor
-minimal-api GET /leases/history  [Api]  # via constructor
-minimal-api GET /leases/mine  [Api]  # via constructor
 # CipherLeaseEndpointsHandler injects SubmitAccessRequestCommand
 minimal-api POST /leases/ciphers/{id:guid}  [Api]
-minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]  # via constructor
-minimal-api GET /leases/ciphers/{id:guid}/state  [Api]  # via constructor
+# Dropped: the handlers' other endpoints (access-requests inbox/history/mine/{id}, leases active/history/mine, leases/ciphers pre-check/state),
+#   reached only via the commands' ctors (gained notifier dependencies, dependency-only)
 entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
 entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
 entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]

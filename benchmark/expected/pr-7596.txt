@@ -1,4 +1,5 @@
 # confidence: high — feature-flag removal in two classes; WebAuthnController's ctor changed (all its actions) and SsoRequestValidator is reached only through BaseRequestValidator's three IdentityServer validators
+# changed 2026-12-10: removed 4 routes/entries reached only through dependency-only constructor changes (WebAuthnController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: WebAuthnController ctor (IPolicyService, IFeatureService removed), ValidateIfUserCanUsePasskeyLogin (flag branch removed),
 #   ValidateRequireSsoPolicyDisabledOrNotApplicable (removed); FeatureFlagKeys.PolicyRequirements (removed; only these two classes read it at SHA^);
 #   SsoRequestValidator primary ctor (IPolicyService, IFeatureService removed) + private RequireSsoAuthenticationAsync (always uses the policy requirement).
@@ -7,11 +8,8 @@
 # AttestationOptions / Post -> ValidateIfUserCanUsePasskeyLogin (changed)
 POST /webauthn/attestation-options  [Api]
 POST /webauthn  [Api]
-# via ctor (controller ctor changed)
-GET /webauthn  [Api]  # via ctor
-POST /webauthn/assertion-options  [Api]  # via ctor
-PUT /webauthn  [Api]  # via ctor
-POST /webauthn/{id}/delete  [Api]  # via ctor
+# Dropped (constructor rule of 2026-12-10): GET /webauthn, POST /webauthn/assertion-options, PUT /webauthn, POST /webauthn/{id}/delete
+#   were listed only via the WebAuthnController ctor, which only removed injected IPolicyService/IFeatureService.
 
 # --- Identity: BaseRequestValidator.ValidateAsync -> DetermineValidationOrder -> ValidateSsoAsync -> ISsoRequestValidator.ValidateAsync -> SsoRequestValidator.RequireSsoAuthenticationAsync (changed)
 # (each validator also injects ISsoRequestValidator, so the changed primary ctor is resolved for every token request through them)

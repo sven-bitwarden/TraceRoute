@@ -1,4 +1,5 @@
 # confidence: high — self-contained PAM minimal-API change; every changed/removed member grepped at 23bd20547b (and ^ for removals), each has a single caller chain
+# changed 2026-12-10: removed 4 routes/entries reached only through dependency-only constructor changes (LeaseEndpointsHandler), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: AccessRequestEndpoints.MapAccessRequestEndpoints (new GET approved; GET history now binds [AsParameters] AccessRequestHistoryRequestModel);
 #   AccessRequestEndpointsHandler.GetApproved (new; the old GetHistory body), GetHistory (paged; returns AccessRequestHistoryPageResponseModel);
 #   LeaseEndpointsHandler primary ctor (IListLeaseHistoryQuery dropped) + GetHistory (removed); LeaseEndpoints.MapLeaseEndpoints (GET history removed);
@@ -25,11 +26,7 @@ entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
 
 # --- leases: GET history removed (as of ^: LeaseEndpointsHandler.GetHistory -> ListLeaseHistoryQuery -> GetManyEndedByCollectionIdsAsync -> AccessLease_ReadManyEndedByCollectionIds)
 minimal-api GET /leases/history  [Api]
-# LeaseEndpointsHandler primary ctor changed -> every lease endpoint that resolves the handler (via ctor only)
-minimal-api GET /leases/active  [Api]  # via ctor only
-minimal-api GET /leases/mine  [Api]  # via ctor only
-minimal-api POST /leases/{id:guid}/revoke  [Api]  # via ctor only
-minimal-api POST /leases/{id:guid}/extend  [Api]  # via ctor only
+# dropped: the other lease endpoints, once listed only because LeaseEndpointsHandler's primary ctor lost IListLeaseHistoryQuery (dependency-only)
 entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
 
 # --- DI registration removed (IListLeaseHistoryQuery): AddPamServices is called only from Api Startup.ConfigureServices

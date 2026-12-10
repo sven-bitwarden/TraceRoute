@@ -1,4 +1,5 @@
 # confidence: high — changes are confined to Admin OrganizationsController (ctor + Edit GET/POST), OrganizationEditModel, the _OrganizationForm partial and a new repository method used only there
+# changed 2026-12-10: removed 7 routes/entries reached only through dependency-only constructor changes (Admin OrganizationsController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationsController ctor (+ cohort/assignment repositories, IFeatureService), CanManagePlanMigrationCohortAssignment / NormalizeCohortId / MigrationCohortAssignmentChange /
 #   ResolveMigrationCohortAssignmentChangeAsync (new, private), Edit (GET: cohort dropdown data), Edit (POST: cohort assignment write);
 #   OrganizationEditModel.MigrationCohortId / AvailableMigrationCohorts / MigrationCohortLocked / MigrationCohortLockReason (new);
@@ -7,18 +8,13 @@
 # The new permission is checked only in OrganizationsController.CanManagePlanMigrationCohortAssignment and _OrganizationForm.cshtml; the RolePermissionMapping
 #   addition doesn't change any other permission check, so other Admin routes are not listed.
 
-# --- OrganizationsController: constructor changed -> every action ---
-ANY /Organizations/Index  [Admin]
-ANY /Organizations/View  [Admin]
+# --- OrganizationsController: Edit GET/POST ---
 # Edit GET: GetManyAsync (via SQL OrganizationPlanMigrationCohort_ReadMany), GetByOrganizationIdAsync, IsLocked, new model props; renders Edit.cshtml -> _OrganizationForm
 ANY /Organizations/Edit  [Admin]
 # Edit POST: OrganizationEditModel binding (MigrationCohortId) -> ResolveMigrationCohortAssignmentChangeAsync -> assignment Delete/Create
 POST /Organizations/Edit  [Admin]
-POST /Organizations/Delete  [Admin]
-POST /Organizations/DeleteInitiation  [Admin]
-ANY /Organizations/TriggerBillingSync  [Admin]
-POST /Organizations/ResendOwnerInvite  [Admin]
-POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+# dropped: Index, View, Delete, DeleteInitiation, TriggerBillingSync, ResendOwnerInvite, UnlinkOrganizationFromProvider, listed before only via the ctor
+#   (+ cohort/assignment repositories, IFeatureService; dependency-only)
 
 # --- ProvidersController.CreateOrganization: OrganizationEditModel (model binding on POST) and the _OrganizationForm partial (Razor, GET renders CreateOrganization.cshtml) ---
 GET /Providers/CreateOrganization  [Admin]

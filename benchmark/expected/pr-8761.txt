@@ -1,4 +1,5 @@
 # confidence: high — two small services, each with a single controller caller; all users of IInviteLinkValidationService / IGetOrganizationInviteValidator / IGetOrganizationInviteQuery enumerated by grep at SHA
+# changed 2026-12-10: removed 1 routes/entries reached only through dependency-only constructor changes (InviteLinkValidationService), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: GetOrganizationInviteQuery.GetInviteAsync, GetOrganizationInviteValidator (new primary ctor deps; Validate -> ValidateAsync),
 # IGetOrganizationInviteValidator.ValidateAsync, IInviteLinkValidationService/InviteLinkValidationService.ValidateSeatAvailabilityAsync (new),
 # InviteLinkValidationService primary ctor (new IOrganizationRepository dependency).
@@ -6,6 +7,5 @@
 # OrganizationUsersController.GetInvite -> IGetOrganizationInviteQuery.GetInviteAsync -> IGetOrganizationInviteValidator.ValidateAsync -> ValidateSeatAvailabilityAsync / ValidateJoinRequirementsAsync
 POST /organizations/users/invite-link/invite  [Api]
 
-# ctor only: InviteLinkValidationService ctor changed; it is also used by ConfirmOrganizationInviteLinkValidator (ValidateJoinRequirementsAsync)
-# OrganizationUsersController.ConfirmInviteLink -> IConfirmOrganizationInviteLinkCommand.ConfirmAsync -> IConfirmOrganizationInviteLinkValidator -> IInviteLinkValidationService
-POST /organizations/users/invite-link/confirm  [Api]
+# Dropped (constructor rule of 2026-12-10): POST /organizations/users/invite-link/confirm [Api] was listed only via the InviteLinkValidationService
+#   primary ctor (new IOrganizationRepository dependency only); the confirm flow calls ValidateJoinRequirementsAsync, which did not change.

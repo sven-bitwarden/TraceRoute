@@ -1,53 +1,22 @@
-# confidence: high — two query classes, each with a short, fully enumerated caller list (git grep at SHA); both constructors changed, and every injecting type is a controller
+# confidence: high — two query classes, each with a short, fully enumerated caller list (git grep at SHA); both constructors changed (dependency-only), and every injecting type is a controller
+# changed 2026-12-10: removed 32 routes/entries reached only through dependency-only constructor changes (GetUserLicenseQuery, GetCloudOrganizationLicenseQuery), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: GetUserLicenseQuery primary ctor (+ IStripePaymentService) + Run (subscription status check);
 #   GetCloudOrganizationLicenseQuery ctor (IFeatureService removed) + GetLicenseAsync (subscription status check).
 
-# --- Api AccountBillingVNextController (injects IGetUserLicenseQuery; ctor changed -> every action)
+# --- Api AccountBillingVNextController (injects IGetUserLicenseQuery; its other 12 actions, listed only via the query's dependency-only ctor change, dropped)
 # GetLicenseAsync -> IGetUserLicenseQuery.Run (direct)
 GET /account/billing/vnext/license  [Api]
-GET /account/billing/vnext/credit  [Api]  # via constructor
-POST /account/billing/vnext/premium/checkout  [Api]  # via constructor
-POST /account/billing/vnext/credit/bitpay  [Api]  # via constructor
-GET /account/billing/vnext/payment-method  [Api]  # via constructor
-PUT /account/billing/vnext/payment-method  [Api]  # via constructor
-POST /account/billing/vnext/subscription  [Api]  # via constructor
-GET /account/billing/vnext/subscription  [Api]  # via constructor
-POST /account/billing/vnext/subscription/reinstate  [Api]  # via constructor
-PUT /account/billing/vnext/subscription/storage  [Api]  # via constructor
-POST /account/billing/vnext/upgrade  [Api]  # via constructor
-GET /account/billing/vnext/discounts  [Api]  # via constructor
-POST /account/billing/vnext/portal-session  [Api]  # via constructor
 
-# --- Api LicensesController (injects IGetCloudOrganizationLicenseQuery)
+# --- Api LicensesController (injects IGetCloudOrganizationLicenseQuery; GET /licenses/user/{id}, listed only via ctor, dropped)
 # OrganizationSync -> GetLicenseAsync (direct)
 GET /licenses/organization/{id}  [Api]
-GET /licenses/user/{id}  [Api]  # via constructor (uses IUserService.GenerateLicenseAsync, not the changed query)
 
-# --- Api Billing OrganizationsController (primary ctor injects IGetCloudOrganizationLicenseQuery)
+# --- Api Billing OrganizationsController (primary ctor injects IGetCloudOrganizationLicenseQuery; 8 other actions listed only via ctor dropped)
 # GetLicense -> GetLicenseAsync (direct)
 GET /organizations/{id:guid}/license  [Api]
-GET /organizations/{id:guid}/subscription  [Api]  # via constructor
-POST /organizations/{id:guid}/upgrade  [Api]  # via constructor
-POST /organizations/{id}/sm-subscription  [Api]  # via constructor
-POST /organizations/{id:guid}/subscription  [Api]  # via constructor
-POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]  # via constructor
-POST /organizations/{id:guid}/seat  [Api]  # via constructor
-POST /organizations/{id}/cancel  [Api]  # via constructor
-POST /organizations/{id:guid}/reinstate  [Api]  # via constructor
 
-# --- Admin ToolsController (conventional routing; injects IGetCloudOrganizationLicenseQuery)
+# --- Admin ToolsController (conventional routing; injects IGetCloudOrganizationLicenseQuery; 11 other action routes listed only via ctor dropped)
 # GenerateLicense (POST) -> GetLicenseAsync for organizations (direct); the user branch calls IUserService.GenerateLicenseAsync, not GetUserLicenseQuery
 POST /Tools/GenerateLicense  [Admin]
-ANY /Tools/GenerateLicense  [Admin]  # via constructor
-ANY /Tools/ChargeBraintree  [Admin]  # via constructor
-POST /Tools/ChargeBraintree  [Admin]  # via constructor
-ANY /Tools/CreateTransaction  [Admin]  # via constructor
-POST /Tools/CreateTransaction  [Admin]  # via constructor
-ANY /Tools/EditTransaction  [Admin]  # via constructor
-POST /Tools/EditTransaction  [Admin]  # via constructor
-ANY /Tools/PromoteAdmin  [Admin]  # via constructor
-POST /Tools/PromoteAdmin  [Admin]  # via constructor
-ANY /Tools/PromoteProviderServiceUser  [Admin]  # via constructor
-POST /Tools/PromoteProviderServiceUser  [Admin]  # via constructor
 
 # DI registrations (Licenses/Registrations.cs, Billing ServiceCollectionExtensions) did not change, so no startup entries.

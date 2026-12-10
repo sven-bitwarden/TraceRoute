@@ -1,4 +1,5 @@
-# confidence: high — one controller action pair binds the changed request model and calls both recover-account commands; the commands have no other callers. The rest is the via-ctor rule.
+# confidence: high — one controller action pair binds the changed request model and calls both recover-account commands; the commands have no other callers.
+# changed 2026-12-10: removed 37 routes/entries reached only through dependency-only constructor changes (AdminRecoverAccountCommand v1, AdminRecoverAccountCommand v2), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationUsersController.PutRecoverAccount (dispatch on RequestHasNewDataTypes); OrganizationUserResetPasswordRequestModel (now IValidatableObject: Validate,
 #   RequestHasNewDataTypes, AuthenticationData/UnlockData, ToCommandRequest); v1 AdminRecoverAccountCommand primary ctor (+IMasterPasswordService) + new RecoverAccountAsync(unlockData, authenticationData)
 #   overload (+ IAdminRecoverAccountCommand); v2 AdminRecoverAccountCommand primary ctor (+IMasterPasswordService) + RecoverAccountAsync; v2 AdminRecoverAccountValidator.ValidateAsync;
@@ -10,41 +11,4 @@ PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
 # PutResetPassword: alias action that calls PutRecoverAccount, same model
 PUT /organizations/{orgId}/users/{id}/reset-password  [Api]
 
-# via ctor: OrganizationUsersController injects both IAdminRecoverAccountCommand implementations, whose primary ctors gained IMasterPasswordService; resolving the controller constructs them
-DELETE /organizations/{orgId}/users  [Api]  # via ctor
-DELETE /organizations/{orgId}/users/{id}  [Api]  # via ctor
-DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]  # via ctor
-DELETE /organizations/{orgId}/users/delete-account  [Api]  # via ctor
-GET /organizations/{orgId}/users  [Api]  # via ctor
-GET /organizations/{orgId}/users/{id}  [Api]  # via ctor
-GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]  # via ctor
-GET /organizations/{orgId}/users/mini-details  [Api]  # via ctor
-PATCH /organizations/{orgId}/users/{id}/restore  [Api]  # via ctor
-PATCH /organizations/{orgId}/users/{id}/revoke  [Api]  # via ctor
-PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]  # via ctor
-PATCH /organizations/{orgId}/users/restore  [Api]  # via ctor
-PATCH /organizations/{orgId}/users/revoke  [Api]  # via ctor
-POST /organizations/{orgId}/users/{id}  [Api]  # via ctor
-POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]  # via ctor
-POST /organizations/{orgId}/users/{id}/confirm  [Api]  # via ctor
-POST /organizations/{orgId}/users/{id}/delete-account  [Api]  # via ctor
-POST /organizations/{orgId}/users/{id}/reinvite  [Api]  # via ctor
-POST /organizations/{orgId}/users/{id}/remove  [Api]  # via ctor
-POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]  # via ctor
-POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]  # via ctor
-POST /organizations/{orgId}/users/account-recovery-details  [Api]  # via ctor
-POST /organizations/{orgId}/users/confirm  [Api]  # via ctor
-POST /organizations/{orgId}/users/delete-account  [Api]  # via ctor
-POST /organizations/{orgId}/users/invite  [Api]  # via ctor
-POST /organizations/{orgId}/users/public-keys  [Api]  # via ctor
-POST /organizations/{orgId}/users/reinvite  [Api]  # via ctor
-POST /organizations/{orgId}/users/remove  [Api]  # via ctor
-PUT /organizations/{orgId}/users/{id}  [Api]  # via ctor
-PUT /organizations/{orgId}/users/{id}/restore  [Api]  # via ctor
-PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]  # via ctor
-PUT /organizations/{orgId}/users/{id}/revoke  [Api]  # via ctor
-PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]  # via ctor
-PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]  # via ctor
-PUT /organizations/{orgId}/users/restore  [Api]  # via ctor
-PUT /organizations/{orgId}/users/revoke  [Api]  # via ctor
-PUT /organizations/{orgId}/users/revoke-self  [Api]  # via ctor
+# dropped: OrganizationUsersController's other actions, once listed only because both injected AdminRecoverAccountCommand primary ctors gained IMasterPasswordService (dependency-only)

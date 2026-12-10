@@ -1,4 +1,5 @@
 # confidence: high — small change; one command with two callers (Api WebAuthnController.UpdateCredential, Identity WebAuthnGrantValidator), all enumerated by grep at SHA
+# changed 2026-12-10: removed 4 routes/entries reached only through dependency-only constructor changes (AssertWebAuthnLoginCredentialCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: WebAuthnController.UpdateCredential (null check on Options); WebAuthnLoginAssertionOptionsTokenable (_tokenLifetime -> public TokenLifetime, used by the
 #   parameterless ctor; Options nullable annotation only); UserServiceCollectionExtensions.AddWebAuthnLoginCommands (registers IWebAuthnChallengeCacheProvider);
 #   IWebAuthnChallengeCacheProvider + WebAuthnChallengeCacheProvider.TryMarkChallengeAsUsedAsync (new); AssertWebAuthnLoginCredentialCommand ctor (new dependency)
@@ -9,14 +10,10 @@
 PUT /webauthn  [Api]
 # AssertionOptions -> new WebAuthnLoginAssertionOptionsTokenable(scope, options) : this() (ctor reads the renamed TokenLifetime; no behaviour change)
 POST /webauthn/assertion-options  [Api]
-# via ctor: WebAuthnController injects IAssertWebAuthnLoginCredentialCommand, whose ctor changed (new IWebAuthnChallengeCacheProvider dependency), so every action resolves it
-GET /webauthn  [Api]  # via ctor
-POST /webauthn/attestation-options  [Api]  # via ctor
-POST /webauthn  [Api]  # via ctor
-POST /webauthn/{id}/delete  [Api]  # via ctor
+# dropped: WebAuthnController's other actions, once listed only because the injected AssertWebAuthnLoginCredentialCommand's ctor gained a dependency (dependency-only)
 
 # --- Identity ---
-# WebAuthnGrantValidator.ValidateAsync (changed) -> AssertWebAuthnLoginCredential (changed); validator also resolves the command (ctor)
+# WebAuthnGrantValidator.ValidateAsync (changed) -> AssertWebAuthnLoginCredential (changed); validator also resolves the command
 entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
 # AccountsController.GetWebAuthnLoginAssertionOptions -> new WebAuthnLoginAssertionOptionsTokenable(...) (tokenable ctor, no behaviour change)
 GET /accounts/webauthn/assertion-options  [Identity]

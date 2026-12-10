@@ -1,4 +1,5 @@
 # confidence: high — the command has one caller (PostSubscribeSecretsManagerAsync); the rest is a constructor parameter type swap and DI registrations
+# changed 2026-12-10: removed 8 routes/entries reached only through dependency-only constructor changes (Api Billing OrganizationsController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: AddSecretsManagerSubscriptionCommand + IAddSecretsManagerSubscriptionCommand (moved to Bit.Core.Billing.Organizations.Commands,
 #   rewritten: primary ctor, SignUpAsync -> RunAsync); old Core.OrganizationFeatures.OrganizationSubscriptions command/interface (removed);
 #   SecretsManagerSubscribeUpdate (removed); IStripePaymentService/StripePaymentService.AddSecretsManagerToSubscription (removed; only caller was the old command);
@@ -8,15 +9,7 @@
 # --- Direct: OrganizationsController.PostSubscribeSecretsManagerAsync -> IAddSecretsManagerSubscriptionCommand.RunAsync (new impl)
 POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
 
-# --- Constructor: Api Billing OrganizationsController's ctor parameter type changed (new interface, new DI registration); every action resolves it
-GET /organizations/{id:guid}/subscription  [Api]
-GET /organizations/{id:guid}/license  [Api]
-POST /organizations/{id:guid}/upgrade  [Api]
-POST /organizations/{id}/sm-subscription  [Api]
-POST /organizations/{id:guid}/subscription  [Api]
-POST /organizations/{id:guid}/seat  [Api]
-POST /organizations/{id}/cancel  [Api]
-POST /organizations/{id:guid}/reinstate  [Api]
+# dropped: the controller's other 8 actions, reached only via its ctor parameter now binding the new interface type (a using change; dependency-only)
 
 # --- Startup: DI registrations changed
 # AddOrganizationSubscriptionServices (registration removed) is called only from Api Startup.ConfigureServices;

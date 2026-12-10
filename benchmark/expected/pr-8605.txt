@@ -1,4 +1,5 @@
 # confidence: medium — the Notifications host is rewired end to end (Startup, auth, settings, hub, hosted services, controllers -> minimal APIs), so its entry points are clear but the "which routes" question is mostly the whole (small) host; the Core side is comment-only plus byte-identical file moves
+# changed 2026-12-10: removed 1 routes/entries reached only through dependency-only constructor changes (HeartbeatHostedService), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members (Notifications host): Startup.ConfigureServices/Configure (GlobalSettings -> NotificationsSettings/IBitwardenEnvironment, SDK auth,
 #   CORS, security headers, MVC + Quartz jobs removed, minimal APIs mapped), ConfigureJwtBearerOptions (new options setup, framework callback),
 #   NotificationsSettings (new), HubConnectionClaims.From (new), NotificationsHub ctor/OnConnectedAsync/OnDisconnectedAsync/GetGroups,
@@ -24,7 +25,7 @@ entry NotificationsHub.OnDisconnectedAsync  [SignalR hub]
 
 # --- Hosted services
 entry AzureQueueHostedService.StartAsync  [hosted service]  # reads NotificationsSettings/IBitwardenEnvironment now
-entry HeartbeatHostedService.StartAsync  [hosted service]  # via constructor (GlobalSettings dependency dropped)
+# dropped: HeartbeatHostedService.StartAsync, listed only via its constructor (GlobalSettings dependency dropped; dependency-only)
 # removed (as of SHA^): Notifications Quartz job and its scheduler
 entry LogConnectionCounterJob.ExecuteJobAsync  [Quartz job]
 entry JobsHostedService.StartAsync  [hosted service, Notifications]

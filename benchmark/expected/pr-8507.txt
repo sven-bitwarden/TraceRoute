@@ -1,4 +1,5 @@
 # confidence: high — the PAM surface is self-contained: each changed command has exactly one caller (an endpoint handler), and the handlers are only resolved by the PAM minimal-API lambdas mapped in PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure)
+# changed 2026-12-10: removed 12 routes/entries reached only through dependency-only constructor changes (AccessRuleEndpointsHandler, DecideAccessRequestCommand, ActivateAccessRequestCommand, CancelAccessRequestCommand, RevokeAccessLeaseCommand, RequestLeaseExtensionCommand, SubmitAccessRequestCommand, Create/Update/DeleteAccessRuleCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: new AuditEndpoints.MapAuditEndpoints + AuditEndpointsHandler.GetTrail/GetItems, AccessAuditTrailRequirement, AccessAuditRangeRequestModel,
 #   AccessAuditTrailFilterRequestModel, AccessAuditEventKindNames, AccessAuditEventResponseModel, AccessAuditItemResponseModel, ListAccessAuditTrailQuery,
 #   ListAccessAuditItemsQuery, AccessAuditTrailContinuationToken, AccessHistoryWindow.ResolveRange (new; only callers are the two new audit queries),
@@ -15,34 +16,26 @@
 minimal-api GET /organizations/{orgId:guid}/audit  [Api]  # AuditEndpointsHandler.GetTrail -> ListAccessAuditTrailQuery -> AccessHistoryWindow.ResolveRange; filter model binding, response model
 minimal-api GET /organizations/{orgId:guid}/audit/items  [Api]  # AuditEndpointsHandler.GetItems -> ListAccessAuditItemsQuery
 
-# --- Access rules (AccessRuleEndpointsHandler; ctor changed)
+# --- Access rules (AccessRuleEndpointsHandler)
 minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]  # handler.Post -> CreateAccessRuleCommand.CreateAsync (emits audit)
 minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # handler.Put -> UpdateAccessRuleCommand.UpdateAsync
 minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # handler.Delete -> DeleteAccessRuleCommand.DeleteAsync(userId)
-minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]  # via constructor (AccessRuleEndpointsHandler ctor + command ctors)
-minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # via constructor
-minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}/bypassable-ciphers  [Api]  # via constructor
+# dropped: GET access-rules, GET access-rules/{id}, GET access-rules/{id}/bypassable-ciphers (via ctor only)
 
 # --- Access requests (AccessRequestEndpointsHandler)
 minimal-api POST /access-requests/{id:guid}/decision  [Api]  # Decide -> DecideAccessRequestCommand.DecideAsync
 minimal-api POST /access-requests/{id:guid}/activate  [Api]  # Activate -> ActivateAccessRequestCommand.ActivateAsync
 minimal-api POST /access-requests/{id:guid}/revoke  [Api]  # Revoke -> CancelAccessRequestCommand.CancelAsync
-minimal-api GET /access-requests/inbox  [Api]  # via constructor (handler resolves Decide/Activate/Cancel commands, ctors changed)
-minimal-api GET /access-requests/history  [Api]  # via constructor
-minimal-api GET /access-requests/mine  [Api]  # via constructor
-minimal-api GET /access-requests/{id:guid}  [Api]  # via constructor
+# dropped: GET inbox, history, mine, {id} (via ctor only)
 
 # --- Leases (LeaseEndpointsHandler)
 minimal-api POST /leases/{id:guid}/revoke  [Api]  # Revoke -> RevokeAccessLeaseCommand.RevokeAsync
 minimal-api POST /leases/{id:guid}/extend  [Api]  # Extend -> RequestLeaseExtensionCommand.ExtendAsync
-minimal-api GET /leases/active  [Api]  # via constructor (Revoke/RequestLeaseExtension command ctors changed)
-minimal-api GET /leases/history  [Api]  # via constructor
-minimal-api GET /leases/mine  [Api]  # via constructor
+# dropped: GET leases/active, history, mine (via ctor only)
 
 # --- Cipher leases (CipherLeaseEndpointsHandler)
 minimal-api POST /leases/ciphers/{id:guid}  [Api]  # Post -> SubmitAccessRequestCommand.SubmitAsync
-minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]  # via constructor (SubmitAccessRequestCommand ctor changed)
-minimal-api GET /leases/ciphers/{id:guid}/state  [Api]  # via constructor
+# dropped: GET pre-check, state (via ctor only)
 
 # --- Minimal-API mappers (served by Api; declared in the Services.Pam library) and startup
 entry AuditEndpoints.MapAuditEndpoints  [minimal API]

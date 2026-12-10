@@ -1,17 +1,15 @@
 # confidence: high — Admin UsersController (ctor + View/Edit) and its Users views, plus one statement in RotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync (one caller); grepped at SHA
+# changed 2026-12-10: removed 4 routes/entries reached only through dependency-only constructor changes (Admin UsersController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: Admin UsersController (ctor gains IOrganizationUserRepository; View, Edit(Guid), new private NeedsRecoveryKeyV2UpdateAsync), UserCryptoViewModel (new),
 #   UserEditModel ctor, UserViewModel.Crypto + both MapViewModel overloads, Views/Users/_ViewInformation.cshtml (rendered by Views/Users/View.cshtml and Users/Edit.cshtml;
 #   the Organizations/Providers views render their own _ViewInformation partials), RotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync (stamps LastKeyRotationDate/LastPasswordChangeDate).
 # The 2-arg UserViewModel.MapViewModel overload has no production callers.
 
-# --- Admin UsersController (conventional routing): View/Edit bodies, models and _ViewInformation partial; ctor changed, so every action
+# --- Admin UsersController (conventional routing): View/Edit bodies, models and _ViewInformation partial
 ANY /Users/View  [Admin]
 ANY /Users/Edit  [Admin]
-# via ctor only
-ANY /Users/Index  [Admin]
-POST /Users/Edit  [Admin]
-POST /Users/Delete  [Admin]
-POST /Users/ToggleNewDeviceVerification  [Admin]
+# dropped: Index, POST Edit, Delete, ToggleNewDeviceVerification, listed before only via the ctor (+ IOrganizationUserRepository; dependency-only).
+#   POST Edit binds UserEditModel through its parameterless ctor, not the changed one, and redirects instead of rendering the view.
 
 # --- Api: AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync -> IRotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync
 POST /accounts/key-management/rotate-user-account-keys  [Api]

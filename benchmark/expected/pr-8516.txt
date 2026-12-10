@@ -1,4 +1,5 @@
 # confidence: medium — mechanical type swap (Bit.Core.Services.IFeatureService -> Bitwarden.Server.Sdk.Features.IFeatureService) in constructors, a middleware Invoke and two Razor views;
+# changed 2026-12-10: removed 23 routes/entries reached only through dependency-only constructor changes (SelfHostedOrganizationSponsorshipsController, SetUpSponsorshipCommand, UpgradeOrganizationPlanCommand, UpdateSecretsManagerSubscriptionCommand, Admin UsersController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 #   callers of each changed type grepped at 52856568a3. The Admin _Layout fan-out (every Admin action that renders a full view) is enumerated by hand from the controllers.
 # Changed members: Admin UsersController ctor + field; Admin Views/Shared/_Layout.cshtml and Views/Users/Edit.cshtml (@inject type);
 #   Api SelfHostedOrganizationSponsorshipsController ctor (using swap changes the injected type); SetUpSponsorshipCommand ctor (using swap);
@@ -6,42 +7,9 @@
 #   SharedWeb RequestLoggingMiddleware.Invoke (method-injected IFeatureService type);
 #   Seeder NoopFeatureService (now also implements the SDK interface, new GetAll); SeederUtility ServiceCollectionExtension.AddStripeBilling (registers SDK interface).
 
-# --- Api: SelfHostedOrganizationSponsorshipsController ctor changed -> all its actions (via ctor) ---
-POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
-DELETE /organization/sponsorship/self-hosted/{sponsoringOrgId}  [Api]
-POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/delete  [Api]
-DELETE /organization/sponsorship/self-hosted/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
-GET /organization/sponsorship/self-hosted/{orgId}/sponsored  [Api]
-
-# --- Api: SetUpSponsorshipCommand (ctor) <- OrganizationSponsorshipsController.RedeemSponsorship ---
-POST /organization/sponsorship/redeem  [Api]
-
-# --- Api: UpgradeOrganizationPlanCommand (ctor, UpgradePlanAsync) <- Billing OrganizationsController.PostUpgrade ---
-POST /organizations/{id:guid}/upgrade  [Api]
-
-# --- UpdateSecretsManagerSubscriptionCommand (ctor; UpdateSubscriptionAsync / ValidateUpdateAsync) callers ---
-# OrganizationUsersController.BulkEnableSecretsManagerAsync
-PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
-# Billing OrganizationsController (sm-subscription)
-POST /organizations/{id}/sm-subscription  [Api]
-# Billing Public OrganizationController.PostSubscriptionAsync
-PUT /public/organization/subscription  [Api]
-# ServiceAccountsController.CreateAsync (autoscale)
-POST /organizations/{organizationId}/service-accounts  [Api]
-# InviteStagedOrganizationUsersCommand.RunAsync -> AdjustSecretsManagerSeatsAsync / ReleaseSecretsManagerSeatsAsync
-POST /organizations/{orgId}/users/send-invite  [Api]
-# v2 UpdateOrganizationUserCommand.UpdateUserAsync -> TryEnablingSecretsManagerAsync
-PUT /organizations/{orgId}/users/{id}  [Api]
-PUT /public/members/{id}  [Api]
-# InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> InviteOrganizationUsersAsync (validator ValidateUpdateAsync, Adjust/Revert SM seats)
-POST /public/members  [Api]
-# OrganizationService.InviteUsersAsync (SM seat autoscale/revert) <- OrganizationUsersController.Invite, ImportOrganizationUsersAndGroupsCommand, ProviderService.CreateOrganizationAsync
-POST /organizations/{orgId}/users/invite  [Api]
-POST /public/organization/import  [Api]
-POST /providers/{providerId:guid}/clients  [Api]
-POST /providers/{providerId:guid}/organizations  [Api]
-# Scim PostUserCommand -> OrganizationService.InviteUserAsync -> InviteUsersAsync (flag off) or InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync (flag on)
-POST /v2/{organizationId}/users  [Scim]
+# Dropped (dependency-only ctor type swaps, constructor rule): SelfHostedOrganizationSponsorshipsController's 5 actions; POST /organization/sponsorship/redeem
+#   (SetUpSponsorshipCommand); POST /organizations/{id:guid}/upgrade (UpgradeOrganizationPlanCommand); the 13 Api/Scim callers of UpdateSecretsManagerSubscriptionCommand.
+#   Their method bodies are unchanged; they only call the swapped dependency.
 
 # --- RequestLoggingMiddleware.Invoke (method-injected IFeatureService type changed); added by UseDefaultMiddleware in these hosts ---
 entry RequestLoggingMiddleware.Invoke  [middleware, Api]
@@ -49,13 +17,11 @@ entry RequestLoggingMiddleware.Invoke  [middleware, Identity]
 entry RequestLoggingMiddleware.Invoke  [middleware, Events]
 entry RequestLoggingMiddleware.Invoke  [middleware, Scim]
 
-# --- Admin UsersController ctor changed -> all its actions (Edit also renders the changed Users/Edit.cshtml) ---
+# --- Admin UsersController: Index/View render full views (_Layout); GET Edit also renders the changed Users/Edit.cshtml ---
 ANY /Users/Index  [Admin]
 ANY /Users/View  [Admin]
 ANY /Users/Edit  [Admin]
-POST /Users/Edit  [Admin]
-POST /Users/Delete  [Admin]  # via ctor only
-POST /Users/ToggleNewDeviceVerification  [Admin]  # via ctor only
+# Dropped: POST /Users/Edit, POST /Users/Delete, POST /Users/ToggleNewDeviceVerification (redirect only; reached only via the ctor's dependency-only type swap)
 
 # --- Admin _Layout.cshtml (applied by every _ViewStart in Views, AdminConsole/Views, Auth/Views, Billing/Views): every action that returns a full View(...) ---
 ANY /Home/Index  [Admin]

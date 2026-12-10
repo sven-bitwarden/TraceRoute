@@ -1,16 +1,14 @@
 # confidence: high — one controller changed (ctor + new action); the only other behaviour change, EF FolderRepository.DeleteAsync override, has a single caller (CipherService.DeleteFolderAsync, called only from FoldersController)
+# changed 2026-12-10: removed 5 routes/entries reached only through dependency-only constructor changes (FoldersController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: FoldersController ctor (new IDeleteManyFoldersCommand, GlobalSettings deps) + DeleteMany (new action), FolderBulkDeleteRequestModel (new),
 # DeleteManyFoldersCommand/IDeleteManyFoldersCommand (new), VaultServiceCollectionExtensions.AddVaultServices (new TryAddScoped registration),
 # IFolderRepository.GetByIdAsync (nullability annotation only) + DeleteManyAsync (new), Dapper FolderRepository.DeleteManyAsync (new, Folder_DeleteByIds),
 # EF FolderRepository.DeleteAsync (new override, now unfiles ciphers + bumps revision date) + DeleteManyAsync (new), Folder_DeleteByIds.sql (new proc).
 
-# --- FoldersController: constructor changed, so every action (constructor) ---
-GET /folders/{id}  [Api]
-GET /folders  [Api]
-POST /folders  [Api]
-PUT /folders/{id}  [Api]
-POST /folders/{id}  [Api]
-# Delete/PostDelete/DeleteAll -> ICipherService.DeleteFolderAsync -> IFolderRepository.DeleteAsync (EF override is new) — also direct, not only via ctor
+# --- FoldersController ---
+# Dropped (constructor rule of 2026-12-10): GET /folders/{id}, GET /folders, POST /folders, PUT /folders/{id}, POST /folders/{id} [Api] were listed
+#   only via the FoldersController ctor, which only added injected IDeleteManyFoldersCommand/GlobalSettings.
+# Delete/PostDelete/DeleteAll -> ICipherService.DeleteFolderAsync -> IFolderRepository.DeleteAsync (EF override is new)
 DELETE /folders/{id}  [Api]
 POST /folders/{id}/delete  [Api]
 DELETE /folders/all  [Api]

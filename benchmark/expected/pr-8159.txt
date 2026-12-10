@@ -1,4 +1,5 @@
 # confidence: high — consumers of every changed type grepped at SHA: IRegisterUserCommand (Identity AccountsController, Sso AccountController), ISendVerificationEmailForRegistrationCommand
+# changed 2026-12-10: removed 18 routes/entries reached only through dependency-only constructor changes (Identity AccountsController, OrganizationInviteLinksController, RegisterUserCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 #   (Identity AccountsController), IValidateOrganizationInviteLinkQuery (OrganizationInviteLinksController + the two commands), the two request models (one Identity action each + Trial derived model)
 # Changed members: OrganizationInviteLinksController (primary ctor dep swapped; ValidateEmailDomain), ValidateOrganizationInviteLinkQuery (new; replaces deleted ValidateOrganizationInviteLinkEmailDomainQuery),
 #   OpenOrgInviteRequestModel / RegisterStartOpenOrgInviteRequestModel (new), RegisterFinishRequestModel (OpenOrgInvite property, Validate step 5),
@@ -7,38 +8,19 @@
 #   SendVerificationEmailForRegistrationCommand (ctor, Run), Identity AccountsController (ctor gains IFeatureService, PostRegisterSendVerificationEmail, PostRegisterFinish, new GuardOpenOrgInviteFeatureEnabled),
 #   OrganizationServiceCollectionExtensions DI registration (AddOrganizationServices; covered by the routes below, since every one resolves the new query).
 
-# --- Identity AccountsController: body changes + ctor (all actions)
+# --- Identity AccountsController: body changes
 # PostRegisterSendVerificationEmail: binds RegisterSendVerificationEmailRequestModel, -> SendVerificationEmailForRegistrationCommand.Run -> ValidateOrganizationInviteLinkQuery
 POST /accounts/register/send-verification-email  [Identity]
 # PostRegisterFinish: binds RegisterFinishRequestModel (Validate), -> RegisterUserCommand.* (new open-org-invite method, refactored 2FA helper for the org-invite token path)
 POST /accounts/register/finish  [Identity]
-# via ctor only (controller constructor changed)
-POST /accounts/register/verification-email-clicked  [Identity]
-POST /accounts/prelogin  [Identity]
-POST /accounts/prelogin/password  [Identity]
-GET /accounts/webauthn/assertion-options  [Identity]
+# dropped: its 4 other actions (verification-email-clicked, prelogin, prelogin/password, webauthn/assertion-options), listed before only via the ctor (+IFeatureService; dependency-only)
 
 # --- Identity Billing AccountsController: binds TrialSendVerificationEmailRequestModel : RegisterSendVerificationEmailRequestModel (model binding: OpenOrgInvite/[Required]/[MaxLength] nested)
 POST /accounts/trial/send-verification-email  [Identity]
 
-# --- Api OrganizationInviteLinksController: primary ctor changed (all actions); ValidateEmailDomain -> ValidateOrganizationInviteLinkQuery.ValidateAsync
+# --- Api OrganizationInviteLinksController: ValidateEmailDomain -> ValidateOrganizationInviteLinkQuery.ValidateAsync
 POST /organizations/invite-link/validate-email-domain  [Api]
-# via ctor only
-POST /organizations/invite-link/status  [Api]
-POST /organizations/invite-link/policies  [Api]
-GET /organizations/{orgId}/invite-link  [Api]
-POST /organizations/{orgId}/invite-link  [Api]
-PUT /organizations/{orgId}/invite-link  [Api]
-PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
-DELETE /organizations/{orgId}/invite-link  [Api]
-POST /organizations/{orgId}/invite-link/refresh  [Api]
+# dropped: its 8 other actions, listed before only via the primary ctor (dependency swapped; dependency-only)
 
-# --- Sso AccountController (conventional routing): RegisterUserCommand ctor changed
-# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> IRegisterUserCommand.RegisterSSOAutoProvisionedUserAsync
-GET /Account/ExternalCallback  [Sso]
-# via ctor only (DI activation: AccountController injects IRegisterUserCommand)
-GET /Account/PreValidate  [Sso]
-GET /Account/Login  [Sso]
-GET /Account/ExternalChallenge  [Sso]
-GET /Account/Logout  [Sso]
-ANY /Account/IsNativeClient  [Sso]
+# --- Sso AccountController: dropped all 6 actions (ExternalCallback, PreValidate, Login, ExternalChallenge, Logout, IsNativeClient). Their only link was the
+#   RegisterUserCommand ctor (+IValidateOrganizationInviteLinkQuery; dependency-only); RegisterSSOAutoProvisionedUserAsync, which ExternalCallback calls, did not change.

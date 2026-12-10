@@ -1,4 +1,5 @@
 # confidence: high — single controller; all changes inside SecretVersionsController (ctor + four actions + new private helpers)
+# changed 2026-12-10: removed 1 routes/entries reached only through dependency-only constructor changes (SecretVersionsController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: SecretVersionsController ctor (new IEventService, SDK IFeatureService deps), GetVersionsBySecretIdAsync, GetByIdAsync,
 # GetManyByIdsAsync, RestoreVersionAsync (log Secret_Retrieved / Secret_Edited events), LogSecretsEventAsync / LogSecretEventAsync (new, private).
 
@@ -7,5 +8,4 @@ GET /secrets/{secretId}/versions  [Api]
 GET /secret-versions/{id}  [Api]
 POST /secret-versions/get-by-ids  [Api]
 PUT /secrets/{secretId}/versions/restore  [Api]
-# ctor only: BulkDeleteAsync body unchanged, but the controller's constructor gained dependencies
-POST /secret-versions/delete  [Api]
+# dropped: POST /secret-versions/delete (BulkDeleteAsync unchanged; only the dependency-only ctor change reached it)

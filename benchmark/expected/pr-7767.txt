@@ -1,4 +1,5 @@
 # confidence: high — one new action plus a controller primary-ctor change and one DI registration; all enumerated at SHA
+# changed 2026-12-10: removed 7 routes/entries reached only through dependency-only constructor changes (OrganizationInviteLinksController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: OrganizationInviteLinksController primary ctor (+IGetOrganizationInviteLinkPoliciesQuery), GetPolicies (new action),
 #   GetOrganizationInviteLinkPoliciesRequestModel (new), GetOrganizationInviteLinkPoliciesQuery / IGetOrganizationInviteLinkPoliciesQuery (new),
 #   OrganizationServiceCollectionExtensions.AddOrganizationInviteLinkCommandsQueries (+1 TryAddScoped).
@@ -7,14 +8,7 @@
 # New action -> GetOrganizationInviteLinkPoliciesQuery.GetPoliciesAsync (binds new request model)
 POST /organizations/invite-link/policies  [Api]
 
-# Controller primary ctor changed -> every action of OrganizationInviteLinksController (constructor)
-POST /organizations/invite-link/status  [Api]
-POST /organizations/invite-link/validate-email-domain  [Api]
-GET /organizations/{orgId}/invite-link  [Api]
-POST /organizations/{orgId}/invite-link  [Api]
-PUT /organizations/{orgId}/invite-link  [Api]
-DELETE /organizations/{orgId}/invite-link  [Api]
-POST /organizations/{orgId}/invite-link/refresh  [Api]
+# dropped: OrganizationInviteLinksController's other 7 actions, listed before only because its primary ctor gained a dependency (dependency-only, constructor rule of 2026-12-10)
 
 # DI registration: AddOrganizationInviteLinkCommandsQueries <- AddOrganizationServices <- SharedWeb AddBaseServices <- each host's Startup.ConfigureServices
 entry Startup.ConfigureServices  [startup, Api]

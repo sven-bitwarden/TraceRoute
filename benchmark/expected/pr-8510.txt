@@ -1,4 +1,5 @@
 # confidence: medium — mechanical type swap (Bit.Core IFeatureService -> Bitwarden.Server.Sdk.Features.IFeatureService) in constructors; every type's users enumerated by grep at SHA.
+# changed 2026-12-10: removed 24 routes/entries reached only through dependency-only constructor changes (Api AccountsController, RegisterUserCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 #   Token providers are the judgement call: UserManager<User> (and UserService, which derives from it) resolves every registered token provider in its
 #   own constructor, so strictly any route resolving IUserService constructs them. Listed here are only the routes that use the email providers
 #   (generate/verify/CanGenerate via UserManager with their provider names); the "all IUserService routes" over-approximation is left out.
@@ -6,53 +7,35 @@
 #   EmailTwoFactorTokenProvider ctor; RegisterUserCommand ctor + _featureService; BaseRequestValidator<T> ctor + _featureService property;
 #   CustomTokenRequestValidator, ResourceOwnerPasswordValidator, WebAuthnGrantValidator ctors.
 
-# --- Api AccountsController: ctor changed (dependency type), so every action (ctor) ---
-POST /accounts/password-hint  [Api]
+# --- Api AccountsController: ctor change is a dependency type swap only (constructor rule of 2026-12-10: reaches nothing by itself).
+# Kept: actions that reach EmailTokenProvider (DefaultEmailProvider, also ChangeEmailTokenProvider) through UserManager:
+# PostEmailToken -> InitiateEmailChangeAsync / SelfServiceChangeEmailCommand.InitiateChangeEmailAsync; PostEmail -> ChangeEmailAsync / SelfServiceChangeEmailCommand.ChangeEmailAsync
 POST /accounts/email-token  [Api]
 POST /accounts/email  [Api]
-POST /accounts/verify-email  [Api]
-POST /accounts/verify-email-token  [Api]
-POST /accounts/password  [Api]
-POST /accounts/set-password  [Api]
-POST /accounts/verify-password  [Api]
-POST /accounts/kdf  [Api]
+# RefreshSecurityStampAsync / Delete / ApiKey / RotateApiKey / ResendNewDeviceOtp / SetUserVerifyDevices -> VerifySecretAsync -> VerifyOTPAsync
 POST /accounts/security-stamp  [Api]
-GET /accounts/profile  [Api]
-GET /accounts/organizations  [Api]
-PUT /accounts/profile  [Api]
-POST /accounts/profile  [Api]
-PUT /accounts/avatar  [Api]
-POST /accounts/avatar  [Api]
-GET /accounts/revision-date  [Api]
-POST /accounts/keys  [Api]
-GET /accounts/keys  [Api]
 DELETE /accounts  [Api]
 POST /accounts/delete  [Api]
-POST /accounts/delete-recover  [Api]
-POST /accounts/delete-recover-token  [Api]
-DELETE /accounts/sso/{organizationId}  [Api]
-GET /accounts/sso/user-identifier  [Api]
 POST /accounts/api-key  [Api]
 POST /accounts/rotate-api-key  [Api]
-PUT /accounts/update-temp-password  [Api]
-PUT /accounts/update-tde-offboarding-password  [Api]
-POST /accounts/request-otp  [Api]
-POST /accounts/verify-otp  [Api]
 POST /accounts/resend-new-device-otp  [Api]
 PUT /accounts/verify-devices  [Api]
 POST /accounts/verify-devices  [Api]
+# PostRequestOTP -> SendOTPAsync; VerifyOTP -> VerifyOTPAsync
+POST /accounts/request-otp  [Api]
+POST /accounts/verify-otp  [Api]
+# Dropped (constructor rule of 2026-12-10): the other 22 AccountsController actions (password-hint, verify-email, verify-email-token, password,
+#   set-password, verify-password, kdf, profile GET/PUT/POST, organizations, avatar PUT/POST, revision-date, keys GET/POST, delete-recover,
+#   delete-recover-token, DELETE sso/{organizationId}, sso/user-identifier, update-temp-password, update-tde-offboarding-password) were listed only via the ctor.
 
-# --- Identity: BaseRequestValidator<T> ctor/_featureService + the three derived validators' ctors (IdentityServer, /connect/token) ---
+# --- Identity (IdentityServer, /connect/token): the BaseRequestValidator<T> and derived validators' ctors are a dependency type swap only; the entries stay because of email 2FA below ---
 entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
 entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
 entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
 # (email 2FA at login: TwoFactorAuthenticationValidator -> UserManager.GetValidTwoFactorProvidersAsync / GenerateTwoFactorTokenAsync / VerifyTwoFactorTokenAsync("Custom_Email") -> EmailTwoFactorTokenProvider; same entries)
 
-# --- RegisterUserCommand ctor: every user of IRegisterUserCommand (ctor) ---
-# Identity AccountsController.PostRegisterFinish -> IRegisterUserCommand.*
-POST /accounts/register/finish  [Identity]
-# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> RegisterSSOAutoProvisionedUserAsync (conventional route)
-GET /Account/ExternalCallback  [Sso]
+# Dropped (constructor rule of 2026-12-10): POST /accounts/register/finish [Identity] and GET /Account/ExternalCallback [Sso] were listed only via
+#   the RegisterUserCommand ctor, a dependency type swap only.
 
 # --- EmailTwoFactorTokenProvider ("Custom_Email") ctor, framework callback via UserManager (ctor) ---
 # TwoFactorController.SendEmailSetup -> ITwoFactorEmailService.SendTwoFactorSetupEmailAsync -> UserManager.GenerateTwoFactorTokenAsync(Custom_Email)

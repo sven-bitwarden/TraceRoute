@@ -1,9 +1,10 @@
 # confidence: high — one changed class (NonAnonymousSendCommand); its constructor changed, it is injected directly by one controller and resolved by one Admin job (git grep at SHA)
+# changed 2026-12-10: removed 10 routes/entries reached only through dependency-only constructor changes (NonAnonymousSendCommand), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: NonAnonymousSendCommand ctor (+ IEventService, IFeatureService) + SaveSendAsync (logs a user event on create) + new LogSendCreatedEventAsync/ResolveSendCreatedEventType;
 #   EventType (6 new members, only used by the new code); FeatureFlagKeys.SendEventLogging (new const, only read by the new code).
 # SaveSendAsync is also called by SaveFileSendAsync and ConfirmFileSize inside the command.
 
-# --- Api SendsController (injects INonAnonymousSendCommand; ctor changed -> every action)
+# --- Api SendsController (injects INonAnonymousSendCommand)
 # Direct: Post/Put/PutRemovePassword/PutRemoveAuth -> SaveSendAsync; PostFile -> SaveFileSendAsync -> SaveSendAsync; AzureValidateFile -> ConfirmFileSize -> SaveSendAsync
 POST /sends  [Api]
 PUT /sends/{id}  [Api]
@@ -11,16 +12,6 @@ PUT /sends/{id}/remove-password  [Api]
 PUT /sends/{id}/remove-auth  [Api]
 POST /sends/file/v2  [Api]
 POST /sends/file/validate/azure  [Api]
-# via constructor (these call other members of the command, or none)
-POST /sends/access/{id}  [Api]
-POST /sends/{encodedSendId}/access/file/{fileId}  [Api]
-GET /sends/{id}  [Api]
-GET /sends  [Api]
-POST /sends/access/  [Api]
-POST /sends/access/file/{fileId}  [Api]
-GET /sends/{id}/file/{fileId}  [Api]
-POST /sends/{id}/file/{fileId}  [Api]
-DELETE /sends/{id}  [Api]
+# dropped: the other 9 SendsController actions (access, get, list, file download/upload url, delete), reached only via the dependency-only ctor change
 
-# --- Admin: DeleteSendsJob resolves INonAnonymousSendCommand (constructor) and calls DeleteSendAsync
-entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]
+# dropped: entry DeleteSendsJob.ExecuteJobAsync (resolves the command and calls the unchanged DeleteSendAsync; ctor only)

@@ -1,6 +1,5 @@
-# confidence: medium — every change is a swap of the injected IFeatureService type (Bit.Core.Services -> Bitwarden.Server.Sdk.Features) or of the
-#   RequireFeature attribute type, so the reach is constructor/attribute-only; the fan-out comes from PriceIncreaseScheduler, whose members are called from
-#   ~10 billing services (each enumerated by grep at SHA), including SubscriberService.CancelSubscription (user/org deletion paths)
+# confidence: medium — every change is a swap of the injected IFeatureService type (Bit.Core.Services -> Bitwarden.Server.Sdk.Features) or of the RequireFeature attribute type; only the attribute swaps reach routes
+# changed 2026-12-10: removed 45 routes/entries reached only through dependency-only constructor changes (OrganizationPlanMigrationCohortAssignmentsController, OrganizationPlanMigrationCohortsController, OrganizationSponsorshipsController, GetOrganizationWarningsQuery, UpdateOrganizationLicenseCommand, SubscriptionUpdatedHandler, UpcomingInvoiceHandler, SendInvoicePriceMigrationJob, PriceIncreaseScheduler), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members (constructor dependency type changed unless noted):
 #   Admin OrganizationPlanMigrationCohortAssignmentsController, Admin OrganizationPlanMigrationCohortsController (primary ctors; via using swap);
 #   Api OrganizationSponsorshipsController ctor; AccountBillingVNextController.GetApplicableDiscountsAsync and
@@ -8,78 +7,13 @@
 #   Billing SendInvoicePriceMigrationJob, SubscriptionUpdatedHandler, UpcomingInvoiceHandler; Core UpdateOrganizationLicenseCommand,
 #   GetOrganizationWarningsQuery, PriceIncreaseScheduler.
 
-# --- Admin cohort controllers: ctor -> every action
-GET /migration-cohort-assignments  [Admin]
-POST /migration-cohort-assignments  [Admin]
-GET /migration-cohorts  [Admin]
-GET /migration-cohorts/create  [Admin]
-POST /migration-cohorts/create  [Admin]
-GET /migration-cohorts/{id:guid}  [Admin]
-GET /migration-cohorts/{id:guid}/export  [Admin]
-POST /migration-cohorts/{id:guid}  [Admin]
-POST /migration-cohorts/{id:guid}/delete  [Admin]
-
-# --- Api OrganizationSponsorshipsController: ctor -> every action (RedeemSponsorship also -> SetUpSponsorshipCommand -> PriceIncreaseScheduler.Release)
-POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
-POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
-POST /organization/sponsorship/validate-token  [Api]
-POST /organization/sponsorship/redeem  [Api]
-POST /organization/sponsorship/sync  [Api]
-DELETE /organization/sponsorship/{sponsoringOrganizationId}  [Api]
-POST /organization/sponsorship/{sponsoringOrganizationId}/delete  [Api]
-DELETE /organization/sponsorship/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
-DELETE /organization/sponsorship/sponsored/{sponsoredOrgId}  [Api]
-POST /organization/sponsorship/sponsored/{sponsoredOrgId}/remove  [Api]
-GET /organization/sponsorship/{sponsoringOrgId}/sync-status  [Api]
-GET /organization/sponsorship/{sponsoringOrgId}/sponsored  [Api]
-
 # --- Api billing vNext: attribute type ([Bitwarden.Server.Sdk.Features.RequireFeature])
 GET /account/billing/vnext/discounts  [Api]
 GET /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer  [Api]
 # also RedeemAnnualUpgradeOfferCommand.Run -> PriceIncreaseScheduler.ReleaseSchedule
 POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]
-# GetWarningsAsync -> IGetOrganizationWarningsQuery.Run (ctor changed)
-GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]
 
-# --- Api self-hosted license: UpdateLicenseAsync / SyncLicenseAsync -> IUpdateOrganizationLicenseCommand.UpdateLicenseAsync (ctor changed)
-POST /organizations/licenses/self-hosted/{id}  [Api]
-POST /organizations/licenses/self-hosted/{id}/sync  [Api]
-
-# --- Billing host
-# StripeController.PostWebhook -> StripeEventProcessor -> SubscriptionUpdatedHandler / UpcomingInvoiceHandler (ctors changed; both also call PriceIncreaseScheduler,
-#   UpcomingInvoiceHandler also BusinessPlanMigrationCoordinator -> ScheduleForSubscription)
-POST /stripe/webhook  [Billing]
-# SendInvoicePriceMigrationJob (ctor changed; -> BusinessPlanMigrationCoordinator -> PriceIncreaseScheduler)
-entry SendInvoicePriceMigrationJob.ExecuteJobAsync  [Quartz job]
-# JobsController.RunJobAsync -> JobsHostedService.TriggerJobNowAsync<SendInvoicePriceMigrationJob>
-POST /jobs/run/{jobName}  [Billing]
-
-# --- PriceIncreaseScheduler (ctor changed): every route calling one of its members
-# UpgradePremiumToOrganizationCommand.Run -> Release
-POST /account/billing/vnext/upgrade  [Api]
-# ReinstateSubscriptionCommand.Run -> ScheduleForSubscription (Api Billing OrganizationsController.PostReinstate, AccountBillingVNextController.ReinstateSubscriptionAsync)
-POST /organizations/{id:guid}/reinstate  [Api]
-POST /account/billing/vnext/subscription/reinstate  [Api]
-# Billing OrganizationsController.PostUpgrade -> UpgradeOrganizationPlanCommand.UpgradePlanAsync -> UpgradeOrganizationPlanVNextCommand.Run -> Release
-POST /organizations/{id:guid}/upgrade  [Api]
-# ProviderBillingService.AddExistingOrganization -> Release
-POST /providers/{providerId:guid}/clients/existing  [Api]
-POST /Providers/AddExistingOrganization  [Admin]
-# SubscriberService.CancelSubscription -> CancelSubscriptionImmediatelyAsync -> Release
-#   Billing OrganizationsController.PostCancel; Billing AccountsController.PostCancelAsync
-POST /organizations/{id}/cancel  [Api]
-POST /accounts/cancel  [Api]
-#   OrganizationDeleteCommand.DeleteAsync <- Api OrganizationsController.Delete / PostDeleteRecoverToken
-DELETE /organizations/{id}  [Api]
-POST /organizations/{id}/delete-recover-token  [Api]
-#   DeleteClaimedOrganizationUserAccountCommand.CancelPremiumsAsync <- DeleteUserAsync / DeleteManyUsersAsync
-DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
-DELETE /organizations/{orgId}/users/delete-account  [Api]
-#   UserService.DeleteAsync <- Auth AccountsController.Delete (+ obsolete PostDelete alias) and PostDeleteRecoverToken (DeleteAsync(user, token))
-DELETE /accounts  [Api]
-POST /accounts/delete  [Api]
-POST /accounts/delete-recover-token  [Api]
-# SubscriberService.ResumeFromUnpaidCancellationAsync / ScheduleUnpaidCancellationAsync -> ScheduleForSubscription / Release (Admin Edit POSTs)
-POST /Organizations/Edit  [Admin]
-POST /Providers/Edit  [Admin]
-POST /Users/Edit  [Admin]
+# dropped (dependency-only ctor changes): every action of the two Admin cohort controllers and of OrganizationSponsorshipsController;
+#   GET .../billing/vnext/warnings (GetOrganizationWarningsQuery); self-hosted license update/sync (UpdateOrganizationLicenseCommand);
+#   Billing POST /stripe/webhook (SubscriptionUpdatedHandler, UpcomingInvoiceHandler), SendInvoicePriceMigrationJob and POST /jobs/run/{jobName};
+#   and every route calling a PriceIncreaseScheduler member (upgrade, reinstate, cancel, org/user/account deletion, provider clients, Admin Edit POSTs)

@@ -30,9 +30,13 @@ if *some* request to it can execute the changed code. Follow:
   `WidgetRepository`)
 - actions that call other actions (obsolete aliases), base-controller actions exposed by derived controllers
 - attributes: a changed attribute class affects the actions/controllers it decorates (and via parameters)
-- **constructors**: a changed constructor of a DI-resolved service reaches every route that uses the type (calls any
-  of its members), because a broken constructor or DI registration breaks every resolution. Same for a changed
-  primary constructor. For a controller's constructor: all of that controller's actions.
+- **constructors** (rule since 2026-12-10): a constructor change that only adds, removes, swaps or renames injected
+  dependencies (parameters stored in fields or properties, a primary constructor's parameter list, `?? throw` guards)
+  reaches **nothing** by itself: the members that use a new dependency changed too and are traced on their own, and a
+  broken DI registration is left to DI validation (`ValidateOnBuild`), not to e2e test selection. Don't list a
+  controller's other actions, or a service's other callers, because of such a change. A constructor with logic
+  (computing, validating, copying data, calling anything) reaches every route that creates or uses the type, like any
+  changed member: a model's constructor wherever the model is built or bound, a service's wherever it's resolved.
 - **model binding and serialization**: a changed request model (property, validation, `IValidatableObject.Validate`,
   ctor) reaches every action that binds it (parameter type, also nested inside another bound model). A changed
   response model reaches every action that returns it (directly or nested).

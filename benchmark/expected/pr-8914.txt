@@ -1,13 +1,10 @@
-# confidence: high — single removed minimal-API route wired only in Api (Startup.cs:226/324, #if !OSS); ctor-only routes medium
+# confidence: high — single removed minimal-API route wired only in Api (Startup.cs:226/324, #if !OSS)
+# changed 2026-12-10: removed 5 routes/entries reached only through dependency-only constructor changes (AccessRuleEndpointsHandler), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # PR 8914 (5985791d2a): remove bypassable-ciphers endpoint. No controller routes are affected.
 
 # Minimal API (group prefix from PamEndpointsExtensions.cs:25)
 minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}/bypassable-ciphers  [Api]
-minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]  # via handler ctor only
-minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # via handler ctor only
-minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]  # via handler ctor only
-minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # via handler ctor only
-minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]  # via handler ctor only
+# dropped: the other 5 access-rules routes (GET all, GET {id}, POST, PUT, DELETE), reached only via the dependency-only AccessRuleEndpointsHandler ctor change
 
 # Startup wiring: AddPamServices (DI line removed) and MapAccessRuleEndpoints via MapPamEndpoints (route removed)
 entry Startup.ConfigureServices  [startup]

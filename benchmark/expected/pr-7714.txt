@@ -1,4 +1,5 @@
 # confidence: medium — rename-only refactor (…Validator -> …Handler types, fields, ctor parameters, DI registrations); no logic change, but every renamed constructor/type is a changed member, so callers are traced; all enumerated by grep at SHA
+# changed 2026-12-10: removed 8 routes/entries reached only through dependency-only constructor changes (Admin OrganizationsController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: AutomaticUserConfirmationPolicyEnforcementValidator -> …Handler (+ interface), AutomaticUserConfirmationOrganizationPolicyComplianceValidator -> …Handler
 #   (+ interface, IsOrganizationCompliantAsync signature, …ValidatorRequest -> …HandlerRequest); ctors + call sites in AcceptOrgUserCommand, ConfirmOrganizationUserCommand,
 #   RestoreOrganizationUserCommand (v1), AutomaticallyConfirmOrganizationUsersValidator, AutomaticUserConfirmationPolicyEventHandler, Admin OrganizationsController;
@@ -44,17 +45,10 @@ POST /organizations/{orgId}/domain/{id}/verify  [Api]
 # ValidateOrganizationDomainJob -> OrganizationDomainService.ValidateOrganizationsDomainAsync -> SystemVerifyOrganizationDomainAsync -> SaveAsync
 entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
 
-# --- Admin OrganizationsController: ctor changed (renamed IAutomaticUserConfirmationOrganizationPolicyComplianceHandler) -> every action;
+# --- Admin OrganizationsController: ctor change is a dependency rename only, so its other 8 actions (Index, View, GET Edit, Delete,
+#   DeleteInitiation, TriggerBillingSync, ResendOwnerInvite, UnlinkOrganizationFromProvider) were dropped;
 #   Edit POST -> CheckOrganizationPolicyComplianceAsync -> IsOrganizationCompliantAsync (conventional routing)
-ANY /Organizations/Index  [Admin]
-ANY /Organizations/View  [Admin]
-ANY /Organizations/Edit  [Admin]
 POST /Organizations/Edit  [Admin]
-POST /Organizations/Delete  [Admin]
-POST /Organizations/DeleteInitiation  [Admin]
-ANY /Organizations/TriggerBillingSync  [Admin]
-POST /Organizations/ResendOwnerInvite  [Admin]
-POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
 
 # --- Startup: AddPolicyServices registrations renamed <- SharedWeb AddBaseServices <- each host's Startup.ConfigureServices
 entry Startup.ConfigureServices  [startup, Api]

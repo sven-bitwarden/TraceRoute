@@ -1,4 +1,5 @@
 # confidence: high — AcceptOrganizationInviteLinkCommand has one consumer (OrganizationUsersController.AcceptInviteLink); the new validator is used only by that command; grepped at SHA
+# changed 2026-12-10: removed 40 routes/entries reached only through dependency-only constructor changes (AcceptOrganizationInviteLinkCommand, AcceptInviteLinkMembershipValidator), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: AcceptOrganizationInviteLinkCommand (primary ctor deps changed; AcceptAsync, AcceptExistingInviteAsync, new IsAccountRecoveryAutoEnrollEnabledAsync,
 #   removed ValidateExistingMembershipStatus/ValidateFreeOrganizationAdminLimitAsync), AcceptInviteLinkMembershipValidator + IAcceptInviteLinkMembershipValidator +
 #   AcceptInviteLinkMembershipValidationRequest (new), OrganizationServiceCollectionExtensions DI registration of the validator.
@@ -6,45 +7,5 @@
 # OrganizationUsersController.AcceptInviteLink -> IAcceptOrganizationInviteLinkCommand.AcceptAsync -> IAcceptInviteLinkMembershipValidator.ValidateAsync
 POST /organizations/users/invite-link/accept  [Api]
 
-# --- via ctor only (DI activation): OrganizationUsersController injects IAcceptOrganizationInviteLinkCommand, whose constructor and dependency graph
-#     (new IAcceptInviteLinkMembershipValidator registration) changed, so activating the controller for any action constructs it.
-GET /organizations/{orgId}/users/{id}  [Api]
-GET /organizations/{orgId}/users/mini-details  [Api]
-GET /organizations/{orgId}/users  [Api]
-GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
-POST /organizations/{orgId}/users/account-recovery-details  [Api]
-POST /organizations/{orgId}/users/invite  [Api]
-POST /organizations/{orgId}/users/reinvite  [Api]
-POST /organizations/{orgId}/users/{id}/reinvite  [Api]
-POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
-POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
-POST /organizations/{orgId}/users/{id}/confirm  [Api]
-POST /organizations/{orgId}/users/confirm  [Api]
-POST /organizations/{orgId}/users/public-keys  [Api]
-PUT /organizations/{orgId}/users/{id}  [Api]
-PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
-PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
-DELETE /organizations/{orgId}/users/{id}  [Api]
-POST /organizations/{orgId}/users/{id}/remove  [Api]
-DELETE /organizations/{orgId}/users  [Api]
-POST /organizations/{orgId}/users/remove  [Api]
-DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
-POST /organizations/{orgId}/users/{id}/delete-account  [Api]
-DELETE /organizations/{orgId}/users/delete-account  [Api]
-POST /organizations/{orgId}/users/delete-account  [Api]
-PUT /organizations/{orgId}/users/{id}/revoke  [Api]
-PUT /organizations/{orgId}/users/revoke-self  [Api]
-PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
-PUT /organizations/{orgId}/users/revoke  [Api]
-PATCH /organizations/{orgId}/users/revoke  [Api]
-PUT /organizations/{orgId}/users/{id}/restore  [Api]
-PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
-PATCH /organizations/{orgId}/users/{id}/restore  [Api]
-PUT /organizations/{orgId}/users/restore  [Api]
-PATCH /organizations/{orgId}/users/restore  [Api]
-PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
-POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
-GET /organizations/{orgId}/users/pending-auto-confirm  [Api]
-POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
-POST /organizations/users/invite-link/confirm  [Api]
-POST /organizations/users/invite-link/invite  [Api]
+# dropped: the other 40 OrganizationUsersController actions, reached only via DI activation of IAcceptOrganizationInviteLinkCommand
+#   (dependency-only primary ctor change; the new AcceptInviteLinkMembershipValidator's ctor only stores dependencies too)

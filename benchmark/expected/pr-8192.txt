@@ -1,17 +1,16 @@
-# confidence: high — changes are confined to Api's SendsController (ctor gained IFeatureService, so all its actions), the Send request/response models and SendUtilities.InferAuthType; every user of those types was enumerated by grep at SHA
+# confidence: high — changes are confined to Api's SendsController, the Send request/response models and SendUtilities.InferAuthType; every user of those types was enumerated by grep at SHA
+# changed 2026-12-10: removed 4 routes/entries reached only through dependency-only constructor changes (SendsController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 # Changed members: SendsController ctor + Get/GetAll/AccessUsingAuth/Post/Put; SendRequestModel.Data (type now SendDataModel), UpdateSend, ToSendBase (Item auth check), ToSendItemData (new);
 #   SendResponseModel ctor + Data; SendAccessResponseModel ctor + Data; SendDataModel (new); SendUtilities.InferAuthType; SendItemData, SendEncryptionType (new, Core).
 # excluded: MultipartFormDataHelper.GetSendFileAsync deserializes SendRequestModel but has no production callers (dead).
 
-# --- SendsController: ctor changed (new IFeatureService dependency) -> every action; most also bind/return the changed models
-POST /sends/file/validate/azure  [Api]
+# --- SendsController: actions that changed or bind/return the changed models (dropped: AzureValidateFile, GetSendFileDownloadDataUsingAuth, PostFileForExistingSend, Delete,
+#     once listed only because the ctor gained IFeatureService (dependency-only))
 # Get/GetAll: new feature-flag filter + SendResponseModel ctor (Item branch, InferAuthType)
 GET /sends/{id}  [Api]
 GET /sends  [Api]
 # AccessUsingAuth: new Item/flag check + SendAccessResponseModel ctor
 POST /sends/access  [Api]
-# ctor only
-POST /sends/access/file/{fileId}  [Api]
 # Post/Put: changed checks, bind SendRequestModel (Data is now SendDataModel), ToSend/UpdateSend -> ToSendItemData, SendResponseModel
 POST /sends  [Api]
 PUT /sends/{id}  [Api]
@@ -19,13 +18,9 @@ PUT /sends/{id}  [Api]
 POST /sends/file/v2  [Api]
 # RenewFileUpload: returns SendFileUploadDataResponseModel with SendResponseModel
 GET /sends/{id}/file/{fileId}  [Api]
-# ctor only
-POST /sends/{id}/file/{fileId}  [Api]
 # PutRemovePassword/PutRemoveAuth: return SendResponseModel
 PUT /sends/{id}/remove-password  [Api]
 PUT /sends/{id}/remove-auth  [Api]
-# ctor only
-DELETE /sends/{id}  [Api]
 
 # --- Sync: SyncResponseModel ctor -> new SendResponseModel(s) for every send
 GET /sync  [Api]

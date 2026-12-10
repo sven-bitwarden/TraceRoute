@@ -1,6 +1,7 @@
 # confidence: medium — new minimal-API route plus a shared-group extraction are clear; the wider set comes from response-model serialization
+# changed 2026-12-10: removed 9 routes/entries reached only through dependency-only constructor changes (Billing OrganizationsController, PlansController), constructor rule of 2026-12-10; prompted by TraceRoute's output: no
 #   (PlanResponseModel gains a PrivilegedControls property, nested in OrganizationResponseModel / OrganizationSubscriptionResponseModel / PendingAnnualUpgradeResponseModel)
-#   and from two controller ctor changes. All producers of the response models enumerated by grep at SHA.
+#   (two controller ctor changes are dependency-only and reach nothing more). All producers of the response models enumerated by grep at SHA.
 # Changed members: OrganizationResponseModel ctor (new includePrivilegedControlsPlanFeatures), OrganizationSubscriptionResponseModel ctors + PamSeatMinimum (new);
 #   PlanResponseModel ctor (includePrivilegedControls) + PrivilegedControls property + PrivilegedControlsPlanFeaturesResponseModel (new);
 #   Billing OrganizationsController primary ctor (new SDK IFeatureService) + GetSubscription, IsOnPamSalesInitiatedTrial (removed private);
@@ -25,21 +26,14 @@ entry Startup.Configure  [startup, Api]
 # DI: AddOrganizationSubscriptions registers the new handler and query
 entry Startup.ConfigureServices  [startup, Api]
 
-# --- Billing OrganizationsController: GetSubscription changed; primary ctor changed, so every action (ctor) ---
+# --- Billing OrganizationsController: GetSubscription changed ---
 GET /organizations/{id:guid}/subscription  [Api]
-GET /organizations/{id:guid}/license  [Api]
-POST /organizations/{id:guid}/upgrade  [Api]
-POST /organizations/{id}/sm-subscription  [Api]
-POST /organizations/{id:guid}/subscription  [Api]
-POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
-POST /organizations/{id:guid}/seat  [Api]
-POST /organizations/{id}/cancel  [Api]
-POST /organizations/{id:guid}/reinstate  [Api]
+# dropped: the controller's other 8 actions (license, upgrade, sm-subscription, subscription, subscribe-secrets-manager, seat, cancel, reinstate),
+#   reached only via the dependency-only primary ctor change (+IFeatureService); none returns a changed response model
 
-# --- PlansController: Get changed (PlanResponseModel with includePrivilegedControls); primary ctor changed ---
+# --- PlansController: Get changed (PlanResponseModel with includePrivilegedControls) ---
 GET /plans  [Api]
-# ctor only
-GET /plans/premium  [Api]
+# dropped: GET /plans/premium (via the dependency-only primary ctor change only)
 
 # --- serialization: actions returning OrganizationResponseModel (ctor changed; nested PlanResponseModel gains PrivilegedControls) ---
 # AdminConsole OrganizationsController

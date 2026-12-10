@@ -10,9 +10,10 @@ lines of non-test, non-migration C#. Each PR's expected ingress was worked out b
 Blind means every expected file was written before its author saw TraceRoute's output, and nothing was added
 afterwards just because the tool listed it. The labelling brief, given to every labeller, is `LABELLING.md`. It fixes
 the rules:
-- A route reached only through model binding, serialization, an attribute, a constructor, SQL or a framework callback
-  counts, tagged with a comment saying which. Draws 2-4 left constructor paths out when the constructor only stores
-  dependencies; draws 5-10 count them, since DI constructing a broken service breaks every use of it.
+- A route reached only through model binding, serialization, an attribute, a constructor with logic, SQL or a
+  framework callback counts, tagged with a comment saying which. A constructor change that only adds, removes or swaps
+  injected dependencies reaches nothing: DI validation catches a broken registration (rule since 2026-12-10; every
+  label was brought in line with it, see "Label changes" below).
 - A changed stored procedure, function, view or table reaches routes through the Dapper method that names it
   (`# via SQL`). A Migrator script or EF migration that only mirrors a `src/Sql` change adds nothing.
 - Middleware is one entry point (`entry X.Invoke  [middleware]`), not every route in the host. It runs on every
