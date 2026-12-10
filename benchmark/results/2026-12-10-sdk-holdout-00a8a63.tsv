@@ -1,0 +1,17 @@
+# tool 00a8a63, suite holdout, scored 2026-12-10
+pr	group	routes_ok	routes_missed	routes_false	entries_ok	entries_missed	entries_extra	silent_misses	untraced	ignored	hosts_wide	seconds
+1312	draw sdk-holdout	5	1	41	0	0	1	1	0	45	1	2
+1674	draw sdk-holdout	0	0	0	0	0	1	0	0	13	0	1
+1365	draw sdk-holdout	2	0	0	0	0	0	0	0	2	0	1
+1562	draw sdk-holdout	21	0	0	0	0	0	0	0	1	0	0
+1812	draw sdk-holdout	256	10	234	0	0	3	0	1	30	0	2
+1148	draw sdk-holdout	84	0	11	0	0	1	0	0	8	1	1
+1531	draw sdk-holdout	0	0	21	0	0	1	0	0	10	0	1
+1742	draw sdk-holdout	1	0	0	0	0	0	0	0	3	0	1
+1421	draw sdk-holdout	88	0	5	0	0	0	0	0	4	0	1
+1184	draw sdk-holdout	2	0	0	0	0	0	0	1	2	0	1
+1567	draw sdk-holdout	122	0	8	0	0	0	0	0	39	0	2
+1608	draw sdk-holdout	0	2	9	0	0	1	0	1	21	0	1
+1195	draw sdk-holdout	1	0	0	0	0	0	0	0	2	0	1
+1202	draw sdk-holdout	160	0	211	0	0	2	0	0	111	2	2
+1396	draw sdk-holdout	4	0	0	0	0	0	0	0	3	0	1

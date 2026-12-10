@@ -185,3 +185,21 @@ Both are fixed: only `.csproj` projects are loaded, and Aspire app hosts are lef
 - 37 non-C# files (11 PRs)
 - 12 type declarations not traced (8 PRs)
 - 9 files outside the loaded solution (3 PRs)
+
+## SDK results (sdk-internal)
+
+`benchmark/sdk` holds 35 tuning PRs and `benchmark/sdk/holdout` 15, drawn from sdk-internal's 2026 history (no bots,
+no PRs that only touch CI or docs). They were labelled blind from `sdk/LABELLING.md`. "Routes" here are exports
+(`Type.method  [wasm|uniffi]`). Run them with `JOBS=3 benchmark/run.sh <sdk-repo> <out> benchmark/sdk`.
+Times are warm: a cold base commit takes 50-150 s to index, then about 1 s.
+
+| Date | Change | Exports ok/missed/false | Precision | Recall | Silent misses | Slowest PR |
+|---|---|---|---|---|---|---|
+| 2026-12-10 | First blind score, tuning (source at d6524e1) ([per PR](results/2026-12-10-sdk-tuning-d6524e1.tsv)) | 977/21/5116 | 16% | 98% | 4 | 91 s (cold) |
+| 2026-12-10 | Cargo: only modified dependencies, item-defining macro calls (b1b50a7), tuning | 977/21/3412 | 22% | 98% | 10 | 2 s |
+| 2026-12-10 | Dispatch through dyn, generic code with one impl, and blanket adapters, without the self type; methods of `#[wasm_export]` impls; added `dyn` impls ([per PR](results/2026-12-10-sdk-tuning-00a8a63.tsv)) | 989/9/2337 | 30% | 99% | 7 | 2 s |
+| 2026-12-10 | Same, **holdout**, totals only ([per PR](results/2026-12-10-sdk-holdout-00a8a63.tsv)) | 746/13/540 | 58% | 98% | 1 | 2 s |
+
+The silent-miss count went up from 4 to 10 at b1b50a7 because the Cargo rules stopped widening: those PRs had been
+"found" by the whole-binding `*` from a lock-file refresh. The holdout's first run (b1b50a7, mixed with a rebuild during
+the run) scored 746/13/866; only its totals were read.
