@@ -1,0 +1,11 @@
+# confidence: high — three controller actions changed directly; the query/repository/SQL changes have a single caller (GetLatestOrganizationReportAsync action), grepped at bb5516e4aa
+# Changed members: OrganizationReportsController.GetLatestOrganizationReportAsync (V2 flag picks ReadLatest vs GetLatest), UploadReportFileAsync (+ Validated guard),
+#   DownloadReportFileAsync (+ V2 Validated guard); GetOrganizationReportQuery.ReadLatestOrganizationReportAsync (new) + IGetOrganizationReportQuery;
+#   IOrganizationReportRepository.ReadLatestByOrganizationIdAsync (new; Dapper + EF impls); EF OrganizationReportRepository.GetLatestByOrganizationIdAsync (skip empty ReportData);
+#   SQL OrganizationReport_GetLatestByOrganizationId (skip empty ReportData), OrganizationReport_ReadLatestByOrganizationId (new). Migrator script mirrors src/Sql.
+
+# --- direct action changes + GetOrganizationReportQuery.Get/ReadLatestOrganizationReportAsync -> repository (EF changed; Dapper via SQL) ---
+# also via SQL: OrganizationReport_GetLatestByOrganizationId <- Dapper GetLatestByOrganizationIdAsync <- GetLatestOrganizationReportAsync (query) <- this action only
+GET /reports/organizations/{organizationId}/latest  [Api]
+POST /reports/organizations/{organizationId}/{reportId}/file  [Api]
+GET /reports/organizations/{organizationId}/{reportId}/file/download  [Api]

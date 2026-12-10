@@ -1,0 +1,17 @@
+# confidence: high — two changed services, each with exactly two controller callers (git grep at SHA); UserService is the only IUserService implementation
+# Changed members: SsoJitProvisionFinishController.FinishJitProvisionForKeyConnectorAsync (new action), ThrowIfAccountKeysInitialized (new, private; now also
+#   used by FinishJitProvisionForPasswordAsync, with IsNullOrWhiteSpace instead of != null), ctor (dependency added only: no route by itself);
+#   SsoJitProvisionFinishSetKeyConnectorKeyRequestModel (new, bound only by the new action);
+#   ISetKeyConnectorKeyCommand/SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync (new acceptOrganizationInvite param, org-user lookup, AcceptOrgUserAsync),
+#   GetOrganizationUserAsync (new, private), SetKeyConnectorKeyCommand ctor (dependencies added only);
+#   IUserService/UserService.SetKeyConnectorKeyAsync (new param, org-user lookup, AcceptOrgUserAsync instead of AcceptOrgUserByOrgSsoIdAsync).
+
+# --- SsoJitProvisionFinishController [Route("sso-jit-provision-finish")]
+# new action -> ISetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync (V2) / IUserService.SetKeyConnectorKeyAsync (V1), ThrowIfAccountKeysInitialized
+POST /sso-jit-provision-finish/key-connector  [Api]
+# existing action now calls ThrowIfAccountKeysInitialized (changed check: empty/whitespace keys no longer count as initialized)
+POST /sso-jit-provision-finish/password  [Api]
+
+# --- AccountsKeyManagementController [Route("accounts")]
+# PostSetKeyConnectorKeyAsync -> SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync (V2) / UserService.SetKeyConnectorKeyAsync (V1); both changed bodies
+POST /accounts/set-key-connector-key  [Api]

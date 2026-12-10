@@ -1,0 +1,8 @@
+# confidence: high — one changed method on a single-implementation validator with one command caller and one controller action (git grep at SHA)
+# Changed members: ConfirmOrganizationInviteLinkValidator.ValidateAsync (now delegates to InviteLinkRules.ValidateEligibility / ValidateConfirmMembershipStatus),
+#   ToConfirmValidationError (new, private), ValidateExistingMembershipStatus (removed, private). IConfirmOrganizationInviteLinkValidator change is doc comment only.
+#   InviteLinkRules itself did not change.
+
+# OrganizationUsersController.ConfirmInviteLink -> IConfirmOrganizationInviteLinkCommand.ConfirmAsync (ConfirmOrganizationInviteLinkCommand)
+#   -> IConfirmOrganizationInviteLinkValidator.ValidateAsync (ConfirmOrganizationInviteLinkValidator, the changed method)
+POST /organizations/users/invite-link/confirm  [Api]

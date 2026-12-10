@@ -1,0 +1,46 @@
+# confidence: medium — mechanical swap of Bit.Core.Services.IFeatureService for Bitwarden.Server.Sdk.Features.IFeatureService; most changes are dependency-only constructor swaps (nothing),
+#   kept are the attribute swap, three Razor @inject swaps, and the static helpers / entity method whose IFeatureService parameter type changed; callers grepped at 8901476865
+# Changed members: ctor/field type swaps (constructor rule: reach nothing): RemoveOrganizationFromProviderCommand, Scim PostUserCommand, Admin OrganizationsController,
+#   Api Public OrganizationController (AdminConsole), CreateCollectionCommand, RemoveOrganizationUserCommand, SavePolicyCommand, SingleOrgPolicyEventHandler,
+#   OrganizationDomainService, OrganizationService; using swaps that only retype injected deps (also nothing): BulkCollectionAuthorizationHandler, CollectionAuthorizationHandler,
+#   OrganizationSubscriptionUpdateJob, BulkUpdateOrganizationSubscriptionsCommand, SendControlsSyncPolicyEvent.
+#   Reaching: OrganizationUsersController.ConfirmInviteLink ([RequireFeature] now the SDK attribute); BillingHelpers.AdjustStorageAsync (IFeatureService parameter now SDK type, via using swap);
+#   CollectionTerminology.Plural(IFeatureService) (parameter now SDK type) + new obsolete Plural(Bit.Core.Services.IFeatureService);
+#   Organization.UpdateFromLicense (SDK-typed overload, new obsolete Core-typed overload, body moved to private UpdateFromLicense(license));
+#   Admin views Organizations/_ViewInformation.cshtml, Providers/Create.cshtml, Shared/_OrganizationForm.cshtml (@inject type).
+
+# --- attribute: [Bitwarden.Server.Sdk.Features.RequireFeature(InviteLinkAutoConfirm)]
+POST /organizations/users/invite-link/confirm  [Api]
+
+# --- BillingHelpers.AdjustStorageAsync <- OrganizationService.AdjustStorageAsync <- IOrganizationService.AdjustStorageAsync
+POST /organizations/{id}/storage  [Api]
+# Billing Public OrganizationController.PostSubscriptionAsync -> AdjustStorageAsync
+PUT /public/organization/subscription  [Api]
+
+# --- CollectionTerminology.Plural(featureService) callers
+# CreateCollectionCommand.CreateAsync <- CollectionsController.Post
+POST /organizations/{orgId}/collections  [Api]
+# UpgradeOrganizationPlanCommand.UpgradePlanAsync <- Billing OrganizationsController.PostUpgrade
+POST /organizations/{id:guid}/upgrade  [Api]
+# ImportCiphersCommand.ImportIntoOrganizationalVaultAsync <- ImportCiphersController.PostImportOrganization
+POST /ciphers/import-organization  [Api]
+# Admin OrganizationsController.Edit (POST) also calls Plural(_featureService)
+POST /Organizations/Edit  [Admin]
+
+# --- Organization.UpdateFromLicense <- UpdateOrganizationLicenseCommand.UpdateLicenseAsync <- SelfHostedOrganizationLicensesController.UpdateLicenseAsync / SyncLicenseAsync
+POST /organizations/licenses/self-hosted/{id}  [Api]
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]
+
+# --- Admin Razor views (@inject type changed); conventional routing
+# Organizations/View.cshtml and Organizations/Edit.cshtml render the changed Organizations/_ViewInformation partial; Edit.cshtml also renders Shared/_OrganizationForm.cshtml
+#   (Providers/Edit, Providers/View, Users/* resolve "_ViewInformation" to their own folders' files, unchanged)
+ANY /Organizations/View  [Admin]
+ANY /Organizations/Edit  [Admin]
+# Providers/CreateOrganization.cshtml renders Shared/_OrganizationForm.cshtml (POST CreateOrganization only redirects)
+GET /Providers/CreateOrganization  [Admin]
+# Providers/Create.cshtml: GET Create and POST Create (returns View(model) on invalid model / unknown type)
+ANY /Providers/Create  [Admin]
+POST /Providers/Create  [Admin]
+
+# Dropped (dependency-only ctor type swaps, constructor rule): every route reaching only the swapped services' other members (e.g. Scim POST /v2/{organizationId}/users,
+#   collection authorization handlers, policy save routes, OrganizationSubscriptionUpdateJob, provider org removal, member removal, domain verification).

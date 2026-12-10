@@ -1,0 +1,9 @@
+# confidence: high — purely additive scaffolding: new tables/views/SPs, entities, value objects, repository interfaces with Dapper/EF implementations and DI registrations, and nothing calls any of it (git grep at SHA)
+# Changed members (all new): Core entities OrganizationPlanMigrationCohort / OrganizationPlanMigrationCohortAssignment, MigrationPathId enum, MigrationPath / MigrationPaths value objects,
+#   IOrganizationPlanMigrationCohortRepository / IOrganizationPlanMigrationCohortAssignmentRepository + Dapper and EF implementations (incl. GetByOrganizationIdAsync, EF ReplaceAsync overrides),
+#   their AddSingleton registrations in Dapper/EF ServiceCollectionExtensions, EF models + AutoMapper profiles, two IEntityTypeConfiguration classes,
+#   DatabaseContext.OrganizationPlanMigrationCohorts / OrganizationPlanMigrationCohortAssignments (new DbSets),
+#   src/Sql: tables OrganizationPlanMigrationCohort / ...Assignment, two views, nine stored procedures (named only by the new Dapper repositories); Migrator script and EF migrations mirror them.
+# No production code references either repository interface, so the new registrations reach nothing (DI-registration rule: a registration for a new service reaches only new code that calls it; there is none).
+# The EF configurations and DbSets only add the new entity types to the model; no existing query or entity is reconfigured. The new SPs/views are named only by the unused repositories (no SQL path).
+# The new FK ON DELETE CASCADE to [dbo].[Organization] applies to a table nothing writes, and no Organization delete SP or repository changed.

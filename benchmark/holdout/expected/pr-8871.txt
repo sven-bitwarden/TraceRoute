@@ -1,0 +1,14 @@
+# confidence: high — behaviour-preserving refactor confined to util/Seeder; the changed pipeline code runs only from the three SeederUtility CLI commands (git grep at 26057c620e; SeederApi does not use the recipe pipeline)
+# Changed members (moved/rewritten, no intended behaviour change): RecipeBuilderExtensions split into RecipeBuilder{Organization,Member,Collection,Cipher}Extensions (C# 14 extension blocks);
+#   SeederContextExtensions getters -> extension properties (Password, KdfIterations, Mangler, PasswordHasher, SeedReader, Settings, AttachmentStorageService, OrgNameOverride, OwnerEmailOverride, Progress);
+#   RecipeServiceCollectionExtensions.AddRecipe and AttachmentStorageServiceCollectionExtensions.AddAttachmentStorageService (extension blocks);
+#   RecipeExecutor.ExecuteAsync and the Execute bodies of the Create*/GeneratePersonalCiphers steps (call sites switched to the properties). SeederContext: doc comments only.
+# Static over-approximation lists what runs the rewritten code, though behaviour should be identical.
+
+# --- SeederUtility CLI: XCommand.ExecuteAsync -> new OrganizationRecipe/IndividualUserRecipe(d).SeedAsync -> RecipeOrchestrator (AddRecipe, PresetLoader, RecipeBuilder*Extensions)
+#     -> RecipeExecutor.ExecuteAsync -> steps' Execute (SeederContextExtensions properties). AddAttachmentStorageService is called from SeederUtility's ServiceCollectionExtension
+#     (registers IAttachmentStorageService, used by CreateCipherAttachmentsStep in the same commands).
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry IndividualCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]
+# SeederApi (POST /seed, POST /query) uses scenes/queries, not RecipeOrchestrator/SeederContext: not reached.

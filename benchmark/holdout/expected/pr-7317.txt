@@ -1,0 +1,23 @@
+# confidence: medium — the new route is certain; the startup entries follow the brief's literal "call to another registration helper / options setup" exception for
+#   AddExtendedCache + AddHttpClient (both in practice only feed the new query), and GET /config rests on the new flag const joining FeatureFlagKeys.GetAllKeys (reflection)
+# Changed members: ReportsController.GetPasskeyDirectoryAsync (new action), ReportsController ctor (swaps two unused dependencies for IGetPasskeyDirectoryQuery: dependency-only, reaches nothing by itself),
+#   PasskeyDirectoryResponseModel (new), PasskeyDirectoryEntry (new), GetPasskeyDirectoryQuery / IGetPasskeyDirectoryQuery (new),
+#   ReportingServiceCollectionExtensions.AddReportingServices (+ AddExtendedCache("PasskeyDirectory"), + AddHttpClient("PasskeyDirectoryHttpClient"),
+#   + AddScoped<IGetPasskeyDirectoryQuery, GetPasskeyDirectoryQuery>: registration of a new service, reaches only the new code),
+#   FeatureFlagKeys.PasskeyDirectoryReport (new const), README.md (doc only).
+
+# --- New action: ReportsController.GetPasskeyDirectoryAsync -> IGetPasskeyDirectoryQuery.GetPasskeyDirectoryAsync -> FetchPasskeyDirectoryAsync; returns PasskeyDirectoryResponseModel ---
+GET /reports/passkey-directory  [Api]
+
+# --- Flag key list: ServerSdkCompatibilityExtensions AddKnownFeatureFlags(FeatureFlagKeys.GetAllKeys()) reflects over the consts;
+#   ConfigController.GetConfigs -> ConfigResponseModel ctor -> featureService.GetAll() now includes "inno-passkey-directory-report" ---
+GET /config  [Api]
+
+# --- Startup: AddReportingServices gains AddExtendedCache (registration helper: keyed FusionCache, serializer, TryAdd shared Redis pieces) and AddHttpClient (framework options setup);
+#   it runs in Api Startup directly and in every host that calls SharedWeb AddBaseServices ---
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

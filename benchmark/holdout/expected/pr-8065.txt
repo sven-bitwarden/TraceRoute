@@ -1,0 +1,15 @@
+# confidence: high — two removed anonymous actions, one response model whose base class changed, and a command used only by a removed action; callers grepped at SHA and SHA^
+# Changed members: SendsController.Access and GetSendFileDownloadData (removed); SendsController ctor + _featureService field (IAnonymousSendCommand dropped,
+#   IFeatureService swapped from Bit.Core.Services to the SDK interface: dependency-only, so AccessUsingAuth / GetSendFileDownloadDataUsingAuth are not listed for it);
+#   SendAccessResponseModel (base class now Bit.HttpExtensions.ResponseModel instead of Bit.Core.Models.Api.ResponseModel: different ctor guard and JSON ordering attribute; doc comment);
+#   AnonymousSendCommand / IAnonymousSendCommand (removed; only caller was GetSendFileDownloadData) + its DI registration in SendServiceCollectionExtension (removed);
+#   FeatureFlagKeys.SendEmailOTP (removed; no readers at SHA^).
+
+# --- Removed actions (reached at SHA^)
+# SendsController.Access [AllowAnonymous]: returned SendAccessResponseModel
+POST /sends/access/{id}  [Api]
+# SendsController.GetSendFileDownloadData [AllowAnonymous] -> IAnonymousSendCommand.GetSendFileDownloadUrlAsync (removed registration reaches its caller, this action)
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]
+
+# --- Serialization: SendAccessResponseModel (base class changed) is returned only by AccessUsingAuth at SHA
+POST /sends/access/  [Api]

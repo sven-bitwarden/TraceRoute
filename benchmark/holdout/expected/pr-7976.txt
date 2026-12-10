@@ -1,0 +1,7 @@
+# confidence: medium — no behaviour change: the comb-guid algorithm moved verbatim from CoreHelpers into the new Data library's CombGuid, and CoreHelpers.GenerateComb() now delegates to it; the judgement call is not enumerating GenerateComb()'s fan-out (see below)
+# Changed members: CoreHelpers.GenerateComb() (body now => CombGuid.Generate(); [Obsolete] added), CoreHelpers.GenerateComb(Guid, DateTime) (internal, removed; only caller was GenerateComb() and tests),
+#   CombGuid.Generate() / Generate(Guid, DateTime) (new, identical algorithm and the same 1900-01-01 base date);
+#   ITableObject.cs and IRepository.cs moved to src/Libraries/Data unchanged (100% rename, same namespace); Core.csproj gains a ProjectReference to Data.csproj; slnx and lock files.
+# Not enumerated (judgement): GenerateComb() is called by every entity's SetNewId (User, Cipher, Folder, Send, Device, Event, Organization, OrganizationUser, Collection, Group, Policy,
+#   AuthRequest, SecretsManager entities, ...) and a few repositories/commands (72 call sites), so a strict static walk reaches practically every route that creates a row in every host
+#   (Api, Identity, Admin, Billing, Events, Scim, Sso, EventsProcessor). The generated values are produced by the same code, so, as with other identical-value refactors, no route is listed.

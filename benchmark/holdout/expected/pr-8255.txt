@@ -1,0 +1,12 @@
+# confidence: high — all new code is four new seeder scenes (picked up by AddScenes scanning) plus their factories/guard helpers; the one existing-code change is a registration-helper call in SeederApi Startup
+# Changed members: OrganizationProjectScene / OrganizationSecretScene / OrganizationServiceAccountScene / OrganizationAccessPolicyScene (new IScene types),
+#   ProjectSeeder / SecretSeeder / ServiceAccountSeeder / AccessPolicySeeder (new factories, called only by the new scenes),
+#   SeederRepositoryGuardExtensions (new, called only by the new scenes), SeederApi Startup.ConfigureServices (+ services.AddSecretsManagerEfRepositories()),
+#   SeederApi.csproj (new project reference), Seeds/docs/regression.md (doc only).
+
+# --- New scenes: registered by AddScenes scanning as keyed IScene; SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> IScene.SeedAsync -> new scene SeedAsync -> factories / guard extensions ---
+POST /seed  [SeederApi]  # dev-only
+
+# --- Startup: a call to another registration helper (AddSecretsManagerEfRepositories swaps the OSS Noop SM repositories for EF ones);
+#   at SHA nothing in SeederApi/Seeder calls the SM repositories except the new scenes, so the startup entry is the only extra item ---
+entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only

@@ -1,0 +1,10 @@
+# confidence: high — one new action with a new command chain; the other changes are doc comments only
+# Changed members: OrganizationInviteLinksController.UpdateInviteSupportConfirm (new action) and primary-ctor parameter IUpdateInviteSupportConfirmCommand (constructor rule: nothing),
+#   UpdateInviteSupportConfirmRequestModel (new, incl. ToCommandRequest), UpdateInviteSupportConfirmRequest (new record),
+#   IUpdateInviteSupportConfirmCommand / UpdateInviteSupportConfirmCommand.UpdateAsync + OrganizationHasInviteLinksAbilityAsync (new),
+#   TryAddScoped<IUpdateInviteSupportConfirmCommand, ...> (new registration; reaches only the new caller, traced below).
+# Doc-comment-only: CreateOrganizationInviteLinkRequestModel, RefreshOrganizationInviteLinkRequestModel, RefreshOrganizationInviteLinkRequest (no behaviour change).
+# Only caller of IUpdateInviteSupportConfirmCommand at 3a88797650 is the new action.
+
+# new action: UpdateInviteSupportConfirm -> UpdateInviteSupportConfirmRequestModel.ToCommandRequest -> UpdateInviteSupportConfirmCommand.UpdateAsync
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]

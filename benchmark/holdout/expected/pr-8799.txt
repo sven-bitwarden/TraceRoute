@@ -1,0 +1,34 @@
+# confidence: high — mostly deletions; the deleted commands/models had one consumer (PreviewInvoiceController, deleted), the flag removal touches three endpoint-group files, and PreviewOrganizationPlanChangeCommand has one handler and one route (git grep at SHA and SHA^)
+# Changed members: PreviewInvoiceController (deleted, 5 actions); request models OrganizationSubscriptionPurchaseRequest/PlanChangeRequest/UpdateRequest and
+#   Preview*TaxRequest/PreviewPremiumUpgradeProrationRequest (deleted, bound only by PreviewInvoiceController); PreviewOrganizationTaxCommand, PreviewPremiumTaxCommand,
+#   PreviewPremiumUpgradeProrationCommand + their interfaces and DI registrations (deleted; only injected by PreviewInvoiceController at SHA^);
+#   Core models OrganizationSubscriptionPurchase/PlanChange/Update (Billing.Organizations.Models), PremiumUpgradeProration (deleted; used only by the deleted code);
+#   InvoicingFeatureFlags.PM36631_PreviewDrivenCart (removed) and its RequireFeature gates in OrganizationSubscriptionEndpointsExtensions (3 endpoints),
+#   OrganizationSubscriptionPurchaseEndpointsExtensions (group) and UserSubscriptionEndpointsExtensions (group);
+#   PreviewOrganizationPlanChangeCommand.PreviewAsync path: BuildPlanChangeDetailsAsync (trialing/same-tier logic), BuildPurchaseDetails (storage/SM service-account items), GetSubscription expand.
+#   InvoicingServiceCollectionExtensions and README changes are doc-only.
+
+# --- Removed routes (as of SHA^): PreviewInvoiceController [Route("billing/preview-invoice")], deleted ---
+POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]
+POST /billing/preview-invoice/premium/subscriptions/purchase  [Api]
+POST /billing/preview-invoice/premium/subscriptions/upgrade  [Api]
+
+# --- Minimal API: RequireFeature(PM36631_PreviewDrivenCart) removed, endpoints now always enabled (groups mapped in Api Startup.MapSubscriptionEndpoints) ---
+# OrganizationSubscriptionEndpointsExtensions, group /organizations/{organizationId:guid}/billing/subscription
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
+# also PreviewOrganizationPlanChangeHandler.HandleAsync -> IPreviewOrganizationPlanChangeCommand -> PreviewOrganizationPlanChangeCommand (changed logic)
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/plan-change/preview  [Api]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/restart/preview  [Api]
+# OrganizationSubscriptionPurchaseEndpointsExtensions, group /organizations/billing/subscription (group-level gate removed)
+minimal-api POST /organizations/billing/subscription/purchase/preview  [Api]
+# UserSubscriptionEndpointsExtensions, group /account/billing/subscription (group-level gate removed)
+minimal-api GET /account/billing/subscription/upgrade/preview  [Api]
+minimal-api GET /account/billing/subscription/preview  [Api]
+minimal-api GET /account/billing/subscription/purchase/preview  [Api]
+# privileged-controls/purchase in the same file is gated by a different flag (PM39883), unchanged.
+
+# --- Known feature flags: AddInvoicing registers InvoicingFeatureFlags.GetKeys() (generated) as known flags (AddUserSubscriptions/AddOrganizationSubscriptions, Api only);
+#   removing the const drops "pm-36631-preview-driven-cart" from IFeatureService.GetAll(), which ConfigResponseModel serializes as FeatureStates (framework/registration path)
+GET /config  [Api]

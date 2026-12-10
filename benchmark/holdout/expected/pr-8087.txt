@@ -1,0 +1,128 @@
+# confidence: medium — mostly error-message text moved into error records, but some changed records are built in shared places (SingleOrganizationPolicyRequirement, AutomaticUserConfirmationPolicyEnforcementHandler, AcceptOrgUserCommand, UserService.DeleteAsync), so the fan-out is wide; every construction site of a changed record and every caller chain was enumerated by git grep at SHA
+# Changed members (non-test): direct message/logic changes in RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider; Api OrganizationUsersController.BulkEnableSecretsManagerAsync,
+#   OrganizationsController.Leave, Auth AccountsController.Delete, CiphersController.PostPurge; AcceptOrganizationInviteLinkCommand (AcceptAsync, ValidateExistingMembershipStatus, CreateNewMembershipAsync);
+#   ConfirmOrganizationInviteLinkValidator (ValidateAsync, ValidateExistingMembershipStatus, ValidatePasswordManagerSeatsAsync); GetOrganizationInviteCommand.GetInviteAsync (+ ctor: dependency added only);
+#   CreateOrganizationDomainCommand.CreateAsync; VerifyOrganizationDomainCommand.VerifyOrganizationDomainAsync; OrganizationDomainAllowEmailChangeQuery.ValidateAllowedAsync (+ removed consts, message changed);
+#   AcceptOrgUserCommand (all four Accept* methods, ValidateMembershipAsync); AutomaticallyConfirmOrganizationUsersValidator.ValidateAsync + WithEmail; BulkAutomaticallyConfirmOrganizationUsersValidator
+#   (ValidateManyAsync, ValidateRequest, FetchBulkDataAsync, WithEmail; ctor dependency added only); ConfirmOrganizationUserCommand (ConfirmUsersAsync, CheckPoliciesAsync, 2FA check);
+#   RemoveOrganizationUserCommand.RemoveUsersInternalAsync (UsersInvalidErrorMessage const -> static readonly, same text); RestoreOrganizationUserCommand (all public methods, CheckPoliciesBeforeRestoreAsync);
+#   RevokeOrganizationUserCommand (v1) RevokeUserAsync / RepositoryRevokeUserAsync; UpdateOrganizationUserCommand (v1) EnsureUserCannotBeAdminOrOwnerForMultipleFreeOrganizationAsync;
+#   v2 UpdateOrganizationUserCommand.MapEmailChangeError; UpdateUserResetPasswordEnrollmentCommand; CloudOrganizationSignUpCommand (SignUpOrganizationAsync, Validate*); OrganizationDeleteCommand.ValidateDeleteOrganizationAsync;
+#   SelfHostedOrganizationSignUpCommand.SignUpAsync; AutomaticUserConfirmationPolicyEnforcementHandler.IsCompliantAsync / GetAutoConfirmPolicyViolation; AddSecretsManagerSubscriptionCommand validators (via RunAsync);
+#   UpdateOrganizationLicenseCommand.UpdateLicenseAsync; OrganizationLicense.CanUse / ObsoleteCanUse; UserService.DeleteAsync(User).
+#   Error records with changed text or new ctor parameter (reach their construction sites): InviteLinks Errors (EmailDomainNotAllowed, OrganizationAccessRevoked, AlreadyOrganizationMember,
+#   OrganizationHasNoAvailableSeats, SeatAddFailed, OnlyOneFreeOrganizationAdminAllowed, ProviderUsersCannotAcceptInviteLink) and their Confirm* subclasses; TwoFactorRequiredForMembership;
+#   AutoConfirmUser UserCannotBelongToAnotherOrganization / OtherOrganizationDoesNotAllowOtherMembership / ProviderUsersCannotJoin; SoleOwnerError; CannotBeAdminOfMultipleFreeOrganizations;
+#   FreeOrgAdminLimitError / SingleOrgPolicyViolationError / TwoFactorRequiredError; UserNotCompliantWithSingleOrganization / ProviderExistsInOrganization;
+#   UserIsAMemberOfAnOrganizationThatHasSingleOrgPolicy / UserIsAMemberOfAnotherOrganization / UserCannotCreateOrg (built in SingleOrganizationPolicyRequirement.CanJoinOrganization / CanCreateOrganization).
+#   New error records (Organizations/Errors.cs additions, OrganizationDomains/Errors.cs, RestoreUser/v1/Errors.cs, RevokeUser/v1/Errors.cs, Billing/Organizations/Errors.cs, SingleOrg additions) are used only by the changed sites above.
+#   DuplicateDomainException (deleted) had no production users at ^ (dead).
+
+# --- OrganizationUsersController [Route("organizations/{orgId}/users")]
+# Accept -> AcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync -> AcceptOrgUserAsync -> ValidateMembershipAsync -> AcceptOrganizationMembershipValidator (SingleOrg/2FA/auto-confirm errors); + UpdateUserResetPasswordEnrollmentCommand
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# AcceptInit -> InitPendingOrganizationCommand -> InitPendingOrganizationValidator (CanCreateOrganization, FreeOrgAdminLimitError / TwoFactorRequiredError / SingleOrgPolicyViolationError)
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# Confirm / BulkConfirm -> ConfirmOrganizationUserCommand (CheckPoliciesAsync: CanJoinOrganization, auto-confirm enforcement handler)
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+# Put -> v1 UpdateOrganizationUserCommand.UpdateUserAsync (EnsureUserCannotBeAdminOrOwner...) / v2 UpdateOrganizationUserCommand (MapEmailChangeError, ChangeEmailCommand -> ValidateAllowedAsync, UpdateOrganizationUserValidator -> OrganizationUserValidationService.ValidateFreeOrgAdminLimitAsync)
+PUT /organizations/{orgId}/users/{id}  [Api]
+# PutResetPasswordEnrollment -> UpdateUserResetPasswordEnrollmentCommand + AcceptOrgUserCommand.AcceptOrgUserByOrgIdAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# BulkRemove (and alias PostBulkRemove) -> RemoveOrganizationUserCommand.RemoveUsersAsync -> RemoveUsersInternalAsync
+DELETE /organizations/{orgId}/users  [Api]
+POST /organizations/{orgId}/users/remove  [Api]
+# DeleteAccount / BulkDeleteAccount (+ POST aliases) -> DeleteClaimedOrganizationUserAccountCommand -> DeleteClaimedOrganizationUserAccountValidator (SoleOwnerError)
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+# RevokeAsync (+ PatchRevokeAsync alias) -> v1 RevokeOrganizationUserCommand.RevokeUserAsync
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+# Restore actions -> v1 RestoreOrganizationUserCommand (RestoreUserAsync / RestoreUsersAsync, CheckPoliciesBeforeRestoreAsync)
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+# BulkEnableSecretsManagerAsync (changed directly)
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# AutomaticallyConfirmOrganizationUserCommand -> AutomaticallyConfirmOrganizationUsersValidator; Bulk command -> BulkAutomaticallyConfirmOrganizationUsersValidator (-> GetAutoConfirmPolicyViolation)
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+# Invite links (absolute templates)
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+POST /organizations/users/invite-link/invite  [Api]
+
+# --- Public MembersController [Route("public/members")]
+# Put -> v1 UpdateOrganizationUserCommand.UpdateUserAsync; Restore -> RestoreOrganizationUserCommand.RestoreUserAsync
+PUT /public/members/{id}  [Api]
+POST /public/members/{id}/restore  [Api]
+
+# --- Scim UsersController [Route("v2/{organizationId}/users")]
+# Put -> RestoreOrganizationUserCommand.RestoreUserAsync; Patch -> PatchUserCommand.HandleActiveOperationAsync -> restore / v1 RevokeUserAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# --- AcceptOrgUserCommand.AcceptOrgUserByOrgSsoIdAsync / AcceptOrgUserAsync callers
+# AccountsKeyManagementController.PostSetKeyConnectorKeyAsync -> SetKeyConnectorKeyCommand / UserService.SetKeyConnectorKeyAsync
+POST /accounts/set-key-connector-key  [Api]
+# AccountsController.PostSetPasswordAsync -> FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1 -> AcceptOrgUserAsync
+POST /accounts/set-password  [Api]
+
+# --- Auth AccountsController [Route("accounts")]
+# Delete changed directly (+ PostDelete alias); also -> UserService.DeleteAsync (SoleOwnerError)
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+# PostDeleteRecoverToken -> UserService.DeleteAsync(user, token) -> DeleteAsync(user)
+POST /accounts/delete-recover-token  [Api]
+# PostEmailToken -> SelfServiceChangeEmailCommand.InitiateChangeEmailAsync; PostEmail -> (SelfService)ChangeEmailCommand.ChangeEmailAsync -> OrganizationDomainAllowEmailChangeQuery.ValidateAllowedAsync
+POST /accounts/email-token  [Api]
+POST /accounts/email  [Api]
+
+# --- CiphersController.PostPurge (changed directly)
+POST /ciphers/purge  [Api]
+
+# --- AdminConsole OrganizationsController [Route("organizations")]
+# Leave (changed directly)
+POST /organizations/{id}/leave  [Api]
+# Post / CreateWithoutPaymentAsync -> CloudOrganizationSignUpCommand.SignUpOrganizationAsync (Validate*, ValidateSignUpPoliciesAsync -> CanCreateOrganization)
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# Delete (+ PostDelete alias) / PostDeleteRecoverToken -> OrganizationDeleteCommand.DeleteAsync -> ValidateDeleteOrganizationAsync
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+
+# --- Billing OrganizationsController: PostSubscribeSecretsManagerAsync -> AddSecretsManagerSubscriptionCommand.RunAsync (validators)
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+
+# --- OrganizationDomainController [Route("organizations")]
+# Post -> CreateOrganizationDomainCommand.CreateAsync; Verify -> VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> VerifyOrganizationDomainAsync
+POST /organizations/{orgId}/domain  [Api]
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# OrganizationDomainService.ValidateOrganizationsDomainAsync -> SystemVerifyOrganizationDomainAsync
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job, Api]
+
+# --- Policies: ISavePolicyCommand.SaveAsync -> IPolicyValidationEvent.ValidateAsync -> AutomaticUserConfirmationPolicyEventHandler -> compliance handler
+#   (UserNotCompliantWithSingleOrganization / ProviderExistsInOrganization text). SsoConfigService.SaveAsync also calls SaveAsync, but only for SingleOrg/RequireSso/ResetPassword, never this handler's type.
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]
+
+# --- Self-hosted licenses [Route("organizations/licenses/self-hosted")]
+# CreateLicenseAsync -> SelfHostedOrganizationSignUpCommand.SignUpAsync (+ OrganizationLicense.CanUse); UpdateLicenseAsync / SyncLicenseAsync -> UpdateOrganizationLicenseCommand.UpdateLicenseAsync (+ CanUse)
+POST /organizations/licenses/self-hosted  [Api]
+POST /organizations/licenses/self-hosted/{id}  [Api]
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]
+
+# --- RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]
+# Admin (conventional routing)
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+POST /ProviderOrganizations/Delete  [Admin]
+# Admin OrganizationsController.Edit -> CheckOrganizationPolicyComplianceAsync -> IAutomaticUserConfirmationOrganizationPolicyComplianceHandler (changed error text)
+POST /Organizations/Edit  [Admin]

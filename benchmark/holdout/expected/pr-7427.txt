@@ -1,0 +1,6 @@
+# confidence: high — one changed action (new switch case in CollectController.Post) plus three new EventType values used only by that case
+# Changed members: CollectController.Post (new case for PhishingBlocker_* events: org-user lookup, org lookup, LogOrganizationUserEventAsync);
+#   EventType.PhishingBlocker_SiteAccessed/SiteExited/Bypassed (new enum values; referenced only by the new case; no reflective enumeration of EventType in src, checked by grep)
+
+# CollectController [Route("collect")] Post
+POST /collect  [Events]

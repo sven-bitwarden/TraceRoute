@@ -1,0 +1,18 @@
+# confidence: high — flag removal in three methods with one caller chain each, all enumerated by git grep at SHA; the GET /config line rests on the removed flag key dropping out of the known-flag list
+# Changed members: PostUserCommand.PostUserAsync (Scim; flag check dropped), Sso AccountController.CreateUserAndOrgUserConditionallyAsync (private; three flag checks dropped),
+#   AccountController ctor (IFeatureService dependency removed: dependency-only, reaches nothing by itself),
+#   ImportOrganizationUsersAndGroupsCommand.AddNewUsers (private; flag check dropped) + ctor (IFeatureService dependency removed: dependency-only),
+#   FeatureFlagKeys.PM34423StagedStatus (const removed; at SHA^ read only by the three call sites above, plus the generated FeatureFlagKeys.GetKeys list).
+
+# --- Scim: UsersController.Post -> IPostUserCommand.PostUserAsync ---
+POST /v2/{organizationId}/users  [Scim]
+
+# --- Api public: OrganizationController.Import -> IImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers ---
+POST /public/organization/import  [Api]
+
+# --- Sso (conventional routing): AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync ---
+GET /Account/ExternalCallback  [Sso]
+
+# --- Api config: ServerSdkCompatibilityExtensions registers AddKnownFeatureFlags(FeatureFlagKeys.GetKeys()) (generated over the partial class's consts);
+#   ConfigController.GetConfigs -> ConfigResponseModel ctor -> featureService.GetAll() no longer returns "pm-34423-staged-status" (the commit notes the web client reads it)
+GET /config  [Api]

@@ -1,0 +1,29 @@
+# confidence: high — two edits inside SubscriberService.CancelSubscription and its private CancelSubscriptionAtPeriodEndAsync; ISubscriberService.CancelSubscription has one implementation and every caller was enumerated by grep at SHA
+# Changed members: SubscriberService.CancelSubscription (now expands test_clock when fetching the subscription),
+#   SubscriberService.CancelSubscriptionAtPeriodEndAsync (private; picks the current schedule phase by test-clock time, drops discounts on a started phase).
+# Not ISubscriberService.CancelSubscription: StripeFacade.CancelSubscription (Billing, SubscriptionCancellationJob) is a different method.
+
+# --- Api Billing AccountsController [Route("accounts")]: PostCancelAsync -> ISubscriberService.CancelSubscription(user, ...)
+POST /accounts/cancel  [Api]
+# --- Api Billing OrganizationsController: PostCancel -> ISubscriberService.CancelSubscription(organization, ...)
+POST /organizations/{id}/cancel  [Api]
+
+# --- Api AdminConsole OrganizationsController: Delete -> IOrganizationDeleteCommand.DeleteAsync -> CancelSubscription
+DELETE /organizations/{id}  [Api]
+# PostDelete -> Delete
+POST /organizations/{id}/delete  [Api]
+# PostDeleteRecoverToken -> IOrganizationDeleteCommand.DeleteAsync
+POST /organizations/{id}/delete-recover-token  [Api]
+
+# --- Api OrganizationUsersController: IDeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync/DeleteManyUsersAsync -> CancelPremiumsAsync -> CancelSubscription (flag PM32645 on)
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+
+# --- Api Auth AccountsController: IUserService.DeleteAsync(user) -> UserService.DeleteAsync -> CancelSubscription (premium user, flag-gated branch)
+DELETE /accounts  [Api]
+# PostDelete -> Delete
+POST /accounts/delete  [Api]
+# PostDeleteRecoverToken -> IUserService.DeleteAsync(user, token) -> DeleteAsync(user)
+POST /accounts/delete-recover-token  [Api]

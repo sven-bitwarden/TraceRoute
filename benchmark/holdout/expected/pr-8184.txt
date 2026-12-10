@@ -1,0 +1,34 @@
+# confidence: high — changes confined to CiphersController and CipherRequestModel; every bound model that nests CipherRequestModel/CipherWithIdRequestModel was enumerated by grep at SHA
+# Changed members: CiphersController.Post, PostCreate, PostAdmin, Put, PutAdmin, PutShare, PutShareMany (inline EncryptedFor checks replaced by helpers),
+#   CiphersController.ValidateCipherEncryptedForUser / ValidateCipherEncryptedByUser (new private helpers, key id check);
+#   CipherRequestModel.EncryptedByKeyId (new property with [KeyId] validation attribute), GetEncryptedByKeyId (new), EncryptedFor ([Obsolete] only).
+# CipherRequestModel's new validated property reaches every action that binds it (model binding), directly or nested.
+
+# --- CiphersController [Route("ciphers")], changed actions (also bind CipherRequestModel) ---
+POST /ciphers  [Api]
+# PostCreate / PostAdmin bind CipherCreateRequestModel.Cipher
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}  [Api]
+# PostPut -> Put
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+# PostPutAdmin -> PutAdmin
+POST /ciphers/{id}/admin  [Api]
+# PutShare binds CipherShareRequestModel.Cipher
+PUT /ciphers/{id}/share  [Api]
+# PostShare -> PutShare
+POST /ciphers/{id}/share  [Api]
+# PutShareMany binds CipherBulkShareRequestModel.Ciphers (CipherWithIdRequestModel : CipherRequestModel)
+PUT /ciphers/share  [Api]
+# PostShareMany -> PutShareMany
+POST /ciphers/share  [Api]
+
+# --- ImportCiphersController [Route("ciphers")] (model binding: ImportCiphersRequestModel.Ciphers / ImportOrganizationCiphersRequestModel.Ciphers are CipherRequestModel[]) ---
+POST /ciphers/import  [Api]
+POST /ciphers/import-organization  [Api]
+
+# --- AccountsKeyManagementController [Route("accounts")] (model binding: RotateUserAccountKeysAndDataRequestModel.AccountData / RotateUserKeysRequestModel.AccountData
+#     -> AccountDataRequestModel.Ciphers : IEnumerable<CipherWithIdRequestModel>) ---
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]

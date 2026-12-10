@@ -1,0 +1,71 @@
+# confidence: medium — the PAM paths are short and fully enumerated (git grep at SHA); the judgement call is GoverningRuleResolver.ResolveAsync, whose body changed (sets SingleActiveLease on the result) and which CipherLeaseGate.IsGatedForCallerAsync also calls (null check only), so every Api cipher route that reaches CipherLeaseGate.AuthorizeReadAsync / AuthorizeWriteReturnAsync / EnsureCanMutateAsync is listed; "/admin" routes that pass a constant orgAdmin: true take the admin gate (no ResolveAsync) and are left out
+# Changed members: GoverningRule.SingleActiveLease (new property, not serialized into any response model); GoverningRuleResolver.ResolveAsync (computes SingleActiveLease across candidates);
+#   ActivateAccessRequestCommand.ActivateAsync + FindConditionDenialAsync (resolve once, flag from the rule) and ctor (dependency removed: reaches nothing by itself);
+#   AccessPreCheckQuery.PreCheckAsync (flag from the rule) and ctor (dependency removed); ISingleActiveLeaseEvaluator/SingleActiveLeaseEvaluator (removed; at SHA^ called only by the two above)
+#   and its DI registration in AddPamServices (removed; reaches the same callers).
+
+# --- PAM minimal APIs (Api Startup -> MapPamEndpoints)
+# CipherLeaseEndpointsHandler.PreCheck -> IAccessPreCheckQuery.PreCheckAsync (changed) -> ResolveAsync
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]
+# CipherLeaseEndpointsHandler.State -> GetCipherAccessStateQuery.GetStateAsync -> ResolveAsync
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]
+# CipherLeaseEndpointsHandler.Post -> SubmitAccessRequestCommand.SubmitAsync -> ResolveAsync
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+# AccessRequestEndpointsHandler.Activate -> IActivateAccessRequestCommand.ActivateAsync (changed)
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+# LeaseEndpointsHandler.Extend -> RequestLeaseExtensionCommand.ExtendAsync -> ResolveAsync (unpinned branch)
+minimal-api POST /leases/{id:guid}/extend  [Api]
+
+# --- Api CiphersController [Route("ciphers")]: CipherLeaseGate (commercial ICipherLeaseGate) .AuthorizeReadAsync / AuthorizeWriteReturnAsync / EnsureCanMutateAsync
+#   -> IsBlockedAsync / IsGatedForCallerAsync -> IGoverningRuleResolver.ResolveAsync (changed)
+# reads: BuildCipherResponseAsync / BuildCipherDetailsResponseAsync -> AuthorizeReadOrThrowAsync -> AuthorizeReadAsync
+GET /ciphers/{id}  [Api]
+GET /ciphers/{id}/details  [Api]
+# GetFullDetails -> GetDetails
+GET /ciphers/{id}/full-details  [Api]
+# GetAttachmentData -> AuthorizeReadAsync
+GET /ciphers/{id}/attachment/{attachmentId}  [Api]
+# write-returns: BuildWriteReturnResponseAsync / BuildWriteReturnDetailsResponseAsync -> AuthorizeWriteReturnOrThrowAsync -> AuthorizeWriteReturnAsync
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+# Put also: CipherService.SaveDetailsAsync -> EnsureLeaseAllowsMutationAsync(orgAdmin: false) -> EnsureCanMutateAsync
+PUT /ciphers/{id}  [Api]
+# PostPut -> Put
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/partial  [Api]
+# PostPartial -> PutPartial
+POST /ciphers/{id}/partial  [Api]
+PUT /ciphers/{id}/share  [Api]
+# PostShare -> PutShare
+POST /ciphers/{id}/share  [Api]
+# PutCollections / PutCollections_vNext: also CipherService.SaveCollectionsAsync(orgAdmin: false) -> EnsureCanMutateAsync
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]
+PUT /ciphers/{id}/archive  [Api]
+PUT /ciphers/{id}/unarchive  [Api]
+# PutRestore: CipherService.RestoreAsync -> EnsureCanMutateAsync, plus write-return
+PUT /ciphers/{id}/restore  [Api]
+# PostAttachment: CipherService.CreateAttachmentForDelayedUploadAsync(request.AdminRequest) -> ValidateCipherEditForAttachmentAsync -> EnsureLeaseAllowsMutationAsync; plus write-return
+POST /ciphers/{id}/attachment/v2  [Api]
+# PostAttachmentV1: CipherService.CreateAttachmentAsync(orgAdmin: false) -> ValidateCipherEditForAttachmentAsync; plus write-return
+POST /ciphers/{id}/attachment  [Api]
+# mutations: CipherService.* -> EnsureLeaseAllowsMutationAsync(orgAdmin: false or request-dependent) -> CipherLeaseGate.EnsureCanMutateAsync
+# Delete -> CipherService.DeleteAsync; PostDelete -> Delete
+DELETE /ciphers/{id}  [Api]
+POST /ciphers/{id}/delete  [Api]
+# PutDelete -> CipherService.SoftDeleteAsync
+PUT /ciphers/{id}/delete  [Api]
+# RenewFileUploadUrl -> ValidateCipherEditForAttachmentAsync(orgAdmin computed)
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]
+# PostFileForExistingAttachment -> UploadFileForExistingAttachmentAsync(orgAdmin computed) -> ValidateCipherEditForAttachmentAsync
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]
+# DeleteAttachment -> CipherService.DeleteAttachmentAsync(orgAdmin: false), plus AuthorizeWriteReturnOrThrowAsync; PostDeleteAttachment -> DeleteAttachment
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+
+# Left out (constant orgAdmin/skipPermissionCheck true -> EnsureCanMutateAsAdminAsync / AuthorizeAdminReadAsync, which never call ResolveAsync):
+#   POST /ciphers/admin, PUT|POST /ciphers/{id}/admin, PUT|POST /ciphers/{id}/collections-admin, DELETE /ciphers/{id}/admin, POST /ciphers/{id}/delete-admin,
+#   PUT /ciphers/{id}/delete-admin, PUT /ciphers/{id}/restore-admin, POST /ciphers/{id}/attachment-admin, DELETE /ciphers/{id}/attachment/{attachmentId}/admin and its POST alias.
+# Not affected: bulk gate methods (AuthorizeReadManyAsync, EnsureCanMutateManyAsync) and Sync/EmergencyAccess/OrganizationExport controllers, which use only gate methods that don't call ResolveAsync.

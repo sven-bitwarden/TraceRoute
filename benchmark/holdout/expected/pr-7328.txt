@@ -1,0 +1,9 @@
+# confidence: medium — pure rename (ISetInitialMasterPasswordCommand/SetInitialMasterPasswordCommand.SetInitialMasterPasswordAsync -> IFinishSsoJitProvisionMasterPasswordCommand/FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync), no behaviour change;
+#   listed the one route whose call site and DI-resolved service were edited, as for other rename-only PRs. The AccountsController ctor edit is a dependency rename only, so its other actions are left out.
+# Changed members: SetInitialMasterPasswordCommand -> FinishSsoJitProvisionMasterPasswordCommand (class + ctor renamed, body unchanged), SetInitialMasterPasswordAsync -> FinishProvisionAsync;
+#   ISetInitialMasterPasswordCommand (deleted) -> IFinishSsoJitProvisionMasterPasswordCommand (new); its AddScoped registration in UserServiceCollectionExtensions;
+#   AccountsController field/ctor param rename + PostSetPasswordAsync call site; ISetInitialMasterPasswordCommandV1 [Obsolete] message text only.
+# Only production caller (git grep at SHA and SHA^): AccountsController.PostSetPasswordAsync.
+
+# AccountsController.PostSetPasswordAsync (V2, non-TDE branch) -> IFinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync
+POST /accounts/set-password  [Api]

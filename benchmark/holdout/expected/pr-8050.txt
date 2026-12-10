@@ -1,0 +1,9 @@
+# confidence: high — extraction refactor; the only caller of the new coordinator is UpcomingInvoiceHandler, reached only from the Stripe webhook (grep at a1bb67b086)
+# Changed members: UpcomingInvoiceHandler.ScheduleBusinessPlanPriceMigrationAsync (now delegates to IBusinessPlanMigrationCoordinator; SendBusinessRenewalEmailAsync and helpers moved out),
+#   UpcomingInvoiceHandler primary ctor (swaps cohort repositories for the coordinator: dependency-only, constructor rule),
+#   BusinessPlanMigrationCoordinator.ExecuteAsync (new), BusinessPlanRenewalNotificationService (new; the moved renewal-email code), their interfaces, BusinessPlanMigrationResult (new enum),
+#   Core Billing ServiceCollectionExtensions: AddTransient registrations for the two new services (new services; reach only their new callers, traced here).
+
+# StripeController.PostWebhook -> StripeEventProcessor.ProcessEventAsync (UpcomingInvoice) -> UpcomingInvoiceHandler.HandleAsync -> HandleOrganizationUpcomingInvoiceAsync -> AlignOrganizationSubscriptionConcernsAsync (Teams/Enterprise/TeamsStarter)
+#   -> ScheduleBusinessPlanPriceMigrationAsync -> BusinessPlanMigrationCoordinator.ExecuteAsync -> BusinessPlanRenewalNotificationService
+POST /stripe/webhook  [Billing]

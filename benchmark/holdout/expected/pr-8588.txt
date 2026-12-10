@@ -1,0 +1,17 @@
+# confidence: high — one service class changed; the two changed public methods have callers only in CiphersController, enumerated by grep at SHA
+# Changed members: CipherService.SaveCollectionsAsync (new personal-cipher check), CipherService.ValidateBulkCollectionAssignmentAsync (refactored onto helpers),
+#   CipherService.GetOwnedDefaultCollectionIdsAsync and GetUnsharedDefaultCollectionIdsAsync (new private helpers, called only by the two above)
+
+# ICipherService.SaveCollectionsAsync -> CipherService.SaveCollectionsAsync
+PUT /ciphers/{id}/collections  [Api]
+# PostCollections -> PutCollections
+POST /ciphers/{id}/collections  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]
+# PostCollections_vNext -> PutCollections_vNext
+POST /ciphers/{id}/collections_v2  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+# PostCollectionsAdmin -> PutCollectionsAdmin
+POST /ciphers/{id}/collections-admin  [Api]
+
+# ICipherService.ValidateBulkCollectionAssignmentAsync -> CipherService.ValidateBulkCollectionAssignmentAsync
+POST /ciphers/bulk-collections  [Api]

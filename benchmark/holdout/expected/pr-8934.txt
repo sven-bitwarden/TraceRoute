@@ -1,0 +1,8 @@
+# confidence: high — one new, self-contained Seeder scene plus a guard helper only it calls (git grep at SHA); dev-only, reached only through SeederApi's scene executor
+# Changed members: UserEmergencyAccessContactScene (new: primary ctor, nested Request/Result, SeedAsync), SeederRepositoryGuardExtensions.GetUserOrThrowAsync (new; only caller is the new scene).
+# SeederApi AddScenes (unchanged) registers every IScene<,> implementation in the Seeder assembly as a keyed IScene by scanning;
+#   SceneExecutor.ExecuteAsync resolves the keyed IScene for the template name and calls SeedAsync (request JSON deserialized into the scene's Request).
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync(request.Template) -> keyed IScene -> UserEmergencyAccessContactScene.SeedAsync -> GetUserOrThrowAsync
+POST /seed  [SeederApi]  # dev-only
+# The scan-based keyed registration is a DI registration: it reaches the callers of IScene (POST /seed above), not SeederApi's startup.

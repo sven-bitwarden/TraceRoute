@@ -1,0 +1,5 @@
+# confidence: high — all new code; IConfirmOrganizationInviteLinkValidator has no production caller at SHA (only its DI registration and tests)
+# Changed members: ConfirmOrganizationInviteLinkValidator (new class, ValidateAsync and private checks), IConfirmOrganizationInviteLinkValidator (new interface),
+#   ConfirmOrganizationInviteLinkValidationRequest / ConfirmOrganizationInviteLinkValidationResult (new models),
+#   OrganizationServiceCollectionExtensions.AddOrganizationInviteLinkCommands: TryAddScoped<IConfirmOrganizationInviteLinkValidator, ConfirmOrganizationInviteLinkValidator> (new registration).
+# Dead code: nothing resolves or calls IConfirmOrganizationInviteLinkValidator yet. A registration added for a new service reaches only the new code that calls it (none), so no startup entry.

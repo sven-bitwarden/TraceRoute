@@ -1,0 +1,7 @@
+# confidence: high — one controller action and one command changed; ICreateOrganizationIntegrationCommand has a single consumer (OrganizationIntegrationController), grepped at aff701b3c0
+# Changed members: OrganizationIntegrationController.CreateAsync (ModelState check, CanCreateAsync -> 409, ActionResult return type);
+#   CreateOrganizationIntegrationCommand.CanCreateAsync (new, holds the old duplicate-type check) + CreateAsync (now calls it); ICreateOrganizationIntegrationCommand.CanCreateAsync (new).
+#   Other CanCreateAsync hits (SM/Vault authorization handlers) are unrelated private methods.
+
+# OrganizationIntegrationController.CreateAsync -> ICreateOrganizationIntegrationCommand.CanCreateAsync / CreateAsync
+POST /organizations/{organizationId:guid}/integrations  [Api]

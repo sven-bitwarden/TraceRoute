@@ -1,0 +1,25 @@
+# confidence: medium — the SCIM and public-import paths are short and enumerated (git grep at SHA); the judgement call is ScimConfig's new property, counted wherever ScimConfig is (de)serialized (connection create/update/get, SCIM context middleware, self-hosted license update/sync, plan upgrade)
+# Changed members: PostUserCommand.PostUserAsync (new staged branch) + StageScimOrganizationUserAsync (new) + primary ctor (adds ICreateStagedOrganizationUsersCommand: dependency-only);
+#   public OrganizationController.Import (passes the new flag); OrganizationImportRequestModel.InviteUsersAfterProvisioning (new bound property);
+#   ScimConfig.InviteUsersAfterProvisioning (new serialized property); IImportOrganizationUsersAndGroupsCommand/ImportOrganizationUsersAndGroupsCommand.ImportAsync (new parameter),
+#   AddNewUsers (refactor + staged branch), StageNewUsers (new), ctor (adds IFeatureService, ICreateStagedOrganizationUsersCommand: dependency-only).
+
+# --- Scim: UsersController.Post -> IPostUserCommand.PostUserAsync (changed)
+POST /v2/{organizationId}/users  [Scim]
+
+# --- Api public import: OrganizationController.Import (changed; binds OrganizationImportRequestModel) -> IImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers/StageNewUsers
+POST /public/organization/import  [Api]
+
+# --- ScimConfig (serialization of the new property)
+# Scim: ScimContextMiddleware.Invoke -> ScimContext.BuildAsync -> OrganizationConnection.GetConfig<ScimConfig>() (runs on every Scim request; its value is read by PostUserCommand)
+entry ScimContextMiddleware.Invoke  [middleware, Scim]
+# Api OrganizationConnectionsController [Route("organizations/connections")]: Create/UpdateConnection -> CreateOrUpdateOrganizationConnectionAsync<ScimConfig> (parses/stores the config);
+#   GetConnection -> new OrganizationConnectionResponseModel(connection, typeof(ScimConfig)) (deserializes into the response)
+POST /organizations/connections  [Api]
+PUT /organizations/connections/{organizationConnectionId}  [Api]
+GET /organizations/connections/{organizationId}/{type}  [Api]
+# SelfHostedOrganizationLicensesController UpdateLicenseAsync / SyncLicenseAsync -> UpdateOrganizationLicenseCommand.UpdateLicenseAsync -> SelfHostedOrganizationDetails.CanUseLicense -> GetConfig<ScimConfig>()
+POST /organizations/licenses/self-hosted/{id}  [Api]
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]
+# Billing OrganizationsController.PostUpgrade -> UpgradeOrganizationPlanCommand.UpgradePlanAsync -> GetConfig<ScimConfig>()
+POST /organizations/{id:guid}/upgrade  [Api]

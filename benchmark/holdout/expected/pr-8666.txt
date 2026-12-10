@@ -1,0 +1,17 @@
+# confidence: high — the tokenable is built in three places and read in two; every user of RegistrationEmailVerificationTokenable and of the two send commands was enumerated by git grep at SHA
+# Changed members: RegistrationEmailVerificationTokenable.EmailSent (new property, serialized into the protected token), RegistrationEmailVerificationTokenable(email, name, receiveMarketingEmails, emailSent) ctor (sets EmailSent),
+#   RegisterUserCommand.RegisterUserViaEmailVerificationToken / RegisterUserViaEmailVerificationTokenAndOpenOrgInvite, RegisterUserCommand.WasRegistrationTokenSentByEmail (new, private),
+#   SendVerificationEmailForRegistrationCommand.Run + GenerateToken, SendTrialInitiationEmailForRegistrationCommand.Handle + GenerateToken, Seeder UserEmailVerificationQuery.Execute/GenerateToken (passes emailSent: true)
+
+# Identity AccountsController.PostRegisterSendVerificationEmail -> ISendVerificationEmailForRegistrationCommand.Run -> GenerateToken -> new tokenable(.., emailSent)
+POST /accounts/register/send-verification-email  [Identity]
+# Identity Billing AccountsController.PostTrialInitiationSendVerificationEmailAsync -> ISendTrialInitiationEmailForRegistrationCommand.Handle -> GenerateToken
+POST /accounts/trial/send-verification-email  [Identity]
+# Identity AccountsController.PostRegisterFinish -> IRegisterUserCommand.RegisterUserViaEmailVerificationToken(AndOpenOrgInvite) -> WasRegistrationTokenSentByEmail (EmailVerified now from the token)
+POST /accounts/register/finish  [Identity]
+# via serialization: PostRegisterVerificationEmailClicked -> RegistrationEmailVerificationTokenable.ValidateToken unprotects/deserializes the token, which now carries EmailSent
+POST /accounts/register/verification-email-clicked  [Identity]
+
+# --- SeederApi (dev-only) ---
+# QueryController.Query -> IQueryExecutor.Execute -> keyed IQuery (assembly scan) -> UserEmailVerificationQuery.Execute -> GenerateToken
+POST /query  [SeederApi]  # dev-only

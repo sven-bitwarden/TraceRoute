@@ -1,0 +1,562 @@
+# confidence: medium — adding the UsePam column touches the Organization write procs, two changed read procs, four views, two EF view queries, the org-ability cache, the profile and organization response models and the license code. Each fan-out was enumerated at 12bf230ad4 with git grep plus a receiver-typed name call graph over the source (git archive), and reviewed by hand. The set is wide, so expect some noise and possibly a few misses.
+# Changed members: Organization.UsePam (new) + UpdateFromLicense; OrganizationAbility ctor + UsePam; IProfileOrganizationDetails / OrganizationUserOrganizationDetails / ProviderUserOrganizationDetails.UsePam;
+#   SelfHostedOrganizationDetails.ToOrganization; OrganizationFactory.Create (claims and license overloads); OrganizationLicenseConstants.UsePam; OrganizationLicenseClaimsFactory.GenerateClaims;
+#   UpdateOrganizationLicenseCommand.UpdateLicenseAsync; OrganizationLicense.UsePam + GetDataBytes (excluded from hash) + VerifyData;
+#   Api OrganizationResponseModel (ctor + property; OrganizationSubscriptionResponseModel derives), BaseProfileOrganizationResponseModel (ctor + property; ProfileOrganizationResponseModel /
+#   ProfileProviderOrganizationResponseModel, nested in ProfileResponseModel and SyncResponseModel); Admin OrganizationEditModel (ctor, bound property, ToOrganization), OrganizationsController.UpdateOrganization,
+#   _OrganizationForm.cshtml; EF OrganizationRepository.GetManyAbilitiesAsync, OrganizationUserOrganizationDetailsViewQuery.Run, ProviderUserOrganizationDetailsViewQuery.Run.
+#   SQL: Organization table, procs Organization_Create / Organization_Update (Dapper Repository CreateAsync/ReplaceAsync/UpsertAsync, OrganizationRepository.InitializeOrganizationAsync),
+#   Organization_ReadAbilities (GetManyAbilitiesAsync), Organization_ReadManyByIds (GetManyByIdsAsync); views OrganizationAbilityView (Organization_ReadAbilityById -> GetAbilityAsync),
+#   OrganizationUserOrganizationDetailsView / ProviderUserProviderOrganizationDetailsView (OrganizationUserOrganizationDetails_ReadByUserIdStatus / _ReadAcceptedConfirmedByUserId /
+#   _ReadByUserIdStatusOrganizationId, ProviderUserProviderOrganizationDetails_ReadByUserIdStatus), OrganizationView. The Migrator script and EF migrations only mirror src/Sql.
+# Excluded (judgement, as for UserView in pr-8108): OrganizationView now selects UsePam, so every Organization_Read* proc returns it. Pure reads of the Organization entity that don't pass UsePam on
+#   (to a response model, a license, the ability cache, the Admin edit model or back into Organization_Update) are not listed; those that do are listed below.
+# Excluded: user-license paths (UserService.UpdateLicenseAsync, CreatePremiumSelfHostedSubscriptionCommand) go through ILicense dispatch, but they only ever hold a UserLicense, never an OrganizationLicense.
+# The three sections below overlap; each route is listed once, under the first section that reached it.
+
+# ===== Admin (conventional routing): OrganizationEditModel (ctor, new bound property UsePam, ToOrganization), OrganizationsController.UpdateOrganization, _OrganizationForm.cshtml =====
+# GET Edit: new OrganizationEditModel(org, ...) copies UsePam; Edit.cshtml renders _OrganizationForm (new checkbox)
+ANY /Organizations/Edit  [Admin]
+# POST Edit: binds OrganizationEditModel (model binding), UpdateOrganization sets UsePam, IOrganizationRepository.ReplaceAsync (Organization_Update, via SQL)
+POST /Organizations/Edit  [Admin]
+# CreateOrganization GET renders _OrganizationForm; POST binds OrganizationEditModel -> CreateOrganization -> ToOrganization (sets UsePam)
+#   -> ResellerClientOrganizationSignUpCommand -> CreateAsync (Organization_Create, via SQL) and ProviderService.AddOrganization -> ReplaceAsync
+GET /Providers/CreateOrganization  [Admin]
+POST /Providers/CreateOrganization  [Admin]
+# ProvidersController.Edit POST -> ProviderBillingService.ChangePlan (ReplaceAsync) and ProviderService.UpdateAsync -> UpdateClientOrganizationsEnabledStatusAsync (ReplaceAsync)
+POST /Providers/Edit  [Admin]
+# RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider -> ReplaceAsync (via SQL)
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+POST /ProviderOrganizations/Delete  [Admin]
+# ToolsController.GenerateLicense -> GetCloudOrganizationLicenseQuery.GetLicenseAsync -> new OrganizationLicense (ComputeHash -> GetDataBytes, changed)
+#   + LicensingService.CreateOrganizationTokenAsync -> OrganizationLicenseClaimsFactory.GenerateClaims (new UsePam claim); license serialized to the file
+POST /Tools/GenerateLicense  [Admin]
+
+# ===== Api: response models (serialization) =====
+# OrganizationResponseModel (ctor + new property): AdminConsole OrganizationsController Get / Post / CreateWithoutPaymentAsync / Put / PostPut -> Put / PutCollectionManagement
+GET /organizations/{id}  [Api]
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+PUT /organizations/{organizationId:guid}  [Api]
+POST /organizations/{id}  [Api]
+PUT /organizations/{id}/collection-management  [Api]
+# OrganizationSubscriptionResponseModel : OrganizationResponseModel (Billing OrganizationsController.GetSubscription)
+GET /organizations/{id:guid}/subscription  [Api]
+# SelfHostedOrganizationLicensesController.CreateLicenseAsync returns OrganizationResponseModel; also SelfHostedOrganizationSignUpCommand (OrganizationFactory.Create, changed;
+#   license CanUse -> VerifySignature -> GetDataBytes) -> CreateAsync (Organization_Create); binds the uploaded OrganizationLicense (new property)
+POST /organizations/licenses/self-hosted  [Api]
+# ProfileOrganizationResponseModel / ProfileProviderOrganizationResponseModel (BaseProfileOrganizationResponseModel ctor + property; nested in ProfileResponseModel, SyncResponseModel)
+GET /organizations  [Api]
+GET /accounts/profile  [Api]
+GET /accounts/organizations  [Api]
+PUT /accounts/profile  [Api]
+POST /accounts/profile  [Api]
+PUT /accounts/avatar  [Api]
+POST /accounts/avatar  [Api]
+GET /sync  [Api]
+# Billing OrganizationsController.PostSmSubscription / PostSubscription / PostSubscribeSecretsManagerAsync return ProfileOrganizationResponseModel (and write the org, see below)
+POST /organizations/{id}/sm-subscription  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+
+# ===== Api: license (OrganizationLicense property/GetDataBytes/VerifyData, claims factory, UpdateOrganizationLicenseCommand, Organization.UpdateFromLicense, SelfHostedOrganizationDetails.ToOrganization) =====
+# Billing OrganizationsController.GetLicense / LicensesController.OrganizationSync -> GetCloudOrganizationLicenseQuery.GetLicenseAsync (new OrganizationLicense -> ComputeHash; token claims); returns OrganizationLicense
+GET /organizations/{id:guid}/license  [Api]
+GET /licenses/organization/{id}  [Api]
+# SelfHostedOrganizationLicensesController.UpdateLicenseAsync (binds license file) / SyncLicenseAsync (deserializes cloud license) -> UpdateOrganizationLicenseCommand.UpdateLicenseAsync
+#   (changed: claims -> license.UsePam; CanUse; ToOrganization; UpdateFromLicense) -> OrganizationService.ReplaceAndUpdateCacheAsync (Organization_Update)
+POST /organizations/licenses/self-hosted/{id}  [Api]
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]
+# OrganizationConnectionsController Create/UpdateConnection -> ValidateBillingSyncConfig -> ReadOrganizationLicenseAsync (deserializes OrganizationLicense) + VerifyLicense -> OrganizationLicense.VerifySignature -> GetDataBytes
+POST /organizations/connections  [Api]
+PUT /organizations/connections/{organizationConnectionId}  [Api]
+# LicensingService.ValidateOrganizationsAsync: VerifyData (changed), VerifySignature, DisableOrganizationAsync -> ReplaceAsync
+entry ValidateOrganizationsJob.ExecuteJobAsync  [Quartz job, Api]
+
+# ===== Writes: IOrganizationRepository.CreateAsync / ReplaceAsync / UpsertAsync (Dapper Organization_Create / Organization_Update, via SQL; EF maps the new column)
+#       and InitializeOrganizationAsync (Organization_Update, via SQL) =====
+# CloudOrganizationSignUpCommand.SignUpOrganizationAsync -> SignUpAsync (CreateAsync) + OrganizationBillingService.Finalize (ReplaceAsync): POST /organizations, create-without-payment (above)
+# UpgradeOrganizationPlanCommand.UpgradePlanAsync -> ReplaceAndUpdateCacheAsync / UpgradeOrganizationPlanVNextCommand (Finalize, ReplaceAndUpdateCacheAsync)
+POST /organizations/{id:guid}/upgrade  [Api]
+# OrganizationService.AdjustStorageAsync
+POST /organizations/{id}/storage  [Api]
+# OrganizationService.AdjustSeatsAsync(Guid, int)
+POST /organizations/{id:guid}/seat  [Api]
+# OrganizationService.UpdateAsync: PostSso; OrganizationUpdateKeysCommand.UpdateOrganizationKeysAsync -> UpdateAsync
+POST /organizations/{id:guid}/sso  [Api]
+POST /organizations/{id}/keys  [Api]
+# OrganizationService.UpdateTwoFactorProviderAsync / DisableTwoFactorProviderAsync -> UpdateAsync (TwoFactorController, incl. obsolete POST aliases)
+PUT /organizations/{id}/two-factor/duo  [Api]
+POST /organizations/{id}/two-factor/duo  [Api]
+PUT /organizations/{id}/two-factor/disable  [Api]
+POST /organizations/{id}/two-factor/disable  [Api]
+# Billing Public OrganizationController.PostSubscriptionAsync: UpdateSubscription, AdjustStorageAsync, UpdateSecretsManagerSubscriptionCommand
+PUT /public/organization/subscription  [Api]
+# OrganizationService.InviteUsersAsync (AutoAddSeatsAsync / AdjustSeatsAsync, UpdateSecretsManagerSubscriptionCommand)
+POST /organizations/{orgId}/users/invite  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> InviteUsersAsync
+POST /public/organization/import  [Api]
+# Public MembersController.Post -> OrganizationService.InviteUserAsync / InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync (ReplaceAsync/UpsertAsync, SM seats)
+POST /public/members  [Api]
+# UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> ReplaceAndUpdateCacheAsync (private) -> ReplaceAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]
+POST /organizations/{organizationId}/service-accounts  [Api]
+# UpdateOrganizationUserCommand.UpdateUserAsync -> UpdateSecretsManagerSubscriptionCommand (controller Put, PostPut -> Put; public members Put)
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+# RestoreOrganizationUserCommand (v1) -> AutoAddSeatsAsync; also GetRelatedOrganizationUsersAndOrganizationsAsync -> GetManyByIdsAsync (Organization_ReadManyByIds, changed proc, via SQL)
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+# AcceptOrganizationInviteLinkCommand.CreateNewMembershipAsync -> TryExpandSeatsAsync -> AutoAddSeatsAsync
+POST /organizations/users/invite-link/accept  [Api]
+# InitPendingOrganizationCommand -> InitializeOrganizationAsync (Organization_Update)
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# CreateSponsorshipCommand -> AutoAddSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+# SetUpSponsorshipCommand -> UpsertAsync
+POST /organization/sponsorship/redeem  [Api]
+# ProviderService.CreateOrganizationAsync -> ProviderClientOrganizationSignUpCommand (CreateAsync) + InviteUsersAsync; ProviderClientsController.CreateAsync also ReplaceAsync + CreateCustomerForClientOrganization
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# ProviderClientsController.UpdateAsync -> ReplaceAsync
+PUT /providers/{providerId:guid}/clients/{providerOrganizationId:guid}  [Api]
+# ProviderBillingService.AddExistingOrganization -> ReplaceAsync
+POST /providers/{providerId:guid}/clients/existing  [Api]
+# ProviderService.AddOrganization -> ReplaceAsync / ApplyProviderPriceRateAsync -> UpsertAsync
+POST /providers/{providerId:guid}/organizations/add  [Api]
+# RemoveOrganizationFromProviderCommand: ProviderOrganizationsController.Delete, obsolete PostDelete -> Delete
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]
+# ProviderService.UpdateAsync -> UpdateClientOrganizationsEnabledStatusAsync -> ReplaceAsync (ProvidersController.Put, obsolete PostPut -> Put)
+PUT /providers/{providerId:guid}  [Api]
+POST /providers/{providerId:guid}  [Api]
+# OrganizationBillingController: SetupBusinessUnitAsync -> BusinessUnitConverter.FinalizeConversion; ChangePlanSubscriptionFrequencyAsync -> UpdateSubscriptionPlanFrequency
+POST /organizations/{organizationId:guid}/billing/setup-business-unit  [Api]
+POST /organizations/{organizationId:guid}/billing/change-frequency  [Api]
+# SubscriberService.CreateStripeCustomer (Organization branch -> ReplaceAsync) <- UpdateBillingAddressCommand.Run / UpdatePaymentMethodCommand.Run; RestartSubscriptionCommand -> ReplaceAsync
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]
+PUT /providers/{providerId:guid}/billing/vnext/payment-method  [Api]
+# static only: the account routes pass a User to CreateStripeCustomer, so its Organization branch never runs (UpdatePaymentMethodCommand, CreatePremiumCloudHostedSubscriptionCommand, CreatePremiumCheckoutSessionCommand)
+PUT /account/billing/vnext/payment-method  [Api]
+POST /account/billing/vnext/subscription  [Api]
+POST /account/billing/vnext/premium/checkout  [Api]
+# UpgradePremiumToOrganizationCommand.Run -> SaveOrganizationAsync -> CreateAsync
+POST /account/billing/vnext/upgrade  [Api]
+# UserService.DisableTwoFactorProviderAsync / AdminRecoverAccountCommand.RecoverAccountAsync -> CheckPoliciesOnTwoFactorRemovalAsync -> GetManyByIdsAsync (Organization_ReadManyByIds, changed proc, via SQL)
+DELETE /two-factor/authenticator  [Api]
+PUT /two-factor/disable  [Api]
+POST /two-factor/disable  [Api]
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+
+# ===== Identity: UserService.RecoverTwoFactorAsync -> CheckPoliciesOnTwoFactorRemovalAsync -> GetManyByIdsAsync (Organization_ReadManyByIds, via SQL); BaseRequestValidator -> TwoFactorAuthenticationValidator.VerifyTwoFactorAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+
+# ===== Billing host =====
+# Stripe events -> StripeEventProcessor: CustomerUpdatedHandler, SubscriptionUpdatedHandler (ReplaceAsync, UpdateExpirationDateAsync, Enable/DisableAsync, ProviderService.UpdateAsync),
+#   UpcomingInvoiceHandler, SubscriptionDeletedHandler (OrganizationDisableCommand), PaymentSucceededHandler (OrganizationEnableCommand)
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+# BitPayController.PostIpn -> ReplaceAsync; PayPalController.PostIpn -> ApplyCreditAsync -> ReplaceAsync
+POST /bitpay/ipn  [Billing]
+POST /paypal/ipn  [Billing]
+# ProviderOrganizationDisableJob -> OrganizationDisableCommand.DisableAsync -> ReplaceAsync
+entry ProviderOrganizationDisableJob.Execute  [Quartz job, Billing]
+
+# ===== Scim =====
+# PostUserCommand -> OrganizationService.InviteUserAsync -> InviteUsersAsync, or InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync (ReplaceAsync/UpsertAsync)
+POST /v2/{organizationId}/users  [Scim]
+# UsersController.Put / PatchUserCommand -> RestoreOrganizationUserCommand.RestoreUserAsync(systemUser) -> AutoAddSeatsAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# ===== Sso: ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> AutoAddSeatsAsync / AdjustSeatsAsync
+GET /Account/ExternalCallback  [Sso]
+
+# ===== Seeder (dev-only): SingleOrganizationScene -> IOrganizationRepository.CreateAsync; recipes bulk-copy Organization entities (EF model includes the new column)
+POST /seed  [SeederApi]  # dev-only
+entry OrganizationCommand.Execute  [CLI]
+entry PresetCommand.Execute  [CLI]
+
+# ================= Organization ability cache fan-out (Organization_ReadAbilities / OrganizationAbilityView -> Organization_ReadAbilityById, EF GetManyAbilitiesAsync/GetAbilityAsync, OrganizationAbility ctor) =================
+
+# --- Non-HTTP entry points
+# ApplicationCacheHostedService.ExecuteAsync -> ProcessMessageAsync -> BaseUpsertOrganizationAbilityAsync (registered in Api, Identity, Events Startup)
+entry ApplicationCacheHostedService.StartAsync  [hosted service, Api]
+entry ApplicationCacheHostedService.StartAsync  [hosted service, Identity]
+entry ApplicationCacheHostedService.StartAsync  [hosted service, Events]
+# ValidateOrganizationDomainJob -> OrganizationDomainService.ValidateOrganizationsDomainAsync -> VerifyOrganizationDomainCommand -> SavePolicyCommand / EventService.LogOrganizationDomainEventAsync -> cache.GetOrganizationAbilityAsync
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job, Api]
+# DeleteSendsJob -> NonAnonymousSendCommand.DeleteSendAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job, Admin]
+
+# ProviderOrganizationDisableJob (scheduled by Billing SubscriptionDeletedHandler) -> OrganizationDisableCommand.DisableAsync -> cache.UpsertOrganizationAbilityAsync
+# BaseRequestValidator.ValidateAsync -> LogFailedLoginEvent / BuildSuccessResultAsync -> EventService.LogUserEventAsync; ValidateTwoFactorAsync -> TwoFactorAuthenticationValidator.RequiresTwoFactorAsync -> cache.GetOrganizationAbilitiesAsync;
+#   WebAuthnTokenProvider.GenerateAsync/ValidateAsync (-> UserService.UpdateTwoFactorProviderAsync) are UserManager callbacks requested only by these validators
+# --- Authorization handlers (framework callbacks): BulkCollectionAuthorizationHandler (Create/Update/ImportCiphers/ModifyUserAccess/ModifyGroupAccess/Delete -> cache.GetOrganizationAbilityAsync;
+#     Read/ReadAccess/ReadWithAccess do not reach it) and SecurityTaskAuthorizationHandler (Create/Update -> GetCipherPermissionsForUserQuery.GetByOrganization -> cache.GetOrganizationAbilityAsync);
+#     AuthorizeAsync call sites: ImportCiphersController.CheckOrgImportPermissionAsync, OrganizationUsersController.Invite/Put, GroupsController.Post/Put, CollectionsController.Post/Put/PostBulkCollectionAccess/Delete/DeleteMany,
+#     CreateManyTasksCommand.CreateAsync, MarkTaskAsCompletedCommand.CompleteAsync. Routes reached that way are marked "(authorization handler)".
+# --- Admin
+# --- Api
+POST /accounts/convert-to-key-connector  [Api]  # AccountsKeyManagementController.PostConvertToKeyConnectorAsync -> ConvertUserToKeyConnectorCommand.ConvertAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /accounts/key-connector/enroll  [Api]  # AccountsKeyManagementController.PostEnrollToKeyConnectorAsync -> ConvertUserToKeyConnectorCommand.ConvertAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /accounts/password  [Api]  # AccountsController.PostPassword -> SelfServicePasswordChangeCommand.ChangePasswordAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /accounts/set-key-connector-key  [Api]  # AccountsKeyManagementController.PostSetKeyConnectorKeyAsync -> SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /accounts/set-password  [Api]  # AccountsController.PostSetPasswordAsync -> SetInitialMasterPasswordCommandV1.SetInitialMasterPasswordAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /accounts/sso/{organizationId}  [Api]  # AccountsController.DeleteSsoUser -> OrganizationService.DeleteSsoUserAsync -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /accounts/update-tde-offboarding-password  [Api]  # AccountsController.PutUpdateTdePasswordAsync -> TdeOffboardingPasswordCommand.UpdateTdeOffboardingPasswordAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /accounts/update-temp-password  [Api]  # AccountsController.PutUpdateTempPasswordAsync -> ReplaceAdminSetTemporaryPasswordCommand.ReplaceTemporaryPasswordAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /auth-requests  [Api]  # AuthRequestsController.Post -> AuthRequestService.CreateAuthRequestAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /auth-requests/admin-request  [Api]  # AuthRequestsController.PostAdminRequest -> AuthRequestService.CreateAuthRequestAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /auth-requests/{id}  [Api]  # AuthRequestsController.Put -> AuthRequestService.UpdateAuthRequestAsync -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /ciphers  [Api]  # CiphersController.DeleteMany -> CipherService.DeleteManyAsync -> ... -> CipherService.GetOrganizationAbilitiesAsync -> cache.GetOrganizationAbilitiesAsync
+GET /ciphers  [Api]  # CiphersController.GetAll -> CiphersController.GetOrganizationAbilitiesAsync -> cache.GetOrganizationAbilitiesAsync
+POST /ciphers  [Api]  # CiphersController.Post -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+DELETE /ciphers/admin  [Api]  # CiphersController.DeleteManyAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/admin  [Api]  # CiphersController.PostAdmin -> CiphersController.CanEditAllCiphersAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/archive  [Api]  # CiphersController.PutArchiveMany -> CiphersController.GetOrganizationAbilitiesAsync -> cache.GetOrganizationAbilitiesAsync
+POST /ciphers/attachment/validate/azure  [Api]  # CiphersController.AzureValidateFile -> CipherService.ValidateCipherAttachmentFile -> ... -> EventService.BuildCipherEventMessageAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/bulk-collections  [Api]  # CiphersController.PostBulkCollections -> CiphersController.CanModifyCipherCollectionsAsync -> CiphersController.CanEditAllCiphersAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/create  [Api]  # CiphersController.PostCreate -> CiphersController.Get -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/delete  [Api]  # CiphersController.PostDeleteMany -> CiphersController.DeleteMany -> ... -> CipherService.GetOrganizationAbilitiesAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /ciphers/delete  [Api]  # CiphersController.PutDeleteMany -> CipherService.SoftDeleteManyAsync -> ... -> CipherService.GetOrganizationAbilitiesAsync -> cache.GetOrganizationAbilitiesAsync
+POST /ciphers/delete-admin  [Api]  # CiphersController.PostDeleteManyAdmin -> CiphersController.DeleteManyAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/delete-admin  [Api]  # CiphersController.PutDeleteManyAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/import-organization  [Api]  # ImportCiphersController.PostImportOrganization -> ImportCiphersController.CheckOrgImportPermissionAsync -> ... (authorization handler)
+GET /ciphers/organization-details/assigned  [Api]  # CiphersController.GetAssignedOrganizationCiphers -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/restore  [Api]  # CiphersController.PutRestoreMany -> CipherService.RestoreManyAsync -> ... -> CipherService.GetOrganizationAbilitiesAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /ciphers/restore-admin  [Api]  # CiphersController.PutRestoreManyAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/share  [Api]  # CiphersController.PostShareMany -> CiphersController.PutShareMany -> ... -> EventService.BuildCipherEventMessageAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/share  [Api]  # CiphersController.PutShareMany -> CipherService.ShareManyAsync -> ... -> EventService.BuildCipherEventMessageAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/unarchive  [Api]  # CiphersController.PutUnarchiveMany -> CiphersController.GetOrganizationAbilitiesAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /ciphers/{id}  [Api]  # CiphersController.Delete -> CipherService.DeleteAsync -> CipherService.UserCanDeleteAsync -> cache.GetOrganizationAbilityAsync
+GET /ciphers/{id}  [Api]  # CiphersController.Get -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}  [Api]  # CiphersController.PostPut -> CiphersController.Put -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}  [Api]  # CiphersController.Put -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+DELETE /ciphers/{id}/admin  [Api]  # CiphersController.DeleteAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/admin  [Api]  # CiphersController.PostPutAdmin -> CiphersController.PutAdmin -> ... -> EventService.BuildCipherEventMessageAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/admin  [Api]  # CiphersController.PutAdmin -> CipherService.SaveAsync -> ... -> EventService.BuildCipherEventMessageAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/archive  [Api]  # CiphersController.PutArchive -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment  [Api]  # CiphersController.PostAttachmentV1 -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment-admin  [Api]  # CiphersController.PostAttachmentAdmin -> CipherService.CreateAttachmentAsync -> ... -> EventService.BuildCipherEventMessageAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment/v2  [Api]  # CiphersController.PostAttachment -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]  # CiphersController.DeleteAttachment -> CipherService.DeleteAttachmentAsync -> ... -> EventService.BuildCipherEventMessageAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]  # CiphersController.PostFileForExistingAttachment -> CiphersController.CanEditCipherAsAdminAsync -> ... -> CiphersController.CanEditAllCiphersAsync -> cache.GetOrganizationAbilityAsync
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]  # CiphersController.DeleteAttachmentAdmin -> CipherService.DeleteAttachmentAsync -> ... -> EventService.BuildCipherEventMessageAsync -> cache.GetOrganizationAbilityAsync
+GET /ciphers/{id}/attachment/{attachmentId}/admin  [Api]  # CiphersController.GetAttachmentDataAdmin -> CiphersController.CanEditCipherAsAdminAsync -> ... -> CiphersController.CanEditAllCiphersAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]  # CiphersController.PostDeleteAttachment -> CiphersController.DeleteAttachment -> ... -> EventService.BuildCipherEventMessageAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]  # CiphersController.PostDeleteAttachmentAdmin -> CiphersController.DeleteAttachmentAdmin -> ... -> EventService.BuildCipherEventMessageAsync -> cache.GetOrganizationAbilityAsync
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]  # CiphersController.RenewFileUploadUrl -> CiphersController.CanEditCipherAsAdminAsync -> ... -> CiphersController.CanEditAllCiphersAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/collections  [Api]  # CiphersController.PostCollections -> CiphersController.PutCollections -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/collections  [Api]  # CiphersController.PutCollections -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/collections-admin  [Api]  # CiphersController.PostCollectionsAdmin -> CiphersController.PutCollectionsAdmin -> ... -> CiphersController.CanEditAllCiphersAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/collections-admin  [Api]  # CiphersController.PutCollectionsAdmin -> CiphersController.CanEditItemsInCollections -> CiphersController.CanEditAllCiphersAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/collections_v2  [Api]  # CiphersController.PostCollections_vNext -> CiphersController.PutCollections_vNext -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/collections_v2  [Api]  # CiphersController.PutCollections_vNext -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/delete  [Api]  # CiphersController.PostDelete -> CiphersController.Delete -> ... -> CipherService.UserCanDeleteAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/delete  [Api]  # CiphersController.PutDelete -> CipherService.SoftDeleteAsync -> CipherService.UserCanDeleteAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/delete-admin  [Api]  # CiphersController.PostDeleteAdmin -> CiphersController.DeleteAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/delete-admin  [Api]  # CiphersController.PutDeleteAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> cache.GetOrganizationAbilityAsync
+GET /ciphers/{id}/details  [Api]  # CiphersController.GetDetails -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+GET /ciphers/{id}/full-details  [Api]  # CiphersController.GetFullDetails -> CiphersController.GetDetails -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/partial  [Api]  # CiphersController.PostPartial -> CiphersController.PutPartial -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/partial  [Api]  # CiphersController.PutPartial -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/restore  [Api]  # CiphersController.PutRestore -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/restore-admin  [Api]  # CiphersController.PutRestoreAdmin -> CiphersController.CanDeleteOrRestoreCipherAsAdminAsync -> cache.GetOrganizationAbilityAsync
+POST /ciphers/{id}/share  [Api]  # CiphersController.PostShare -> CiphersController.PutShare -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/share  [Api]  # CiphersController.PutShare -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+PUT /ciphers/{id}/unarchive  [Api]  # CiphersController.PutUnarchive -> CiphersController.GetOrganizationAbilityAsync -> cache.GetOrganizationAbilityAsync
+POST /emergency-access/{id}/password  [Api]  # EmergencyAccessController.Password -> EmergencyAccessService.FinishRecoveryTakeoverAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{id}/leave  [Api]  # OrganizationsController.Leave -> RemoveOrganizationUserCommand.UserLeaveAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/auth-requests  [Api]  # OrganizationAuthRequestsController.UpdateManyAuthRequests -> UpdateOrganizationAuthRequestCommand.UpdateAsync -> ... -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/auth-requests/deny  [Api]  # OrganizationAuthRequestsController.BulkDenyRequests -> AuthRequestService.UpdateAuthRequestAsync -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]  # OrganizationAuthRequestsController.UpdateAuthRequest -> UpdateOrganizationAuthRequestCommand.UpdateAsync -> ... -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/collections  [Api]  # CollectionsController.DeleteMany -> DeleteCollectionCommand.DeleteManyAsync -> EventService.LogCollectionEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/collections  [Api]  # CollectionsController.Post -> CreateCollectionCommand.CreateAsync -> ... -> EventService.LogCollectionEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/collections/bulk-access  [Api]  # CollectionsController.PostBulkCollectionAccess -> BulkAddCollectionAccessCommand.AddAccessAsync -> EventService.LogCollectionEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/collections/delete  [Api]  # CollectionsController.PostDeleteMany -> CollectionsController.DeleteMany -> ... -> EventService.LogCollectionEventsAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/collections/{id}  [Api]  # CollectionsController.Delete -> DeleteCollectionCommand.DeleteAsync -> ... -> EventService.LogCollectionEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/collections/{id}  [Api]  # CollectionsController.PostPut -> CollectionsController.Put -> ... -> EventService.LogCollectionEventsAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/collections/{id}  [Api]  # CollectionsController.Put -> UpdateCollectionCommand.UpdateAsync -> ... -> EventService.LogCollectionEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/collections/{id}/delete  [Api]  # CollectionsController.PostDelete -> CollectionsController.Delete -> ... -> EventService.LogCollectionEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/domain  [Api]  # OrganizationDomainController.Post -> CreateOrganizationDomainCommand.CreateAsync -> EventService.LogOrganizationDomainEventAsync -> cache.GetOrganizationAbilityAsync
+DELETE /organizations/{orgId}/domain/{id}  [Api]  # OrganizationDomainController.RemoveDomain -> DeleteOrganizationDomainCommand.DeleteAsync -> EventService.LogOrganizationDomainEventAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/domain/{id}/remove  [Api]  # OrganizationDomainController.PostRemoveDomain -> OrganizationDomainController.RemoveDomain -> ... -> EventService.LogOrganizationDomainEventAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]  # OrganizationDomainController.Verify -> VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> EventService.LogOrganizationDomainEventAsync -> cache.GetOrganizationAbilityAsync
+DELETE /organizations/{orgId}/groups  [Api]  # GroupsController.BulkDelete -> DeleteGroupCommand.DeleteManyAsync -> EventService.LogGroupEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/groups  [Api]  # GroupsController.Post -> CreateGroupCommand.CreateGroupAsync -> ... -> EventService.LogGroupEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/groups/delete  [Api]  # GroupsController.PostBulkDelete -> GroupsController.BulkDelete -> ... -> EventService.LogGroupEventsAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/groups/{id}  [Api]  # GroupsController.Delete -> DeleteGroupCommand.DeleteAsync -> ... -> EventService.LogGroupEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/groups/{id}  [Api]  # GroupsController.PostPut -> GroupsController.Put -> cache.GetOrganizationAbilityAsync
+PUT /organizations/{orgId}/groups/{id}  [Api]  # GroupsController.Put -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/groups/{id}/delete  [Api]  # GroupsController.PostDelete -> GroupsController.Delete -> ... -> EventService.LogGroupEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/groups/{id}/delete-user/{orgUserId}  [Api]  # GroupsController.PostDeleteUser -> GroupsController.DeleteUser -> ... -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]  # GroupsController.DeleteUser -> GroupService.DeleteUserAsync -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+GET /organizations/{orgId}/invite-link  [Api]  # OrganizationInviteLinksController.Get -> GetOrganizationInviteLinkQuery.GetAsync -> GetOrganizationInviteLinkQuery.OrganizationHasInviteLinksAbilityAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/invite-link  [Api]  # OrganizationInviteLinksController.Create -> CreateOrganizationInviteLinkCommand.CreateAsync -> CreateOrganizationInviteLinkCommand.OrganizationHasInviteLinksAbilityAsync -> cache.GetOrganizationAbilityAsync
+PUT /organizations/{orgId}/invite-link  [Api]  # OrganizationInviteLinksController.Update -> UpdateOrganizationInviteLinkCommand.UpdateAsync -> UpdateOrganizationInviteLinkCommand.OrganizationHasInviteLinksAbilityAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/invite-link/refresh  [Api]  # OrganizationInviteLinksController.Refresh -> RefreshOrganizationInviteLinkCommand.RefreshAsync -> RefreshOrganizationInviteLinkCommand.OrganizationHasInviteLinksAbilityAsync -> cache.GetOrganizationAbilityAsync
+PUT /organizations/{orgId}/policies/{type}  [Api]  # PoliciesController.Put -> SavePolicyCommand.SaveAsync -> EventService.LogPolicyEventAsync -> cache.GetOrganizationAbilityAsync
+DELETE /organizations/{orgId}/users  [Api]  # OrganizationUsersController.BulkRemove -> RemoveOrganizationUserCommand.RemoveUsersAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+GET /organizations/{orgId}/users  [Api]  # OrganizationUsersController.GetAll -> OrganizationUserUserDetailsQuery.Get -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]  # OrganizationUsersController.BulkAutomaticallyConfirmOrganizationUsersAsync -> BulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync -> ... -> EventService.LogOrganizationUserEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/users/confirm  [Api]  # OrganizationUsersController.BulkConfirm -> ConfirmOrganizationUserCommand.ConfirmUsersAsync -> ... -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/users/delete-account  [Api]  # OrganizationUsersController.BulkDeleteAccount -> DeleteClaimedOrganizationUserAccountCommand.DeleteManyUsersAsync -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/delete-account  [Api]  # OrganizationUsersController.PostBulkDeleteAccount -> OrganizationUsersController.BulkDeleteAccount -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+GET /organizations/{orgId}/users/pending-auto-confirm  [Api]  # OrganizationUsersController.GetPendingAutoConfirmUsersAsync -> GetPendingAutoConfirmUsersQuery.GetPendingAutoConfirmUsersAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/remove  [Api]  # OrganizationUsersController.PostBulkRemove -> OrganizationUsersController.BulkRemove -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+PATCH /organizations/{orgId}/users/revoke  [Api]  # OrganizationUsersController.PatchBulkRevokeAsync -> OrganizationUsersController.BulkRevokeAsync -> ... -> EventService.LogOrganizationUserEventsAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/users/revoke  [Api]  # OrganizationUsersController.BulkRevokeAsync -> RevokeOrganizationUserCommand.RevokeUsersAsync -> ... -> EventService.LogOrganizationUserEventsAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/users/revoke-self  [Api]  # OrganizationUsersController.RevokeSelfAsync -> SelfRevokeOrganizationUserCommand.SelfRevokeUserAsync -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/users/{id}  [Api]  # OrganizationUsersController.Remove -> RemoveOrganizationUserCommand.RemoveUserAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+GET /organizations/{orgId}/users/{id}  [Api]  # OrganizationUsersController.Get -> OrganizationUsersController.GetClaimedByOrganizationStatusAsync -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]  # OrganizationUsersController.AutomaticallyConfirmOrganizationUserAsync -> AutomaticallyConfirmOrganizationUserCommand.AutomaticallyConfirmOrganizationUserAsync -> ... -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]  # OrganizationUsersController.Confirm -> ConfirmOrganizationUserCommand.ConfirmUserAsync -> ... -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]  # OrganizationUsersController.DeleteAccount -> DeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]  # OrganizationUsersController.PostDeleteAccount -> OrganizationUsersController.DeleteAccount -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/{id}/remove  [Api]  # OrganizationUsersController.PostRemove -> OrganizationUsersController.Remove -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]  # OrganizationUsersController.Accept -> UpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]  # OrganizationUsersController.PutResetPasswordEnrollment -> UpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{organizationId}/projects  [Api]  # ProjectsController.CreateAsync -> ProjectsController.LogProjectEventAsync -> ... -> EventService.LogUserProjectsEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /organizations/{organizationId}/secrets  [Api]  # SecretsController.CreateAsync -> SecretsController.LogSecretEventAsync -> ... -> EventService.LogUserSecretsEventAsync -> cache.GetOrganizationAbilitiesAsync
+GET /organizations/{organizationId}/secrets/sync  [Api]  # SecretsController.GetSecretsSyncAsync -> SecretsController.LogSecretsEventAsync -> EventService.LogUserSecretsEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /projects/delete  [Api]  # ProjectsController.BulkDeleteAsync -> ProjectsController.LogProjectsEventAsync -> EventService.LogUserProjectsEventAsync -> cache.GetOrganizationAbilitiesAsync
+GET /projects/{id}  [Api]  # ProjectsController.GetAsync -> ProjectsController.LogProjectEventAsync -> ... -> EventService.LogUserProjectsEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /projects/{id}  [Api]  # ProjectsController.UpdateAsync -> ProjectsController.LogProjectEventAsync -> ... -> EventService.LogUserProjectsEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /public/collections/{id}  [Api]  # CollectionsController.Put -> UpdateCollectionCommand.UpdateAsync -> ... -> EventService.LogCollectionEventsAsync -> cache.GetOrganizationAbilitiesAsync
+POST /public/groups  [Api]  # GroupsController.Post -> CreateGroupCommand.CreateGroupAsync -> ... -> EventService.LogGroupEventsAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /public/groups/{id}  [Api]  # GroupsController.Put -> cache.GetOrganizationAbilityAsync
+DELETE /public/members/{id}  [Api]  # MembersController.Remove -> RemoveOrganizationUserCommand.RemoveUserAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+PUT /public/members/{id}/group-ids  [Api]  # MembersController.PutGroupIds -> UpdateOrganizationUserGroupsCommand.UpdateUserGroupsAsync -> EventService.LogOrganizationUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /public/members/{id}/revoke  [Api]  # MembersController.Revoke -> RevokeOrganizationUserCommand.RevokeUsersAsync -> ... -> EventService.LogOrganizationUserEventsAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /public/policies/{type}  [Api]  # PoliciesController.Put -> SavePolicyCommand.SaveAsync -> EventService.LogPolicyEventAsync -> cache.GetOrganizationAbilityAsync
+GET /reports/member-access/{orgId}  [Api]  # ReportsController.GetMemberAccessReport -> MemberAccessReportQuery.GetMemberAccessReportsAsync -> cache.GetOrganizationAbilityAsync
+POST /secrets/delete  [Api]  # SecretsController.BulkDeleteAsync -> SecretsController.LogSecretsEventAsync -> EventService.LogUserSecretsEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /secrets/get-by-ids  [Api]  # SecretsController.GetSecretsByIdsAsync -> SecretsController.LogSecretsEventAsync -> EventService.LogUserSecretsEventAsync -> cache.GetOrganizationAbilitiesAsync
+GET /secrets/{id}  [Api]  # SecretsController.GetAsync -> SecretsController.LogSecretEventAsync -> ... -> EventService.LogUserSecretsEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /secrets/{id}  [Api]  # SecretsController.UpdateSecretAsync -> SecretsController.LogSecretEventAsync -> ... -> EventService.LogUserSecretsEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /secrets/{organizationId}/trash/empty  [Api]  # TrashController.EmptyTrashAsync -> TrashController.LogSecretsTrashEventAsync -> EventService.LogUserSecretsEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /secrets/{organizationId}/trash/restore  [Api]  # TrashController.RestoreTrashAsync -> TrashController.LogSecretsTrashEventAsync -> EventService.LogUserSecretsEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /sends  [Api]  # SendsController.Post -> NonAnonymousSendCommand.SaveSendAsync -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /sends/access  [Api]  # SendsController.AccessUsingAuth -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /sends/access/file/{fileId}  [Api]  # SendsController.GetSendFileDownloadDataUsingAuth -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /sends/access/{id}  [Api]  # SendsController.Access -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /sends/file/v2  [Api]  # SendsController.PostFile -> NonAnonymousSendCommand.SaveFileSendAsync -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /sends/file/validate/azure  [Api]  # SendsController.AzureValidateFile -> NonAnonymousSendCommand.ConfirmFileSize -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]  # SendsController.GetSendFileDownloadData -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /sends/{id}  [Api]  # SendsController.Delete -> NonAnonymousSendCommand.DeleteSendAsync -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /sends/{id}  [Api]  # SendsController.Put -> NonAnonymousSendCommand.SaveSendAsync -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /sends/{id}/file/{fileId}  [Api]  # SendsController.PostFileForExistingSend -> NonAnonymousSendCommand.UploadFileToExistingSendAsync -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /sends/{id}/remove-auth  [Api]  # SendsController.PutRemoveAuth -> NonAnonymousSendCommand.SaveSendAsync -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /sends/{id}/remove-password  [Api]  # SendsController.PutRemovePassword -> SendsController.PutRemoveAuth -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /service-accounts/delete  [Api]  # ServiceAccountsController.BulkDeleteAsync -> EventService.LogServiceAccountEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /service-accounts/{id}/access-policies/people  [Api]  # AccessPoliciesController.PutServiceAccountPeopleAccessPoliciesAsync -> AccessPoliciesController.LogAccessPolicyServiceAccountChanges -> EventService.LogServiceAccountPeopleEventAsync -> cache.GetOrganizationAbilityAsync
+POST /tasks/{orgId:guid}/bulk-create  [Api]  # SecurityTaskController.BulkCreateTasks -> CreateManyTasksCommand.CreateAsync -> ... (authorization handler)
+PATCH /tasks/{taskId:guid}/complete  [Api]  # SecurityTaskController.Complete -> MarkTaskAsCompletedCommand.CompleteAsync -> ... (authorization handler)
+POST /two-factor/authenticator  [Api]  # TwoFactorController.PostAuthenticator -> TwoFactorController.PutAuthenticator -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /two-factor/authenticator  [Api]  # TwoFactorController.PutAuthenticator -> UserService.UpdateTwoFactorProviderAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /two-factor/duo  [Api]  # TwoFactorController.PostDuo -> TwoFactorController.PutDuo -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /two-factor/duo  [Api]  # TwoFactorController.PutDuo -> UserService.UpdateTwoFactorProviderAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /two-factor/email  [Api]  # TwoFactorController.PostEmail -> TwoFactorController.PutEmail -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /two-factor/email  [Api]  # TwoFactorController.PutEmail -> UserService.UpdateTwoFactorProviderAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /two-factor/get-webauthn-challenge  [Api]  # TwoFactorController.GetWebAuthnChallenge -> StartTwoFactorWebAuthnRegistrationCommand.StartTwoFactorWebAuthnRegistrationAsync -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /two-factor/webauthn  [Api]  # TwoFactorController.DeleteWebAuthn -> DeleteTwoFactorWebAuthnCredentialCommand.DeleteTwoFactorWebAuthnCredentialAsync -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /two-factor/webauthn  [Api]  # TwoFactorController.PostWebAuthn -> TwoFactorController.PutWebAuthn -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /two-factor/webauthn  [Api]  # TwoFactorController.PutWebAuthn -> CompleteTwoFactorWebAuthnRegistrationCommand.CompleteTwoFactorWebAuthnRegistrationAsync -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+POST /two-factor/yubikey  [Api]  # TwoFactorController.PostYubiKey -> TwoFactorController.PutYubiKey -> ... -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /two-factor/yubikey  [Api]  # TwoFactorController.PutYubiKey -> UserService.UpdateTwoFactorProviderAsync -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+
+# --- Billing
+# --- Events
+POST /collect  [Events]  # CollectController.Post -> EventService.LogUserEventAsync -> cache.GetOrganizationAbilitiesAsync
+
+# --- Scim
+POST /v2/{organizationId}/groups  [Scim]  # GroupsController.Post -> PostGroupCommand.PostGroupAsync -> ... -> EventService.LogGroupEventsAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /v2/{organizationId}/groups/{id}  [Scim]  # GroupsController.Delete -> DeleteGroupCommand.DeleteGroupAsync -> ... -> EventService.LogGroupEventsAsync -> cache.GetOrganizationAbilitiesAsync
+PATCH /v2/{organizationId}/groups/{id}  [Scim]  # GroupsController.Patch -> PatchGroupCommand.PatchGroupAsync -> ... -> EventService.LogGroupEventsAsync -> cache.GetOrganizationAbilitiesAsync
+PUT /v2/{organizationId}/groups/{id}  [Scim]  # GroupsController.Put -> PutGroupCommand.PutGroupAsync -> ... -> EventService.LogGroupEventsAsync -> cache.GetOrganizationAbilitiesAsync
+DELETE /v2/{organizationId}/users/{id}  [Scim]  # UsersController.Delete -> RemoveOrganizationUserCommand.RemoveUserAsync -> ... -> GetOrganizationUsersClaimedStatusQuery.GetUsersOrganizationClaimedStatusAsync -> cache.GetOrganizationAbilityAsync
+
+# ================= Profile organization details fan-out (OrganizationUserOrganizationDetailsView / ProviderUserProviderOrganizationDetailsView, EF *DetailsViewQuery.Run) =================
+
+# --- direct callers of the sink repository methods (profile / sync / org list / billing profile response)
+# --- reached through CurrentContext org-permission checks (OrganizationOwner/Admin/User, Access*/Manage*/View*/EditSubscription -> ProviderUserForOrgAsync -> GetProviderUserOrganizations;
+#     OrganizationMembershipAsync; ProviderIdForOrg), EventService (GetProviderIdAsync, LogUserEventAsync), services/commands; "# Action <- first callee on the path"
+POST /Organizations/DeleteInitiation  [Admin]  # OrganizationsController.DeleteInitiation <- OrganizationInitiateDeleteCommand.InitiateDeleteAsync
+DELETE /accounts  [Api]  # AccountsController.Delete <- UserService.DeleteAsync
+POST /accounts/delete  [Api]  # AccountsController.PostDelete <- AccountsController.Delete
+POST /accounts/delete-recover-token  [Api]  # AccountsController.PostDeleteRecoverToken <- UserService.DeleteAsync
+GET /accounts/key-management/key-rotation-data  [Api]  # AccountsKeyManagementController.GetKeyRotationDataAsync <- KeyRotationDataQuery.Run
+GET /ciphers/organization-details  [Api]  # CiphersController.GetOrganizationCiphers <- CiphersController.CanAccessAllCiphersAsync
+POST /ciphers/purge  [Api]  # CiphersController.PostPurge <- CurrentContext.EditAnyCollection
+GET /ciphers/{id}/admin  [Api]  # CiphersController.GetAdmin <- CurrentContext.ViewAllCollections
+POST /ciphers/{id}/attachment/{attachmentId}/share  [Api]  # CiphersController.PostAttachmentShare <- CurrentContext.OrganizationUser
+GET /ciphers/{id}/events  [Api]  # EventsController.GetCipher <- CurrentContext.AccessEventLogs
+POST /devices  [Api]  # DevicesController.Post <- DeviceService.SaveAsync
+POST /devices/identifier/{identifier}/token  [Api]  # DevicesController.PostToken <- DevicesController.PutToken
+PUT /devices/identifier/{identifier}/token  [Api]  # DevicesController.PutToken <- DeviceService.SaveAsync
+POST /devices/identifier/{identifier}/web-push-auth  [Api]  # DevicesController.PostWebPushAuth <- DevicesController.PutWebPushAuth
+PUT /devices/identifier/{identifier}/web-push-auth  [Api]  # DevicesController.PutWebPushAuth <- DeviceService.SaveAsync
+POST /devices/{identifier}/keys  [Api]  # DevicesController.PostKeys <- DevicesController.PutKeys
+PUT /devices/{identifier}/keys  [Api]  # DevicesController.PutKeys <- DeviceService.SaveAsync
+POST /devices/{id}  [Api]  # DevicesController.PostPut <- DevicesController.Put
+PUT /devices/{id}  [Api]  # DevicesController.Put <- DeviceService.SaveAsync
+DELETE /organization/sponsorship/sponsored/{sponsoredOrgId}  [Api]  # OrganizationSponsorshipsController.RemoveSponsorship <- CurrentContext.OrganizationOwner
+POST /organization/sponsorship/sponsored/{sponsoredOrgId}/remove  [Api]  # OrganizationSponsorshipsController.PostRemoveSponsorship <- OrganizationSponsorshipsController.RemoveSponsorship
+POST /organization/sponsorship/sync  [Api]  # OrganizationSponsorshipsController.Sync <- CloudSyncSponsorshipsCommand.SyncOrganization
+GET /organization/sponsorship/{sponsoringOrgId}/sponsored  [Api]  # OrganizationSponsorshipsController.GetSponsoredOrganizations <- CurrentContext.OrganizationOwner
+GET /organization/sponsorship/{sponsoringOrgId}/sync-status  [Api]  # OrganizationSponsorshipsController.GetSyncStatus <- CurrentContext.OrganizationOwner
+GET /organization/{orgId}/projects/{id}/events  [Api]  # EventsController.GetProjects <- EventsController.ValidateOrganization
+GET /organization/{orgId}/secrets/{id}/events  [Api]  # EventsController.GetSecrets <- CurrentContext.AccessEventLogs
+GET /organization/{orgId}/service-account/{id}/events  [Api]  # EventsController.GetServiceAccounts <- CurrentContext.AccessEventLogs
+DELETE /organizations/connections/{organizationConnectionId}  [Api]  # OrganizationConnectionsController.DeleteConnection <- OrganizationConnectionsController.HasPermissionAsync
+POST /organizations/connections/{organizationConnectionId}/delete  [Api]  # OrganizationConnectionsController.PostDeleteConnection <- OrganizationConnectionsController.DeleteConnection
+GET /organizations/connections/{organizationId}/{type}  [Api]  # OrganizationConnectionsController.GetConnection <- OrganizationConnectionsController.HasPermissionAsync
+POST /organizations/{id:guid}/reinstate  [Api]  # OrganizationsController.PostReinstate <- CurrentContext.EditSubscription
+GET /organizations/{id:guid}/sso  [Api]  # OrganizationsController.GetSso <- CurrentContext.ManageSso
+DELETE /organizations/{id}  [Api]  # OrganizationsController.Delete <- CurrentContext.OrganizationOwner
+GET /organizations/{id}/access-policies/projects/potential-grantees  [Api]  # AccessPoliciesController.GetProjectPotentialGranteesAsync <- AccessClientQuery.GetAccessClientAsync
+GET /organizations/{id}/access-policies/service-accounts/potential-grantees  [Api]  # AccessPoliciesController.GetServiceAccountsPotentialGranteesAsync <- AccessClientQuery.GetAccessClientAsync
+POST /organizations/{id}/api-key  [Api]  # OrganizationsController.ApiKey <- OrganizationsController.HasApiKeyAccessAsync
+GET /organizations/{id}/api-key-information/{type?}  [Api]  # OrganizationsController.ApiKeyInformation <- OrganizationsController.HasApiKeyAccessAsync
+POST /organizations/{id}/cancel  [Api]  # OrganizationsController.PostCancel <- CurrentContext.EditSubscription
+POST /organizations/{id}/delete  [Api]  # OrganizationsController.PostDelete <- OrganizationsController.Delete
+GET /organizations/{id}/events  [Api]  # EventsController.GetOrganization <- CurrentContext.AccessEventLogs
+POST /organizations/{id}/rotate-api-key  [Api]  # OrganizationsController.RotateApiKey <- OrganizationsController.HasApiKeyAccessAsync
+GET /organizations/{id}/two-factor  [Api]  # TwoFactorController.GetOrganization <- CurrentContext.OrganizationAdmin
+POST /organizations/{id}/two-factor/get-duo  [Api]  # TwoFactorController.GetOrganizationDuo <- CurrentContext.ManagePolicies
+GET /organizations/{orgId:guid}/users/{id:guid}/events  [Api]  # EventsController.GetOrganizationUser <- CurrentContext.AccessEventLogs
+GET /organizations/{orgId}/auth-requests  [Api]  # OrganizationAuthRequestsController.GetPendingRequests <- OrganizationAuthRequestsController.ValidateAdminRequest
+GET /organizations/{orgId}/collections/details  [Api]  # CollectionsController.GetManyWithDetails <- CurrentContext.ProviderUserForOrgAsync
+GET /organizations/{orgId}/domain  [Api]  # OrganizationDomainController.GetAll <- OrganizationDomainController.ValidateOrganizationAccessAsync
+GET /organizations/{orgId}/domain/{id}  [Api]  # OrganizationDomainController.Get <- OrganizationDomainController.ValidateOrganizationAccessAsync
+GET /organizations/{orgId}/policies  [Api]  # PoliciesController.GetAll <- CurrentContext.ManagePolicies
+GET /organizations/{organizationId:guid}/billing  [Api]  # OrganizationBillingController.GetBillingAsync <- CurrentContext.ViewBillingHistory
+GET /organizations/{organizationId:guid}/billing/history  [Api]  # OrganizationBillingController.GetHistoryAsync <- CurrentContext.ViewBillingHistory
+GET /organizations/{organizationId:guid}/billing/invoices  [Api]  # OrganizationBillingController.GetInvoicesAsync <- CurrentContext.ViewBillingHistory
+GET /organizations/{organizationId:guid}/billing/transactions  [Api]  # OrganizationBillingController.GetTransactionsAsync <- CurrentContext.ViewBillingHistory
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]  # OrganizationBillingVNextController.GetWarningsAsync <- GetOrganizationWarningsQuery.Run
+GET /organizations/{organizationId:guid}/integrations  [Api]  # OrganizationIntegrationController.GetAsync <- OrganizationIntegrationController.HasPermission
+POST /organizations/{organizationId:guid}/integrations  [Api]  # OrganizationIntegrationController.CreateAsync <- OrganizationIntegrationController.HasPermission
+GET /organizations/{organizationId:guid}/integrations/slack/redirect  [Api]  # SlackIntegrationController.RedirectAsync <- CurrentContext.OrganizationOwner
+GET /organizations/{organizationId:guid}/integrations/teams/redirect  [Api]  # TeamsIntegrationController.RedirectAsync <- CurrentContext.OrganizationOwner
+DELETE /organizations/{organizationId:guid}/integrations/{integrationId:guid}  [Api]  # OrganizationIntegrationController.DeleteAsync <- OrganizationIntegrationController.HasPermission
+PUT /organizations/{organizationId:guid}/integrations/{integrationId:guid}  [Api]  # OrganizationIntegrationController.UpdateAsync <- OrganizationIntegrationController.HasPermission
+GET /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations  [Api]  # OrganizationIntegrationConfigurationController.GetAsync <- OrganizationIntegrationConfigurationController.HasPermission
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations  [Api]  # OrganizationIntegrationConfigurationController.CreateAsync <- OrganizationIntegrationConfigurationController.HasPermission
+DELETE /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations/{configurationId:guid}  [Api]  # OrganizationIntegrationConfigurationController.DeleteAsync <- OrganizationIntegrationConfigurationController.HasPermission
+PUT /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations/{configurationId:guid}  [Api]  # OrganizationIntegrationConfigurationController.UpdateAsync <- OrganizationIntegrationConfigurationController.HasPermission
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations/{configurationId:guid}/delete  [Api]  # OrganizationIntegrationConfigurationController.PostDeleteAsync <- OrganizationIntegrationConfigurationController.DeleteAsync
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/delete  [Api]  # OrganizationIntegrationController.PostDeleteAsync <- OrganizationIntegrationController.DeleteAsync
+GET /organizations/{organizationId}/projects  [Api]  # ProjectsController.ListByOrganizationAsync <- CurrentContext.OrganizationAdmin
+GET /organizations/{organizationId}/secrets  [Api]  # SecretsController.ListByOrganizationAsync <- CurrentContext.OrganizationAdmin
+GET /organizations/{organizationId}/service-accounts  [Api]  # ServiceAccountsController.ListByOrganizationAsync <- CurrentContext.OrganizationAdmin
+GET /organizations/{organizationId}/sm-counts  [Api]  # CountsController.GetByOrganizationAsync <- CountsController.GetAccessClientAsync
+GET /projects/{id}/access-policies/people  [Api]  # AccessPoliciesController.GetProjectPeopleAccessPoliciesAsync <- AccessPoliciesController.CheckUserHasWriteAccessToProjectAsync
+GET /projects/{id}/access-policies/service-accounts  [Api]  # AccessPoliciesController.GetProjectServiceAccountsAccessPoliciesAsync <- AccessPoliciesController.CheckUserHasWriteAccessToProjectAsync
+GET /projects/{projectId}/secrets  [Api]  # SecretsController.GetSecretsByProjectAsync <- CurrentContext.OrganizationAdmin
+GET /projects/{projectId}/sm-counts  [Api]  # CountsController.GetByProjectAsync <- CountsController.GetAccessClientAsync
+GET /reports/member-cipher-details/{orgId}  [Api]  # ReportsController.GetMemberCipherDetails <- CurrentContext.AccessReports
+POST /reports/organizations/{organizationId}  [Api]  # OrganizationReportsController.CreateOrganizationReportAsync <- OrganizationReportsController.AuthorizeAsync
+GET /reports/organizations/{organizationId}/data/application/{reportId}  [Api]  # OrganizationReportsController.GetOrganizationReportApplicationDataAsync <- OrganizationReportsController.AuthorizeAsync
+PATCH /reports/organizations/{organizationId}/data/application/{reportId}  [Api]  # OrganizationReportsController.UpdateOrganizationReportApplicationDataAsync <- OrganizationReportsController.AuthorizeAsync
+GET /reports/organizations/{organizationId}/data/summary  [Api]  # OrganizationReportsController.GetOrganizationReportSummaryDataByDateRangeAsync <- OrganizationReportsController.AuthorizeAsync
+GET /reports/organizations/{organizationId}/data/summary/{reportId}  [Api]  # OrganizationReportsController.GetOrganizationReportSummaryAsync <- OrganizationReportsController.AuthorizeAsync
+PATCH /reports/organizations/{organizationId}/data/summary/{reportId}  [Api]  # OrganizationReportsController.UpdateOrganizationReportSummaryAsync <- OrganizationReportsController.AuthorizeAsync
+GET /reports/organizations/{organizationId}/latest  [Api]  # OrganizationReportsController.GetLatestOrganizationReportAsync <- OrganizationReportsController.AuthorizeAsync
+DELETE /reports/organizations/{organizationId}/{reportId}  [Api]  # OrganizationReportsController.DeleteOrganizationReportAsync <- OrganizationReportsController.GetAuthorizedReportAsync
+GET /reports/organizations/{organizationId}/{reportId}  [Api]  # OrganizationReportsController.GetOrganizationReportAsync <- OrganizationReportsController.GetAuthorizedReportAsync
+PATCH /reports/organizations/{organizationId}/{reportId}  [Api]  # OrganizationReportsController.UpdateOrganizationReportAsync <- OrganizationReportsController.AuthorizeAsync
+POST /reports/organizations/{organizationId}/{reportId}/file  [Api]  # OrganizationReportsController.UploadReportFileAsync <- OrganizationReportsController.GetAuthorizedReportAsync
+GET /reports/organizations/{organizationId}/{reportId}/file/download  [Api]  # OrganizationReportsController.DownloadReportFileAsync <- OrganizationReportsController.GetAuthorizedReportAsync
+GET /reports/organizations/{organizationId}/{reportId}/file/renew  [Api]  # OrganizationReportsController.RenewFileUploadUrlAsync <- OrganizationReportsController.GetAuthorizedReportAsync
+DELETE /reports/password-health-report-application  [Api]  # ReportsController.DropPasswordHealthReportApplication <- CurrentContext.AccessReports
+POST /reports/password-health-report-application  [Api]  # ReportsController.AddPasswordHealthReportApplication <- CurrentContext.AccessReports
+POST /reports/password-health-report-applications  [Api]  # ReportsController.AddPasswordHealthReportApplications <- CurrentContext.AccessReports
+GET /reports/password-health-report-applications/{orgId}  [Api]  # ReportsController.GetPasswordHealthReportApplications <- CurrentContext.AccessReports
+POST /request-access/request-sm-access  [Api]  # RequestSMAccessController.RequestSMAccessFromAdmins <- CurrentContext.OrganizationUser
+POST /secret-versions/delete  [Api]  # SecretVersionsController.BulkDeleteAsync <- CurrentContext.OrganizationAdmin
+POST /secret-versions/get-by-ids  [Api]  # SecretVersionsController.GetManyByIdsAsync <- CurrentContext.OrganizationAdmin
+GET /secret-versions/{id}  [Api]  # SecretVersionsController.GetByIdAsync <- CurrentContext.OrganizationAdmin
+GET /secrets/{organizationId}/trash  [Api]  # TrashController.ListByOrganizationAsync <- CurrentContext.OrganizationAdmin
+GET /secrets/{secretId}/versions  [Api]  # SecretVersionsController.GetVersionsBySecretIdAsync <- CurrentContext.OrganizationAdmin
+PUT /secrets/{secretId}/versions/restore  [Api]  # SecretVersionsController.RestoreVersionAsync <- CurrentContext.OrganizationAdmin
+GET /service-accounts/{id}/access-policies/people  [Api]  # AccessPoliciesController.GetServiceAccountPeopleAccessPoliciesAsync <- AccessPoliciesController.CheckUserHasWriteAccessToServiceAccountAsync
+PUT /service-accounts/{id}/granted-policies  [Api]  # AccessPoliciesController.PutServiceAccountGrantedPoliciesAsync <- AccessPoliciesController.GetServiceAccountGrantedPoliciesAsync
+GET /service-accounts/{serviceAccountId}/sm-counts  [Api]  # CountsController.GetByServiceAccountAsync <- CountsController.GetAccessClientAsync
+GET /sm/{organizationId}/export  [Api]  # SecretsManagerPortingController.Export <- CurrentContext.OrganizationAdmin
+POST /sm/{organizationId}/import  [Api]  # SecretsManagerPortingController.Import <- CurrentContext.OrganizationAdmin
+GET /account/billing/vnext/discounts  [Api]  # AccountBillingVNextController.GetApplicableDiscountsAsync <- GetApplicableDiscountsQuery.Run
+PATCH /notifications/{id}/delete  [Api]  # NotificationsController.MarkAsDeletedAsync <- MarkNotificationDeletedCommand.MarkDeletedAsync
+PATCH /notifications/{id}/read  [Api]  # NotificationsController.MarkAsReadAsync <- MarkNotificationReadCommand.MarkReadAsync
+POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]  # PreviewInvoiceController.PreviewOrganizationSubscriptionPurchaseTaxAsync <- PreviewOrganizationTaxCommand.Run
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]  # PreviewInvoiceController.PreviewOrganizationSubscriptionPlanChangeTaxAsync <- PreviewOrganizationTaxCommand.Run
+POST /billing/preview-invoice/premium/subscriptions/purchase  [Api]  # PreviewInvoiceController.PreviewPremiumSubscriptionPurchaseTaxAsync <- PreviewPremiumTaxCommand.Run
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]  # PreviewInvoiceController.PreviewOrganizationSubscriptionUpdateTaxAsync <- PreviewOrganizationTaxCommand.Run
+
+# --- OrganizationRequirementHandler.HandleRequirementAsync -> HttpContext.IsProviderUserForOrgAsync -> GetProviderUserOrganizationsAsync -> IProviderUserRepository.GetManyOrganizationDetailsByUserAsync
+#     for every [Authorize<R>] with R a BasePermissionRequirement subclass, ManageGroupsOrUsers/MemberOrProvider/ManageOrganizationBilling requirement (MemberRequirement never calls the provider check: excluded)
+DELETE /organization/sponsorship/self-hosted/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]  # SelfHostedOrganizationSponsorshipsController.AdminInitiatedRevokeSponsorshipAsync [ManageUsersRequirement]
+DELETE /organization/sponsorship/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]  # OrganizationSponsorshipsController.AdminInitiatedRevokeSponsorshipAsync [ManageUsersRequirement]
+DELETE /organizations/{orgId}/invite-link  [Api]  # OrganizationInviteLinksController.Delete [ManageUsersRequirement]
+GET /organizations/{orgId}/groups  [Api]  # GroupsController.GetOrganizationGroups [MemberOrProviderRequirement]
+GET /organizations/{orgId}/groups/details  [Api]  # GroupsController.GetOrganizationGroupDetails [ManageUsersOrGroupsRequirement]
+GET /organizations/{orgId}/groups/{id}  [Api]  # GroupsController.Get [ManageGroupsRequirement]
+GET /organizations/{orgId}/groups/{id}/details  [Api]  # GroupsController.GetDetails [ManageGroupsRequirement]
+GET /organizations/{orgId}/groups/{id}/users  [Api]  # GroupsController.GetUsers [ManageGroupsRequirement]
+GET /organizations/{orgId}/policies/{type}  [Api]  # PoliciesController.Get [ManagePoliciesRequirement]
+GET /organizations/{orgId}/users/mini-details  [Api]  # OrganizationUsersController.GetMiniDetails [MemberOrProviderRequirement]
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]  # OrganizationUsersController.GetResetPasswordDetails [ManageAccountRecoveryRequirement]
+GET /organizations/{organizationId:guid}/billing/vnext/address  [Api]  # OrganizationBillingVNextController.GetBillingAddressAsync [ManageOrganizationBillingRequirement]
+GET /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer  [Api]  # OrganizationBillingVNextController.GetChurnMitigationOfferAsync [ManageOrganizationBillingRequirement]
+GET /organizations/{organizationId:guid}/billing/vnext/credit  [Api]  # OrganizationBillingVNextController.GetCreditAsync [ManageOrganizationBillingRequirement]
+GET /organizations/{organizationId:guid}/billing/vnext/metadata  [Api]  # OrganizationBillingVNextController.GetMetadataAsync [MemberOrProviderRequirement]
+GET /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]  # OrganizationBillingVNextController.GetPaymentMethodAsync [ManageOrganizationBillingRequirement]
+GET /organizations/{organizationId:guid}/billing/vnext/self-host/metadata  [Api]  # SelfHostedOrganizationBillingVNextController.GetMetadataAsync [MemberOrProviderRequirement]
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]  # OrganizationUsersController.PatchRevokeAsync [ManageUsersRequirement]
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]  # OrganizationSponsorshipsController.ResendSponsorshipOffer [ManageUsersRequirement]
+POST /organizations/{orgId}/users/account-recovery-details  [Api]  # OrganizationUsersController.GetAccountRecoveryDetails [ManageAccountRecoveryRequirement]
+POST /organizations/{orgId}/users/public-keys  [Api]  # OrganizationUsersController.UserPublicKeys [ManageUsersRequirement]
+POST /organizations/{orgId}/users/reinvite  [Api]  # OrganizationUsersController.BulkReinvite [ManageUsersRequirement]
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]  # OrganizationUsersController.Reinvite [ManageUsersRequirement]
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]  # OrganizationBillingVNextController.RedeemChurnMitigationOfferAsync [ManageOrganizationBillingRequirement]
+POST /organizations/{organizationId:guid}/billing/vnext/credit/bitpay  [Api]  # OrganizationBillingVNextController.AddCreditViaBitPayAsync [ManageOrganizationBillingRequirement]
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]  # OrganizationUsersController.RevokeAsync [ManageUsersRequirement]
+GET /organization/sponsorship/self-hosted/{orgId}/sponsored  [Api]  # SelfHostedOrganizationSponsorshipsController.GetSponsoredOrganizations: AuthorizeAsync(User, orgId, new ManageUsersRequirement())
+
+# --- resource authorization handlers reached via CurrentContext / AccessClientQuery (Collection, BulkCollection, Secret, BulkSecret, Project, ServiceAccount, access-policy handlers,
+#     RecoverAccountAuthorizationHandler -> OrganizationContext.IsProviderUserForOrganization): actions calling AuthorizeAsync with their Operations
+GET /organizations/{orgId}/collections  [Api]  # CollectionsController.GetAll [CollectionOperations]
+GET /organizations/{orgId}/collections/{id}  [Api]  # CollectionsController.Get [BulkCollectionOperations]
+GET /organizations/{orgId}/collections/{id}/details  [Api]  # CollectionsController.GetDetails [BulkCollectionOperations]
+GET /organizations/{orgId}/collections/{id}/users  [Api]  # CollectionsController.GetUsers [BulkCollectionOperations]
+GET /secrets/{secretId}/access-policies  [Api]  # AccessPoliciesController.GetSecretAccessPoliciesAsync [SecretOperations]
+GET /service-accounts/{id}  [Api]  # ServiceAccountsController.GetByServiceAccountIdAsync [ServiceAccountOperations]
+GET /service-accounts/{id}/access-tokens  [Api]  # ServiceAccountsController.GetAccessTokens [ServiceAccountOperations]
+GET /service-accounts/{id}/granted-policies  [Api]  # AccessPoliciesController.GetServiceAccountGrantedPoliciesAsync [ServiceAccountOperations]
+GET /sm/events/service-accounts/{serviceAccountId}  [Api]  # SecretsManagerEventsController.GetServiceAccountEventsAsync [ServiceAccountOperations]
+POST /service-accounts/{id}/access-tokens  [Api]  # ServiceAccountsController.CreateAccessTokenAsync [ServiceAccountOperations]
+POST /service-accounts/{id}/access-tokens/revoke  [Api]  # ServiceAccountsController.RevokeAccessTokensAsync [ServiceAccountOperations]
+PUT /projects/{id}/access-policies/people  [Api]  # AccessPoliciesController.PutProjectPeopleAccessPoliciesAsync [ProjectPeopleAccessPoliciesOperations]
+PUT /projects/{id}/access-policies/service-accounts  [Api]  # AccessPoliciesController.PutProjectServiceAccountsAccessPoliciesAsync [ProjectServiceAccountsAccessPoliciesOperations]
+PUT /service-accounts/{id}  [Api]  # ServiceAccountsController.UpdateAsync [ServiceAccountOperations]
+
+# --- non-HTTP entry points
+# BaseRequestValidator.ValidateAsync (TwoFactorAuthenticationValidator.RequiresTwoFactorAsync -> OrganizationMembershipAsync; BuildSuccessResultAsync -> UserDecryptionOptionsBuilder ->
+#   ProviderUserForOrgAsync; LogFailedLoginEvent / success -> EventService.LogUserEventAsync; DeviceValidator -> DeviceService.SaveAsync -> GetManyDetailsByUserAsync)
+# ProfileService.GetProfileDataAsync -> CurrentContext.OrganizationMembershipAsync
+entry ProfileService.GetProfileDataAsync  [IdentityServer, Identity]
+# DynamicClientStore.FindClientByIdAsync -> keyed IClientProvider "user" -> UserClientProvider.GetAsync -> OrganizationMembershipAsync
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]

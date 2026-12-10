@@ -1,0 +1,16 @@
+# confidence: high — dev-only Seeder change; every caller of the changed factories was enumerated by git grep at SHA and ends at SeederApi POST /seed or a SeederUtility CLI command
+# Changed members: CipherComposer.Compose/ComposeLogin (calibrated rates, notes/fields/TOTP/URIs/item keys), ComposePassword/Spread/SiteDomain/EncryptionFor (new),
+#   ComposeCard/ComposeIdentity/ComposeSecureNote/ComposeSshKey (+CipherEncryption = EncryptionFor(index)), CipherEncryption.CreateEntity (+SerializeLoginData, new),
+#   GeneratorContext (field-keyword properties; new UniquePassword/LoginNotes/CustomField/TotpSecret), Card/Identity/SecureNote/CipherUsername generators (ItemSeedMixer.Mix seeding;
+#   renames are no-ops), new generators UniquePasswordGenerator/LoginNotesGenerator/CustomFieldGenerator/TotpSecretGenerator/ItemSeedMixer, Passwords.GetPassword (new overload),
+#   new static data (Alphabets, CustomFieldNames, NoteLines, PasswordWords), GeneratePersonalCiphersStep.Execute (forces new lazy generators). .md files: docs only.
+
+# --- SeederApi (dev-only): CipherEncryption.CreateEntity is called by every *CipherSeeder.Create (Login/Card/Identity/SecureNote/SshKey/BankAccount/DriversLicense/Passport);
+#     the scenes call those: SeedController.SeedAsync -> SceneExecutor.ExecuteAsync -> keyed IScene -> User*/Organization*CipherScene, LoginCipherScene<T> .SeedAsync -> *CipherSeeder.Create -> CreateEntity
+POST /seed  [SeederApi]  # dev-only
+
+# --- SeederUtility CLI (dev-only): recipe pipeline GenerateCiphersStep / GeneratePersonalCiphersStep -> CipherComposer.Compose -> generators + *CipherSeeder.Create -> CreateEntity;
+#     CreateCiphersStep (fixtures) -> *CipherSeeder.Create -> CreateEntity. Recipes run from OrganizationRecipe / IndividualUserRecipe .SeedAsync, called only by these commands.
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry IndividualCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]

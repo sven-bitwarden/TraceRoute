@@ -1,0 +1,142 @@
+# confidence: medium — the direct changes are clear, but UpdateOrganizationSubscriptionCommand.Run, PriceIncreaseScheduler.Release and StripePaymentService.GetSubscriptionAsync fan out through
+#   OrganizationService (seat/storage/invite paths), SubscriberService (cancel paths), license queries and user/org deletion; every caller was enumerated by git grep at SHA, but the fan-out is wide
+# Changed members:
+#   Api: OrganizationSubscriptionResponseModel ctor (+ PendingAnnualUpgrade property), PendingAnnualUpgradeResponseModel (new), Billing OrganizationsController.GetSubscription (+ ctor dependency: dependency-only),
+#     OrganizationBillingVNextController.GetAnnualUpgradeOfferAsync / RedeemAnnualUpgradeOfferAsync (new actions; ctor dependency additions are dependency-only).
+#   Billing: SubscriptionUpdatedHandler.HandleAsync -> HandleScheduleTriggeredAnnualUpgradeOfferAsync (new).
+#   Core: UpdateOrganizationSubscriptionCommand.Run (+ HasRequiredExpansions, ResolveAnnualUpgradePhasePlansAsync (new), ResolveCohortMigrationPhasePlansAsync, BuildUpdatedPhases; helpers moved to SchedulePhaseMapper),
+#     PriceIncreaseScheduler.Release (split; error handling moved) + ReleaseSchedule (new), StripePaymentService.ApplySchedulePhase2DataAsync (annual-upgrade early return),
+#     SubscriptionInfo.BillingSubscription ctor (sets new ScheduleId) + BillingSubscriptionItem(SubscriptionSchedulePhaseItem) (new ctor),
+#     UpdateSecretsManagerSubscriptionCommand.FinalizeSubscriptionAdjustmentAsync (expands "schedule"), GetChurnMitigationOfferQuery.Run (via new IGetChurnOfferCohortMembershipQuery),
+#     RedeemChurnMitigationOfferCommand (subscription fetch moved to OrganizationSubscriptionHelpers.TryGetSubscriptionAsync, new),
+#     new AnnualUpgradeOffer/* (queries, command, mappers, calculator, rebuilder, models), Schedules/* (SubscriptionScheduleOwnershipMapper, SchedulePhaseMapper, ownership enum),
+#     DiscountExtensions.IsForever (new; used only by the new AnnualUpgradeSavingsCalculator), StripeConstants.MetadataKeys.AnnualUpgrade / IsAddOn (new consts;
+#     IsAddOn = "isAddOn" replaces the same literal in BillingSubscriptionItem(SubscriptionItem): no behaviour change), FeatureFlagKeys.PM38333_AnnualBillingSavings (new const),
+#     Billing ServiceCollectionExtensions (registrations for new services only: reach only the new code).
+
+# ===================== Api: Billing OrganizationsController [organizations] =====================
+# GetSubscription: StripePaymentService.GetSubscriptionAsync (BillingSubscription ctor, ApplySchedulePhase2DataAsync) + IGetPendingAnnualUpgradeQuery + OrganizationSubscriptionResponseModel (ctor, serialization)
+GET /organizations/{id:guid}/subscription  [Api]
+# GetLicense -> GetCloudOrganizationLicenseQuery.GetLicenseAsync -> StripePaymentService.GetSubscriptionAsync
+GET /organizations/{id:guid}/license  [Api]
+# PostUpgrade -> UpgradeOrganizationPlanCommand.UpgradePlanAsync -> UpgradeOrganizationPlanVNextCommand.Run -> PriceIncreaseScheduler.Release + UpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{id:guid}/upgrade  [Api]
+# PostSmSubscription -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> FinalizeSubscriptionAdjustmentAsync -> UpdateOrganizationSubscriptionCommand.Run;
+#   AdjustOrganizationSeatsForSmTrialAsync -> GetSubscriptionAsync / OrganizationService.UpdateSubscription
+POST /organizations/{id}/sm-subscription  [Api]
+# PostSubscription -> OrganizationService.UpdateSubscription -> AdjustSeatsAsync (private) -> UpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{id:guid}/subscription  [Api]
+# PostSubscribeSecretsManagerAsync -> AddSecretsManagerSubscriptionCommand.RunAsync -> UpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# PostSeat -> OrganizationService.AdjustSeatsAsync -> UpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{id:guid}/seat  [Api]
+# PostCancel -> SubscriberService.CancelSubscription -> CancelSubscriptionImmediatelyAsync -> PriceIncreaseScheduler.Release
+POST /organizations/{id}/cancel  [Api]
+
+# ===================== Api: OrganizationBillingVNextController [organizations/{organizationId:guid}/billing/vnext] =====================
+# New actions: GetAnnualUpgradeOfferQuery.Run / RedeemAnnualUpgradeOfferCommand.Run (+ GetChurnOfferCohortMembershipQuery, ReleaseSchedule, mappers, calculator)
+GET /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]
+# GetChurnMitigationOfferQuery.Run (changed) ; RedeemChurnMitigationOfferCommand.Run (changed; also calls the query)
+GET /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]
+
+# ===================== Api: AdminConsole OrganizationsController [organizations] =====================
+# PostStorage -> OrganizationService.AdjustStorageAsync -> BillingHelpers.AdjustStorageAsync -> UpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{id}/storage  [Api]
+# Delete (and the obsolete POST alias) / PostDeleteRecoverToken -> OrganizationDeleteCommand.DeleteAsync -> SubscriberService.CancelSubscription -> CancelSubscriptionImmediatelyAsync -> Release
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+
+# ===================== Api: OrganizationUsersController [organizations/{orgId}/users] =====================
+# Invite -> OrganizationService.InviteUsersAsync -> CanScaleAsync (StripePaymentService.GetSubscriptionAsync) / AutoAddSeatsAsync / AdjustSeatsAsync -> UpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{orgId}/users/invite  [Api]
+# Put -> v2 UpdateOrganizationUserCommand.TryEnablingSecretsManagerAsync or v1 UpdateOrganizationUserCommand.UpdateUserAsync -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+PUT /organizations/{orgId}/users/{id}  [Api]
+# Restore actions -> v1 RestoreOrganizationUserCommand -> OrganizationService.AutoAddSeatsAsync (PATCH variants call the PUT actions)
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+# BulkEnableSecretsManagerAsync -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# DeleteAccount / BulkDeleteAccount (+ POST aliases) -> DeleteClaimedOrganizationUserAccountCommand -> CancelPremiumsAsync -> SubscriberService.CancelSubscription -> Release
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+# Invite links -> Accept/ConfirmOrganizationInviteLinkCommand -> OrganizationService.AutoAddSeatsAsync
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+
+# ===================== Api: Public API =====================
+# MembersController.Post -> InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> InviteOrganizationUsersValidator -> InviteUsersPasswordManagerValidator (GetSubscriptionAsync)
+#   and AdjustSecretsManagerSeatsAsync / RevertSecretsManagerChangesAsync -> UpdateSecretsManagerSubscriptionCommand
+POST /public/members  [Api]
+# MembersController.Put -> v1 UpdateOrganizationUserCommand.UpdateUserAsync -> UpdateSecretsManagerSubscriptionCommand
+PUT /public/members/{id}  [Api]
+# MembersController.Restore -> v1 RestoreOrganizationUserCommand.RestoreUserAsync -> AutoAddSeatsAsync
+POST /public/members/{id}/restore  [Api]
+# Public OrganizationController.Import -> ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> OrganizationService.InviteUsersAsync
+POST /public/organization/import  [Api]
+# Billing Public OrganizationController.PostSubscriptionAsync -> UpdatePasswordManagerAsync (OrganizationService.UpdateSubscription / AdjustStorageAsync) + UpdateSecretsManagerAsync
+PUT /public/organization/subscription  [Api]
+
+# ===================== Api: sponsorships, providers, secrets manager, licenses, account =====================
+# RedeemSponsorship -> SetUpSponsorshipCommand.SetUpSponsorshipAsync -> PriceIncreaseScheduler.Release + UpdateOrganizationSubscriptionCommand.Run
+POST /organization/sponsorship/redeem  [Api]
+# CreateSponsorship (cloud and self-hosted controllers) -> CreateSponsorshipCommand.CreateSponsorshipAsync -> OrganizationService.CanScaleAsync / AutoAddSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+# ProviderClientsController.CreateAsync / ProviderOrganizationsController.Post -> ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# ProviderClientsController.AddExistingOrganizationAsync -> ProviderBillingService.AddExistingOrganization -> PriceIncreaseScheduler.Release
+POST /providers/{providerId:guid}/clients/existing  [Api]
+# ServiceAccountsController.CreateAsync -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+POST /organizations/{organizationId}/service-accounts  [Api]
+# LicensesController.GetUser -> UserService.GenerateLicenseAsync -> GetSubscriptionAsync(user); OrganizationSync -> GetCloudOrganizationLicenseQuery -> GetSubscriptionAsync
+#   (the changed BillingSubscription ctor and the new ApplySchedulePhase2DataAsync check run for any subscriber type)
+GET /licenses/user/{id}  [Api]
+GET /licenses/organization/{id}  [Api]
+# AccountBillingVNextController.GetLicenseAsync -> GetUserLicenseQuery.Run -> GetSubscriptionAsync(user) / GenerateLicenseAsync
+GET /account/billing/vnext/license  [Api]
+# AccountBillingVNextController.UpgradePremiumToOrganizationAsync -> UpgradePremiumToOrganizationCommand.Run -> PriceIncreaseScheduler.Release
+POST /account/billing/vnext/upgrade  [Api]
+# Billing AccountsController.PostCancelAsync -> SubscriberService.CancelSubscription(user) -> CancelSubscriptionImmediatelyAsync -> Release
+POST /accounts/cancel  [Api]
+# Auth AccountsController.Delete (+ obsolete POST alias) / PostDeleteRecoverToken -> UserService.DeleteAsync -> SubscriberService.CancelSubscription -> Release
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover-token  [Api]
+
+# --- Flag key list: FeatureFlagKeys.GetKeys (generated over the partial class's consts) -> AddKnownFeatureFlags; ConfigController.GetConfigs -> featureService.GetAll() now includes the new key
+GET /config  [Api]
+
+# --- Api Quartz job: OrganizationSubscriptionUpdateJob -> BulkUpdateOrganizationSubscriptionsCommand -> UpdateOrganizationSubscriptionCommand.Run
+entry OrganizationSubscriptionUpdateJob.ExecuteJobAsync  [Quartz job]
+
+# ===================== Billing =====================
+# StripeController.PostWebhook -> StripeEventProcessor -> SubscriptionUpdatedHandler.HandleAsync -> HandleScheduleTriggeredAnnualUpgradeOfferAsync (new) and SetSubscriptionToCancelAsync -> Release
+POST /stripe/webhook  [Billing]
+
+# ===================== Admin (conventional routing) =====================
+# OrganizationsController.Edit / ProvidersController.Edit / UsersController.Edit (POST) -> SubscriberService.ScheduleUnpaidCancellationAsync -> PriceIncreaseScheduler.Release
+POST /Organizations/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+POST /Users/Edit  [Admin]
+# ToolsController.GenerateLicense (POST) -> GetCloudOrganizationLicenseQuery.GetLicenseAsync / UserService.GenerateLicenseAsync -> GetSubscriptionAsync
+POST /Tools/GenerateLicense  [Admin]
+
+# ===================== Scim =====================
+# UsersController.Post -> PostUserCommand.PostUserAsync -> OrganizationService.InviteUserAsync -> InviteUsersAsync, or InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync
+POST /v2/{organizationId}/users  [Scim]
+# UsersController.Put / Patch (PatchUserCommand.HandleActiveOperationAsync) -> v1 RestoreOrganizationUserCommand.RestoreUserAsync -> AutoAddSeatsAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# ===================== Sso (conventional routing) =====================
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> OrganizationService.AutoAddSeatsAsync / AdjustSeatsAsync
+GET /Account/ExternalCallback  [Sso]

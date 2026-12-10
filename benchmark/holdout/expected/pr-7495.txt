@@ -1,0 +1,9 @@
+# confidence: high — dev-only SeederUtility CLI change; the changed members are reached only from the CLI's Program.Main and the preset command
+# Changed members: OutputFormat (new enum); PresetArgs.Output (new CLI option, bound by CommandDotNet), PresetArgs.GetOutputFormat (new), PresetArgs.Validate (new output check);
+#   PresetCommand.Execute (passes the format), PresetCommand.PrintAvailablePresets (new JSON branch); Program.PrintBanner (banner now written to stderr).
+
+# --- SeederUtility CLI: PresetCommand.Execute -> PresetArgs.Validate / GetOutputFormat -> PrintAvailablePresets; PresetArgs bound from CLI options (model binding)
+entry PresetCommand.Execute  [CLI]
+# --- SeederUtility CLI: Program.Main -> PrintBanner (changed) runs before every subcommand
+entry OrganizationCommand.Execute  [CLI]
+entry IndividualCommand.Execute  [CLI]

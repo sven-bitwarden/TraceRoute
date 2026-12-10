@@ -1,0 +1,13 @@
+# confidence: high — two changed methods in the Identity token validators; BuildSuccessResultAsync has one caller (BaseRequestValidator.ValidateAsync), shared by all three derived validators, enumerated by git grep at SHA
+# Changed members: BaseRequestValidator<T>.BuildSuccessResultAsync (CurrentContext back-fill before the DevicesLastActivityDate flag check; the ValidateAsync hunk is a comment only),
+#   CustomTokenRequestValidator.ValidateAsync (flag check moved out of the refresh branch) + TryUpdateDeviceLastActivityForRefreshAsync (private; back-fill, flag check, subject parsing).
+
+# --- Refresh: CustomTokenRequestValidator.ValidateAsync -> TryUpdateDeviceLastActivityForRefreshAsync;
+#   authorization_code / client_credentials: CustomTokenRequestValidator.ValidateAsync -> base.ValidateAsync -> BuildSuccessResultAsync ---
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+
+# --- Login flows: derived validators -> BaseRequestValidator.ValidateAsync -> BuildSuccessResultAsync ---
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+
+# All three are served by Duende's POST /connect/token in Identity (framework endpoint, not a controller route).

@@ -1,0 +1,6 @@
+# confidence: high — one dev-only Seeder scene; git grep at SHA finds no reference to OrganizationUserScene outside its own file; scenes are run only by SeederApi's SceneExecutor
+# Changed members: OrganizationUserScene.Request.UserKeyB64 (new property, deserialized from the seed request's arguments), OrganizationUserScene.SeedAsync (account recovery enrollment).
+# SeederApi ServiceCollectionExtensions.AddScenes registers the scene as a keyed IScene (unchanged); no SeederUtility CLI path uses it.
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync(template) -> keyed IScene OrganizationUserScene.SeedAsync
+POST /seed  [SeederApi]  # dev-only

@@ -1,0 +1,12 @@
+# confidence: high — deletion-only PR: five [Obsolete] POST alias actions removed; each only forwarded to its PUT/DELETE sibling, which is unchanged
+# Changed members (removed, as of SHA^): AccountsController.PostProfile/PostAvatar/PostDelete; EmergencyAccessController.Post/PostDelete.
+# The removed routes are the affected endpoints (now 404/405). The forwarded-to actions (PutProfile, PutAvatar, Delete, Put, Delete) are untouched.
+
+# AccountsController [Route("accounts")]
+POST /accounts/profile  [Api]
+POST /accounts/avatar  [Api]
+POST /accounts/delete  [Api]
+
+# EmergencyAccessController [Route("emergency-access")]
+POST /emergency-access/{id}  [Api]
+POST /emergency-access/{id}/delete  [Api]

@@ -1,0 +1,8 @@
+# confidence: high — one changed private method in a v2 command with a single production caller (OrganizationUsersController), enumerated by git grep at SHA
+# Changed members: AccountRecovery.v2.AdminRecoverAccountCommand.CheckPoliciesOnTwoFactorRemovalAsync (private; flag branch and legacy IPolicyService path removed),
+#   AdminRecoverAccountCommand primary ctor (IFeatureService and IPolicyService dependencies removed: dependency-only, reaches nothing by itself).
+
+# --- Api: OrganizationUsersController.PutRecoverAccount -> AccountRecoveryV2.IAdminRecoverAccountCommand.RecoverAccountAsync -> CheckPoliciesOnTwoFactorRemovalAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# PutResetPassword is a backward-compat alias action that calls PutRecoverAccount
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]

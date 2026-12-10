@@ -1,0 +1,324 @@
+# confidence: medium — the hosted-service part is narrow and certain; the fan-out is every event-logging route, because RabbitMqService.CreateConnectionAsync (changed, run lazily on first CreateChannelAsync)
+#   and the AzureServiceBusService/RabbitMqService constructors (now copy a TTL setting) sit under IEventWriteService -> EventIntegrationEventWriteService -> IEventIntegrationPublisher.PublishEventAsync
+#   whenever ASB or RabbitMQ is the configured event writer. I enumerated the IEventService.Log*Async call sites at SHA (same 70 files as at eb21f484b0, minus PAM/policy-sync/v2-upgrade
+#   which did not log yet) and checked controller route changes between the two commits; deep receivers may still be missing.
+# Changed members: AzureServiceBusIntegrationListenerService.HandleMessageAsync (retry/dead-letter branch reordered); AzureServiceBusService ctor (copies IntegrationMessageTimeToLive),
+#   CreateDeadLetterReceiver (new, + IAzureServiceBusService member), PublishAsync, PublishToRetryAsync, BuildIntegrationMessage (new); RabbitMqService ctor (+ILogger dep, copies DeadLetterTimeToLive),
+#   CreateConnectionAsync -> DeclareDeadLetterQueueAsync / TryDeclareAndBindDeadLetterQueueAsync / BindDeadLetterQueueAsync / BuildDeadLetterQueueArguments (new);
+#   GlobalSettings AzureServiceBus.IntegrationMessageTimeToLive / DeadLetterRetention, RabbitMq.DeadLetterTimeToLive (new, read only by the code above);
+#   DeadLetterCleanupHostedService (new) + EventsProcessor Startup.ConfigureServices (AddHostedService, conditional); IsAzureServiceBusEnabled internal -> public (no behaviour change);
+#   EventsProcessor AssemblyInfo InternalsVisibleTo (no behaviour change); README only docs.
+
+# --- EventsProcessor (Azure Service Bus listeners; AddAzureServiceBusListeners is called only here)
+# new hosted service: ExecuteAsync -> CleanUpSubscriptionAsync -> IAzureServiceBusService.CreateDeadLetterReceiver -> ProcessBatchAsync
+entry DeadLetterCleanupHostedService.ExecuteAsync  [hosted service, EventsProcessor]
+# its registration is an IHostedService (framework-resolved), added in Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+# processor callback -> HandleMessageAsync (changed) -> IAzureServiceBusService.PublishToRetryAsync (changed) -> BuildIntegrationMessage
+entry AzureServiceBusIntegrationListenerService.ExecuteAsync  [hosted service, EventsProcessor]
+# ExecuteAsync -> EventLoggingListenerService.ProcessReceivedMessageAsync -> EventIntegrationHandler.HandleEventAsync -> IEventIntegrationPublisher.PublishAsync (AzureServiceBusService, changed)
+entry AzureServiceBusEventListenerService.ExecuteAsync  [hosted service, EventsProcessor]
+
+# --- Events host (RabbitMQ listeners; AddRabbitMqListeners is called only by Events Startup)
+# StartAsync -> IRabbitMqService.CreateIntegrationQueuesAsync -> CreateChannelAsync -> lazy CreateConnectionAsync (changed) -> DeclareDeadLetterQueueAsync
+entry RabbitMqIntegrationListenerService.StartAsync  [hosted service, Events]
+# StartAsync -> CreateEventQueueAsync -> CreateChannelAsync -> lazy CreateConnectionAsync (changed); ExecuteAsync -> EventIntegrationHandler -> RabbitMqService.PublishAsync -> CreateChannelAsync
+entry RabbitMqEventListenerService.StartAsync  [hosted service, Events]
+# CollectController.Post -> EventService.Log*Async -> IEventWriteService (EventIntegrationEventWriteService) -> PublishEventAsync -> CreateChannelAsync -> CreateConnectionAsync
+POST /collect  [Events]
+
+# --- Event write fan-out: IEventService.Log*Async -> EventService -> IEventWriteService.CreateAsync/CreateManyAsync -> EventIntegrationEventWriteService (registered by
+#     AddEventWriteServices when ASB or RabbitMQ is configured) -> IEventIntegrationPublisher.PublishEventAsync: RabbitMqService.CreateChannelAsync -> lazy CreateConnectionAsync (changed);
+#     AzureServiceBusService is constructed (changed ctor) when resolved as the publisher. Every route below logs an event.
+# Not listed: routes that only inject IEventService/IEventWriteService without logging (construction alone, singletons built once).
+
+# --- Api Vault: CipherService methods that call IEventService.LogCipherEvent(s)Async / LogOrganizationEventAsync (only caller: CiphersController)
+# SaveAsync / SaveDetailsAsync
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+# ShareAsync / ShareManyAsync
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+# SaveCollectionsAsync
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+# DeleteAsync / DeleteManyAsync
+DELETE /ciphers/{id}  [Api]
+POST /ciphers/{id}/delete  [Api]
+DELETE /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/delete-admin  [Api]
+DELETE /ciphers  [Api]
+POST /ciphers/delete  [Api]
+DELETE /ciphers/admin  [Api]
+POST /ciphers/delete-admin  [Api]
+# SoftDeleteAsync / SoftDeleteManyAsync
+PUT /ciphers/{id}/delete  [Api]
+PUT /ciphers/{id}/delete-admin  [Api]
+PUT /ciphers/delete  [Api]
+PUT /ciphers/delete-admin  [Api]
+# RestoreAsync / RestoreManyAsync
+PUT /ciphers/{id}/restore  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+PUT /ciphers/restore  [Api]
+PUT /ciphers/restore-admin  [Api]
+# PurgeAsync (Organization_PurgedVault)
+POST /ciphers/purge  [Api]
+# CreateAttachmentForDelayedUploadAsync / CreateAttachmentAsync / UploadFileForExistingAttachmentAsync / ValidateCipherAttachmentFile -> private DeleteAttachmentAsync
+POST /ciphers/{id}/attachment/v2  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+POST /ciphers/attachment/validate/azure  [Api]
+# DeleteAttachmentAsync
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+
+# --- Api Tools: Sends (NonAnonymousSendCommand.SaveSendAsync/SaveFileSendAsync/DeleteSendAsync -> LogSendEventAsync; controller access actions log directly)
+POST /sends  [Api]
+PUT /sends/{id}  [Api]
+POST /sends/file/v2  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+# PutRemovePassword calls PutRemoveAuth
+PUT /sends/{id}/remove-password  [Api]
+DELETE /sends/{id}  [Api]
+POST /sends/access/  [Api]
+POST /sends/access/file/{fileId}  [Api]
+# excluded: POST /sends/file/validate/azure and POST /sends/{id}/file/{fileId} reach SaveSendAsync only through ConfirmFileSize(send, logEvent: false)
+# Admin: DeleteSendsJob -> DeleteSendAsync -> LogSendDeletedEventAsync
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]
+
+# --- Api SecretsManager controllers (log directly via _eventService.Log*EventAsync)
+# AccessPoliciesController.PutServiceAccountPeopleAccessPoliciesAsync -> LogAccessPolicyServiceAccountChanges
+PUT /service-accounts/{id}/access-policies/people  [Api]
+# ProjectsController Create/Update/Get/BulkDelete -> LogProjectsEventAsync
+POST /organizations/{organizationId}/projects  [Api]
+PUT /projects/{id}  [Api]
+GET /projects/{id}  [Api]
+POST /projects/delete  [Api]
+# SecretsController -> LogSecretsEventAsync
+POST /organizations/{organizationId}/secrets  [Api]
+GET /secrets/{id}  [Api]
+PUT /secrets/{id}  [Api]
+POST /secrets/delete  [Api]
+POST /secrets/get-by-ids  [Api]
+GET /organizations/{organizationId}/secrets/sync  [Api]
+# TrashController -> LogSecretsTrashEventAsync
+POST /secrets/{organizationId}/trash/empty  [Api]
+POST /secrets/{organizationId}/trash/restore  [Api]
+# SecretVersionsController -> LogSecretsEventAsync
+GET /secrets/{secretId}/versions  [Api]
+GET /secret-versions/{id}  [Api]
+POST /secret-versions/get-by-ids  [Api]
+PUT /secrets/{secretId}/versions/restore  [Api]
+# ServiceAccountsController.CreateAsync (direct + CreateServiceAccountCommand.CreateAsync), BulkDeleteAsync
+POST /organizations/{organizationId}/service-accounts  [Api]
+POST /service-accounts/delete  [Api]
+
+# --- Api AdminConsole: OrganizationUsersController [Route("organizations/{orgId}/users")]
+# Invite -> OrganizationService.InviteUsersAsync (logs OrganizationUser_Invited)
+POST /organizations/{orgId}/users/invite  [Api]
+# InviteStagedOrganizationUsersCommand.RunAsync
+POST /organizations/{orgId}/users/send-invite  [Api]
+# InitPendingOrganizationCommand.InitPendingOrganizationAsync -> SendNotificationsAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# UpdateUserResetPasswordEnrollmentCommand
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# ConfirmOrganizationUserCommand -> SaveChangesToDatabaseAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+# v2 UpdateOrganizationUserCommand.UpdateUserAsync
+PUT /organizations/{orgId}/users/{id}  [Api]
+# AdminRecoverAccountCommand.RecoverAccountAsync (+ RevokeNonCompliantOrganizationUserCommand)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# RemoveOrganizationUserCommand
+DELETE /organizations/{orgId}/users/{id}  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+# DeleteClaimedOrganizationUserAccountCommand
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+# RevokeOrganizationUserCommand v1/v2, SelfRevokeOrganizationUserCommand
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+# RestoreOrganizationUserCommand
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+# BulkAutomaticallyConfirmOrganizationUsersCommand
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+# Accept/ConfirmOrganizationInviteLinkCommand (+ UpdateUserResetPasswordEnrollmentCommand)
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+# excluded: PUT /organizations/{orgId}/users/enable-secrets-manager (UpdateSecretsManagerSubscriptionCommand.ReplaceAndUpdateCacheAsync logs only when given an event type, and no caller passes one)
+
+# --- Api AdminConsole: other controllers
+# OrganizationsController: PutCollectionManagement -> OrganizationUpdateCollectionManagementCommand; Leave -> RemoveOrganizationUserCommand.UserLeaveAsync;
+#   PostSso -> SsoConfigService.SaveAsync (LogEventsAsync, SavePolicyCommand) + OrganizationService.UpdateAsync; Put -> OrganizationUpdateCommand -> ReplaceAndUpdateCacheAsync(Organization_Updated);
+#   PostKeys -> OrganizationUpdateKeysCommand -> OrganizationService.UpdateAsync
+PUT /organizations/{id}/collection-management  [Api]
+POST /organizations/{id}/leave  [Api]
+POST /organizations/{id:guid}/sso  [Api]
+PUT /organizations/{organizationId:guid}  [Api]
+POST /organizations/{id}/keys  [Api]
+# CollectionsController: Create/Update/DeleteCollectionCommand, BulkAddCollectionAccessCommand; GetManyWithDetails -> ProviderService.LogProviderAccessToOrganizationAsync (GET collections/access did not exist yet at SHA)
+POST /organizations/{orgId}/collections  [Api]
+PUT /organizations/{orgId}/collections/{id}  [Api]
+DELETE /organizations/{orgId}/collections/{id}  [Api]
+DELETE /organizations/{orgId}/collections  [Api]
+POST /organizations/{orgId}/collections/bulk-access  [Api]
+GET /organizations/{orgId}/collections/details  [Api]
+# GroupsController: Create/Update/DeleteGroupCommand; DeleteUser -> GroupService.DeleteUserAsync
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+DELETE /organizations/{orgId}/groups/{id}  [Api]
+DELETE /organizations/{orgId}/groups  [Api]
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]
+# OrganizationAuthRequestsController: UpdateOrganizationAuthRequestCommand / AuthRequestService.UpdateAuthRequestAsync
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]
+POST /organizations/{orgId}/auth-requests  [Api]
+POST /organizations/{orgId}/auth-requests/deny  [Api]
+# OrganizationInviteLinksController: Create/Delete/Refresh/Update/UpdateInviteSupportConfirm commands
+POST /organizations/{orgId}/invite-link  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
+# OrganizationDomainController: Create/Delete/VerifyOrganizationDomainCommand (Verify -> SavePolicyCommand too)
+POST /organizations/{orgId}/domain  [Api]
+DELETE /organizations/{orgId}/domain/{id}  [Api]
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# PoliciesController.Put -> SavePolicyCommand.SaveAsync (+ policy handlers: SendControlsSyncPolicyEvent, SingleOrg/TwoFactor -> RevokeNonCompliantOrganizationUserCommand)
+PUT /organizations/{orgId}/policies/{type}  [Api]
+
+# --- Api public API (AdminConsole)
+PUT /public/collections/{id}  [Api]
+POST /public/groups  [Api]
+PUT /public/groups/{id}  [Api]
+# MembersController: InviteOrganizationUsersCommand, v2 UpdateOrganizationUserCommand, Remove/Restore/Revoke commands, UpdateOrganizationUserGroupsCommand
+POST /public/members  [Api]
+PUT /public/members/{id}  [Api]
+DELETE /public/members/{id}  [Api]
+POST /public/members/{id}/restore  [Api]
+POST /public/members/{id}/revoke  [Api]
+PUT /public/members/{id}/group-ids  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync (+ OrganizationService.InviteUsersAsync, CreateStagedOrganizationUsersCommand)
+POST /public/organization/import  [Api]
+PUT /public/policies/{type}  [Api]
+# excluded: DELETE /public/groups/{id} (no event logged), Billing PostSmSubscription / public UpdateSecretsManagerAsync (see enable-secrets-manager note)
+
+# --- Api Auth / KeyManagement
+# AccountsController: TdeOffboardingPasswordCommand, ReplaceAdminSetTemporaryPasswordCommand / UserService.UpdateTempPasswordAsync,
+#   PostSetPasswordAsync -> FinishSsoJitProvision / TdeSetPassword / SetInitialPasswordV1Async, PostPassword -> SelfServicePasswordChangeCommand / UserService.ChangePasswordAsync,
+#   DeleteSsoUser -> OrganizationService.DeleteSsoUserAsync
+PUT /accounts/update-tde-offboarding-password  [Api]
+PUT /accounts/update-temp-password  [Api]
+POST /accounts/set-password  [Api]
+POST /accounts/password  [Api]
+DELETE /accounts/sso/{organizationId}  [Api]
+# AuthRequestsController -> AuthRequestService.CreateAuthRequestAsync / UpdateAuthRequestAsync
+POST /auth-requests  [Api]
+POST /auth-requests/admin-request  [Api]
+PUT /auth-requests/{id}  [Api]
+# EmergencyAccessController.Password -> EmergencyAccessService.PasswordAsync / FinishRecoveryTakeoverAsync -> RemoveOrganizationUserCommand
+POST /emergency-access/{id}/password  [Api]
+# TwoFactorController -> UserService.UpdateTwoFactorProviderAsync / DisableTwoFactorProviderAsync (-> RevokeNonCompliantOrganizationUserCommand); Post* aliases call Put*
+PUT /two-factor/authenticator  [Api]
+POST /two-factor/authenticator  [Api]
+DELETE /two-factor/authenticator  [Api]
+PUT /two-factor/yubikey  [Api]
+POST /two-factor/yubikey  [Api]
+DELETE /two-factor/yubikey  [Api]
+PUT /two-factor/duo  [Api]
+POST /two-factor/duo  [Api]
+DELETE /two-factor/duo  [Api]
+PUT /two-factor/email  [Api]
+POST /two-factor/email  [Api]
+DELETE /two-factor/email  [Api]
+# WebAuthn: Complete/DeleteTwoFactorWebAuthnCredential/StartTwoFactorWebAuthnRegistration commands -> UpdateTwoFactorProviderAsync (logEvent defaults to true)
+PUT /two-factor/webauthn  [Api]
+POST /two-factor/webauthn  [Api]
+DELETE /two-factor/webauthn  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+POST /two-factor/get-webauthn-challenge  [Api]
+# Organization Duo -> OrganizationService.UpdateTwoFactorProviderAsync / DisableTwoFactorProviderAsync -> UpdateAsync -> ReplaceAndUpdateCacheAsync(Organization_Updated)
+PUT /organizations/{id}/two-factor/duo  [Api]
+POST /organizations/{id}/two-factor/duo  [Api]
+DELETE /organizations/{id}/two-factor/duo  [Api]
+# AccountsKeyManagementController: ConvertUserToKeyConnectorCommand, RegenerateUserAsymmetricKeysCommand, SetKeyConnectorKeyCommand / UserService.SetKeyConnectorKeyAsync
+POST /accounts/convert-to-key-connector  [Api]
+POST /accounts/key-connector/enroll  [Api]
+POST /accounts/key-management/regenerate-keys  [Api]
+POST /accounts/set-key-connector-key  [Api]
+
+# --- Api Providers / Billing
+# ProviderClientsController: CreateAsync -> ProviderService.CreateOrganizationAsync; AddExistingOrganizationAsync -> ProviderBillingService.AddExistingOrganization
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/clients/existing  [Api]
+# ProviderOrganizationsController: Add -> AddOrganization; Post -> CreateOrganizationAsync; Delete -> RemoveOrganizationFromProviderCommand
+POST /providers/{providerId:guid}/organizations/add  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+# ProviderUsersController -> ProviderService.InviteUserAsync / ConfirmUsersAsync / SaveUserAsync / DeleteUsersAsync (AcceptUserAsync does not log)
+POST /providers/{providerId:guid}/users/invite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+POST /providers/{providerId:guid}/users/confirm  [Api]
+PUT /providers/{providerId:guid}/users/{id:guid}  [Api]
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]
+DELETE /providers/{providerId:guid}/users  [Api]
+# OrganizationSponsorshipsController.Sync -> CloudSyncSponsorshipsCommand.SyncOrganization -> RecordEvent
+POST /organization/sponsorship/sync  [Api]
+
+# --- Scim v2
+# UsersController: Post -> PostUserCommand (OrganizationService.InviteUsersAsync / InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync / CreateStagedOrganizationUsersCommand);
+#   Put / Patch (PatchUserCommand.HandleActiveOperationAsync) -> Restore/RevokeOrganizationUserCommand; Delete -> RemoveOrganizationUserCommand
+POST /v2/{organizationId}/users  [Scim]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+DELETE /v2/{organizationId}/users/{id}  [Scim]
+# GroupsController: Post -> PostGroupCommand -> CreateGroupCommand; Put -> PutGroupCommand -> UpdateGroupCommand; Patch -> PatchGroupCommand (UpdateGroupCommand, GroupService.DeleteUserAsync);
+#   Delete -> DeleteGroupCommand
+POST /v2/{organizationId}/groups  [Scim]
+PUT /v2/{organizationId}/groups/{id}  [Scim]
+PATCH /v2/{organizationId}/groups/{id}  [Scim]
+DELETE /v2/{organizationId}/groups/{id}  [Scim]
+
+
+# --- Identity: BaseRequestValidator.BuildErrorResultAsync / BuildSuccessResultAsync / LogFailedLoginEvent log user events;
+#     TwoFactorAuthenticationValidator.VerifyTwoFactorAsync -> UserService.RecoverTwoFactorAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+
+# --- Sso: ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> CreateSsoUserRecordAsync (logs) / UserService.UpdateTwoFactorProviderAsync
+GET /Account/ExternalCallback  [Sso]
+
+# --- Admin (conventional routing)
+# OrganizationsController.Edit (POST) logs directly; UnlinkOrganizationFromProviderAsync -> RemoveOrganizationFromProviderCommand
+POST /Organizations/Edit  [Admin]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+# ProviderOrganizationsController.DeleteAsync -> RemoveOrganizationFromProviderCommand
+POST /ProviderOrganizations/Delete  [Admin]
+# ProvidersController: CreateOrganization -> ResellerClientOrganizationSignUpCommand + ProviderService.AddOrganization; AddExistingOrganization (POST) -> ProviderService.AddOrganizationsToReseller
+POST /Providers/CreateOrganization  [Admin]
+POST /Providers/AddExistingOrganization  [Admin]
+
+# --- Jobs
+# Api: ValidateOrganizationDomainJob -> OrganizationDomainService.ValidateOrganizationsDomainAsync (logs + VerifyOrganizationDomainCommand.SystemVerifyOrganizationDomainAsync)
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+# (Admin DeleteUnverifiedOrganizationDomainsJob -> OrganizationDomainMaintenanceAsync does not log; not listed)
+

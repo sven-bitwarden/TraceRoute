@@ -1,0 +1,8 @@
+# confidence: high — the v2 UpdateOrganizationUserValidator and the v2 UpdateOrganizationUserCommand each have one consumer (git grep at SHA), ending at one action
+# Changed members: UpdateOrganizationUserValidator.ValidateAsync path (email-change check now calls new private ValidateNewEmailNotTakenAsync), primary ctor (adds IUserRepository,
+#   IOrganizationUserRepository: dependency-only, reaches nothing by itself); new error records EmailAlreadyInUseByAnotherMemberError / EmailTakenOutsideOrganizationError
+#   (used only by the new method); EmailClaimedByAnotherOrganizationError message text (used only by v2 UpdateOrganizationUserCommand.MapEmailChangeError).
+
+# V2 IUpdateOrganizationUserValidator.ValidateAsync <- V2 UpdateOrganizationUserCommand.UpdateUserAsync (also MapEmailChangeError -> EmailClaimedByAnotherOrganizationError)
+#   <- OrganizationUsersController.Put (feature flag ChangeMemberEmailNoMp branch); no other caller of the v2 command (Public MembersController uses the v1 command)
+PUT /organizations/{orgId}/users/{id}  [Api]

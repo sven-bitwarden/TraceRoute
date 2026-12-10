@@ -1,0 +1,9 @@
+# confidence: high — two dev-only Seeder scenes changed; git grep at SHA finds no code naming them outside util/Seeder/Scenes, they run only through SeederApi's SceneExecutor
+# Changed members: OrganizationAccessPolicyScene.SeedAsync (read-check + dedup via DistinctOrThrowIfConflicting), OrganizationAccessPolicyScene.ThrowIfAnyWithoutRead (new, private),
+#   OrganizationSecretScene.SeedAsync (at most one project). Doc comment change on OrganizationSecretScene is comment-only.
+# SeederApi ServiceCollectionExtensions.AddScenes (unchanged) registers every IScene<,> implementation in the Seeder assembly as a keyed IScene;
+#   SceneExecutor.ExecuteAsync resolves it by template name and calls SeedAsync.
+
+# --- SeederApi (dev-only): SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene -> OrganizationAccessPolicyScene / OrganizationSecretScene .SeedAsync
+POST /seed  [SeederApi]  # dev-only
+# No SeederUtility CLI path: the recipe pipeline does not use these scenes (no reference by name at SHA).

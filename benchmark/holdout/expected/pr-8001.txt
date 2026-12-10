@@ -1,0 +1,30 @@
+# confidence: medium — the only reachable change is the PAM wire enums swapped for the Pam.Domain ones (AccessRequestStatus values renumbered: Denied 3->2, Cancelled 4->3, Expired 5->4, Activated gone; AccessLeaseStatus gains Cancelled); every handler behind these routes is still a NotImplementedException stub, so the routes are listed by static model binding/serialization of the changed models
+# Changed members: removed Bit.Services.Pam.Api.Models enums AccessDecisionVerdict, AccessLeaseStatus, AccessRequestStatus, DeciderKind;
+#   AccessDecisionRequestModel.Verdict (now Bit.Pam.Enums.AccessDecisionVerdict, same values), AccessLeaseResponseModel.Status (now domain AccessLeaseStatus),
+#   AccessRequestDetailsResponseModel.Status / ProducedLeaseStatus (domain AccessRequestStatus / AccessLeaseStatus), AccessRequestDecisionResponseModel.DeciderKind (AccessDeciderKind; Verdict now domain enum).
+# New, unused outside Pam.Domain (no implementations or callers at SHA): entities AccessRequest/AccessDecision/AccessLease, enums AccessConditionKind,
+#   AccessLeaseMintOutcome, AccessLeaseExtendOutcome, models AccessRequestDetails/AccessRequestDecision, IAccessRequestRepository, IAccessLeaseRepository -> reach nothing.
+# Hosting: Api Startup UseEndpoints -> endpoints.MapPamEndpoints() (PamEndpointsExtensions: groups /leases, /access-requests, /leases/ciphers/{id:guid}).
+
+# --- AccessDecisionRequestModel bound (model binding + PamValidationEndpointFilter) and AccessRequestDetailsResponseModel returned ---
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+
+# --- return AccessRequestDetailsResponseModel (Status, ProducedLeaseStatus, Decisions[].DeciderKind/Verdict) (serialization) ---
+minimal-api GET /access-requests/inbox  [Api]
+minimal-api GET /access-requests/history  [Api]
+minimal-api GET /access-requests/mine  [Api]
+minimal-api GET /access-requests/{id:guid}  [Api]
+minimal-api POST /leases/{id:guid}/extend  [Api]
+# AccessRequestResultResponseModel.Request is an AccessRequestDetailsResponseModel (serialization, nested)
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+# CipherAccessStateResponseModel.PendingRequest/ApprovedRequest (AccessRequestDetailsResponseModel) and ActiveLease (AccessLeaseResponseModel) (serialization, nested)
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]
+
+# --- return AccessLeaseResponseModel (Status) (serialization) ---
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api GET /leases/active  [Api]
+minimal-api GET /leases/history  [Api]
+minimal-api GET /leases/mine  [Api]
+
+# Not affected: POST /access-requests/{id:guid}/revoke, POST /leases/{id:guid}/revoke (no changed model), GET /leases/ciphers/{id:guid}/pre-check
+#   (AccessPreCheckResponseModel uses Bit.Services.Pam.Enums.AccessApprovalMode, unchanged), access-rules endpoints.

@@ -1,0 +1,94 @@
+# confidence: medium — the removed Billing and Admin endpoints are certain; the Admin fan-out comes from _Layout.cshtml (rendered around every full view) and the Permission enum /
+#   RolePermissionMapping change (read by RequirePermission and in-body UserHasPermission checks). Admin controllers and views did not change between ac18ce9996 and SHA^ apart from
+#   this PR's files, so the per-action enumeration ([P] permission, [V] full view) is the one made at ac18ce9996, re-checked against the controller list at SHA^.
+# Changed members (all removals unless noted): Billing RecoveryController (InspectEventsAsync, ProcessEventsAsync) + Models/Recovery EventsRequestBody/EventsResponseBody;
+#   IStripeFacade/StripeFacade.GetEvent and StripeFacade._eventService field (only callers: RecoveryController);
+#   Admin ProcessStripeEventsController (Index, ProcessAsync, PostAsync) + EventsFormModel/EventsRequestBody/EventsResponseBody + Views/ProcessStripeEvents/Index.cshtml, Results.cshtml;
+#   Permission.Tools_ProcessStripeEvents (removed mid-enum, so Tools_ManagePlanMigrationCohorts renumbers); RolePermissionMapping.RolePermissions (static initializer, "billing" role);
+#   Views/Shared/_Layout.cshtml (top code block: canProcessStripeEvents removed; menu entry removed).
+
+# --- Billing: removed RecoveryController [Route("stripe/recovery")] (reached at SHA^)
+POST /stripe/recovery/events/inspect  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# --- Admin (conventional routing via MapDefaultControllerRoute unless attribute-routed)
+# Removed ProcessStripeEventsController [Route("process-stripe-events")] (reached at SHA^; renders the removed views)
+GET /process-stripe-events  [Admin]
+POST /process-stripe-events  [Admin]
+# Every other line below is reached via one or both of:
+#   [P] RequirePermissionAttribute -> AccessControlService.UserHasPermission -> RolePermissionMapping.RolePermissions (changed) / Permission enum (renumbered)
+#   [V] returns a full view; every Admin _ViewStart sets Layout = "_Layout", whose top code block changed (Razor)
+#   Organizations/Edit (GET and POST) and Users/Edit POST call _accessControlService.UserHasPermission in the action body (Organizations: CanManagePlanMigrationCohortAssignment
+#   checks Tools_ManagePlanMigrationCohorts, the renumbered member).
+# Not listed (no view, no permission check): Organizations/TriggerBillingSync, Organizations/ResendOwnerInvite, Providers/Cancel,
+#   POST Providers/AddExistingOrganization, POST Providers/CreateOrganization, Login/Confirm, Login/Logout, /error, Home/GetLatestVersion,
+#   Home/GetInstalledWebVersion, /alive, /now, /version.
+ANY /Organizations/Index  [Admin]  # OrganizationsController.Index [P][V]
+ANY /Organizations/View  [Admin]  # OrganizationsController.View [V]
+ANY /Organizations/Edit  [Admin]  # OrganizationsController.Edit [V]
+POST /Organizations/Edit  [Admin]  # OrganizationsController.Edit 
+POST /Organizations/Delete  [Admin]  # OrganizationsController.Delete [P]
+POST /Organizations/DeleteInitiation  [Admin]  # OrganizationsController.DeleteInitiation [P]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]  # OrganizationsController.UnlinkOrganizationFromProviderAsync [P]
+POST /ProviderOrganizations/Delete  [Admin]  # ProviderOrganizationsController.DeleteAsync [P]
+ANY /Providers/Index  [Admin]  # ProvidersController.Index [P][V]
+ANY /Providers/Create  [Admin]  # ProvidersController.Create [V]
+GET /providers/create/msp  [Admin]  # ProvidersController.CreateMsp [V]
+GET /providers/create/reseller  [Admin]  # ProvidersController.CreateReseller [V]
+GET /providers/create/business-unit  [Admin]  # ProvidersController.CreateBusinessUnit [V]
+POST /Providers/Create  [Admin]  # ProvidersController.Create [P][V]
+POST /providers/create/msp  [Admin]  # ProvidersController.CreateMsp [P][V]
+POST /providers/create/reseller  [Admin]  # ProvidersController.CreateReseller [P][V]
+POST /providers/create/business-unit  [Admin]  # ProvidersController.CreateBusinessUnit [P][V]
+ANY /Providers/View  [Admin]  # ProvidersController.View [P][V]
+ANY /Providers/Edit  [Admin]  # ProvidersController.Edit [V]
+POST /Providers/Edit  [Admin]  # ProvidersController.Edit [P][V]
+ANY /Providers/ResendInvite  [Admin]  # ProvidersController.ResendInvite [P]
+GET /Providers/AddExistingOrganization  [Admin]  # ProvidersController.AddExistingOrganization [V]
+GET /Providers/CreateOrganization  [Admin]  # ProvidersController.CreateOrganization [V]
+POST /Providers/Delete  [Admin]  # ProvidersController.Delete [P]
+POST /Providers/DeleteInitiation  [Admin]  # ProvidersController.DeleteInitiation [P]
+ANY /Login/Index  [Admin]  # LoginController.Index [V]
+POST /Login/Index  [Admin]  # LoginController.Index [V]
+GET /sales-assisted-trial  [Admin]  # SalesAssistedTrialController.Index [P][V]
+POST /sales-assisted-trial  [Admin]  # SalesAssistedTrialController.Index [P][V]
+GET /organizations/billing/{organizationId:guid}/business-unit  [Admin]  # BusinessUnitConversionController.IndexAsync [P][V]
+POST /organizations/billing/{organizationId:guid}/business-unit  [Admin]  # BusinessUnitConversionController.InitiateAsync [P]
+POST /organizations/billing/{organizationId:guid}/business-unit/reset  [Admin]  # BusinessUnitConversionController.ResetAsync [P]
+POST /organizations/billing/{organizationId:guid}/business-unit/resend-invite  [Admin]  # BusinessUnitConversionController.ResendInviteAsync [P]
+GET /migration-cohort-assignments  [Admin]  # OrganizationPlanMigrationCohortAssignmentsController.Index [P][V]
+POST /migration-cohort-assignments  [Admin]  # OrganizationPlanMigrationCohortAssignmentsController.Upload [P][V]
+GET /migration-cohorts  [Admin]  # OrganizationPlanMigrationCohortsController.Index [P][V]
+GET /migration-cohorts/create  [Admin]  # OrganizationPlanMigrationCohortsController.Create [P][V]
+POST /migration-cohorts/create  [Admin]  # OrganizationPlanMigrationCohortsController.Create [P][V]
+GET /migration-cohorts/{id:guid}  [Admin]  # OrganizationPlanMigrationCohortsController.Edit [P][V]
+GET /migration-cohorts/{id:guid}/export  [Admin]  # OrganizationPlanMigrationCohortsController.Export [P]
+POST /migration-cohorts/{id:guid}  [Admin]  # OrganizationPlanMigrationCohortsController.Edit [P][V]
+POST /migration-cohorts/{id:guid}/delete  [Admin]  # OrganizationPlanMigrationCohortsController.Delete [P]
+GET /subscription-discounts  [Admin]  # SubscriptionDiscountsController.Index [P][V]
+GET /subscription-discounts/create  [Admin]  # SubscriptionDiscountsController.Create [P][V]
+POST /subscription-discounts/import-coupon  [Admin]  # SubscriptionDiscountsController.ImportCoupon [P][V]
+POST /subscription-discounts/create  [Admin]  # SubscriptionDiscountsController.Create [P][V]
+GET /subscription-discounts/{id}  [Admin]  # SubscriptionDiscountsController.Edit [P][V]
+POST /subscription-discounts/{id}  [Admin]  # SubscriptionDiscountsController.Edit [P][V]
+POST /subscription-discounts/{id}/delete  [Admin]  # SubscriptionDiscountsController.Delete [P]
+ANY /Home/Index  [Admin]  # HomeController.Index [V]
+ANY /Home/Error  [Admin]  # HomeController.Error [V]
+ANY /Tools/ChargeBraintree  [Admin]  # ToolsController.ChargeBraintree [P][V]
+POST /Tools/ChargeBraintree  [Admin]  # ToolsController.ChargeBraintree [P][V]
+ANY /Tools/CreateTransaction  [Admin]  # ToolsController.CreateTransaction [P][V]
+POST /Tools/CreateTransaction  [Admin]  # ToolsController.CreateTransaction [P][V]
+ANY /Tools/EditTransaction  [Admin]  # ToolsController.EditTransaction [P][V]
+POST /Tools/EditTransaction  [Admin]  # ToolsController.EditTransaction [P][V]
+ANY /Tools/PromoteAdmin  [Admin]  # ToolsController.PromoteAdmin [P][V]
+POST /Tools/PromoteAdmin  [Admin]  # ToolsController.PromoteAdmin [P][V]
+ANY /Tools/PromoteProviderServiceUser  [Admin]  # ToolsController.PromoteProviderServiceUser [P][V]
+POST /Tools/PromoteProviderServiceUser  [Admin]  # ToolsController.PromoteProviderServiceUser [P][V]
+ANY /Tools/GenerateLicense  [Admin]  # ToolsController.GenerateLicense [P][V]
+POST /Tools/GenerateLicense  [Admin]  # ToolsController.GenerateLicense [P][V]
+ANY /Users/Index  [Admin]  # UsersController.Index [P][V]
+ANY /Users/View  [Admin]  # UsersController.View [V]
+ANY /Users/Edit  [Admin]  # UsersController.Edit [V]
+POST /Users/Edit  [Admin]  # UsersController.Edit 
+POST /Users/Delete  [Admin]  # UsersController.Delete [P]
+POST /Users/ToggleNewDeviceVerification  [Admin]  # UsersController.ToggleNewDeviceVerification [P]

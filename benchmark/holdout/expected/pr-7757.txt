@@ -1,0 +1,41 @@
+# confidence: medium — callers of IPriceIncreaseScheduler.Release and IUpgradeOrganizationPlanVNextCommand.Run fully enumerated by grep at 232524e18f; medium because several
+#   paths reach Release only statically (CancelSubscription with cancelImmediately false, ScheduleUnpaidCancellationAsync) and are listed as static over-approximation
+# Changed members: PriceIncreaseScheduler.Release (+ optional organizationId parameter, drops the cohort assignment) and IPriceIncreaseScheduler.Release signature;
+#   UpgradeOrganizationPlanVNextCommand.Run (now calls Release with the org id); UpgradeOrganizationPlanVNextCommand primary ctor adds IPriceIncreaseScheduler (constructor rule: nothing by itself).
+
+# --- UpgradeOrganizationPlanVNextCommand.Run <- UpgradeOrganizationPlanCommand.UpgradePlanAsync <- Billing OrganizationsController.PostUpgrade
+POST /organizations/{id:guid}/upgrade  [Api]
+
+# --- other callers of IPriceIncreaseScheduler.Release (changed body) ---
+# Billing: StripeController.PostWebhook / RecoveryController.ProcessEventsAsync -> StripeEventProcessor.ProcessEventAsync -> SubscriptionUpdatedHandler.HandleAsync -> SetSubscriptionToCancelAsync -> Release
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+# UpgradePremiumToOrganizationCommand.Run <- AccountBillingVNextController.UpgradePremiumToOrganizationAsync
+POST /account/billing/vnext/upgrade  [Api]
+# SetUpSponsorshipCommand.SetUpSponsorshipAsync <- OrganizationSponsorshipsController.RedeemSponsorship
+POST /organization/sponsorship/redeem  [Api]
+
+# --- ISubscriberService.CancelSubscription -> CancelSubscriptionImmediatelyAsync -> Release
+# Billing AccountsController.PostCancelAsync
+POST /accounts/cancel  [Api]
+# Billing OrganizationsController.PostCancel
+POST /organizations/{id}/cancel  [Api]
+# IOrganizationDeleteCommand.DeleteAsync -> CancelSubscription(cancelImmediately: !eop); AdminConsole OrganizationsController.Delete, obsolete PostDelete -> Delete, PostDeleteRecoverToken
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+# Static only (CancelSubscription called with cancelImmediately: false): UserService.DeleteAsync -> CancelSubscription; Auth AccountsController.Delete, PostDelete -> Delete, PostDeleteRecoverToken
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover-token  [Api]
+# Static only: DeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync / DeleteManyUsersAsync -> CancelPremiumsAsync -> CancelSubscription;
+#   OrganizationUsersController.DeleteAccount, PostDeleteAccount -> DeleteAccount, BulkDeleteAccount, PostBulkDeleteAccount -> BulkDeleteAccount
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+
+# --- ISubscriberService.ScheduleUnpaidCancellationAsync -> Release; Admin (conventional routing) Edit POSTs
+POST /Organizations/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+POST /Users/Edit  [Admin]

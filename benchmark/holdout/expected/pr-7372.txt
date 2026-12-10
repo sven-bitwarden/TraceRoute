@@ -1,0 +1,17 @@
+# confidence: high — two controller actions changed directly, plus two EF OrganizationRepository queries (LinqToDB In/NotIn -> Contains) whose callers were enumerated by git grep at SHA
+# Changed members: Api ProviderClientsController.AddExistingOrganizationAsync (user check, admin-operation provider check, org-owner check, addable lookup),
+#   Api ProviderOrganizationsController.Add (org-owner check), EF OrganizationRepository.SearchUnassignedToProviderAsync and GetAddableToProviderByUserIdAsync (query predicate rewrite).
+
+# --- Api: changed actions ---
+# ProviderClientsController [Route("providers/{providerId:guid}/clients")]; also now calls IOrganizationRepository.GetAddableToProviderByUserIdAsync (EF impl changed)
+POST /providers/{providerId:guid}/clients/existing  [Api]
+# ProviderOrganizationsController [Route("providers/{providerId:guid}/organizations")]
+POST /providers/{providerId:guid}/organizations/add  [Api]
+
+# --- EF OrganizationRepository.GetAddableToProviderByUserIdAsync ---
+# ProviderClientsController.GetAddableOrganizationsAsync -> IProviderBillingService.GetAddableOrganizations -> ProviderBillingService (Commercial.Core) -> GetAddableToProviderByUserIdAsync
+GET /providers/{providerId:guid}/clients/addable  [Api]
+
+# --- EF OrganizationRepository.SearchUnassignedToProviderAsync ---
+# Admin ProvidersController.AddExistingOrganization [HttpGet] (conventional routing) -> SearchUnassignedToProviderAsync
+GET /Providers/AddExistingOrganization  [Admin]

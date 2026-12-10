@@ -1,0 +1,5 @@
+# confidence: high — new command and its DI registration only; no production code calls IJitProvisionOrganizationUserCommand at the commit
+# Changed members: IJitProvisionOrganizationUserCommand (new interface), JitProvisionOrganizationUserCommand.RunAsync (new),
+#   OrganizationServiceCollectionExtensions.AddOrganizationUserCommands (new TryAddScoped<IJitProvisionOrganizationUserCommand, ...>).
+# git grep at f71e722022: the only references outside tests are the declarations and the registration itself (dead code).
+# DI-registration rule: a registration added for a new service reaches only the code that calls the service; there is none yet.

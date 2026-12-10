@@ -1,0 +1,20 @@
+# confidence: high — all changed code is used only by the Slack and Teams integration controllers (grep at 0d8c2e9c08); the new registrations are for new services those controllers alone resolve
+# Changed members: SlackIntegrationController / TeamsIntegrationController: RedirectAsync (nonce + protected tokenable state), CreateAsync (now validates state and redirects with the code),
+#   CompleteAsync (new action), GetIntegrationForStateAsync (new private); primary ctors add IDataProtectorTokenFactory<IntegrationOAuthStateTokenable> and IIntegrationOAuthNonceStore (dependency-only, constructor rule);
+#   OrganizationIntegrationOAuthCompleteRequestModel (new, bound by CompleteAsync), OrganizationIntegrationOAuthCompleteResponseModel (new, returned by CompleteAsync);
+#   IntegrationOAuthCallbackRedirect.Authorized / BuildAuthorizedUrl (new, used by CreateAsync); IntegrationOAuthState (deleted; used only by these controllers at 0d8c2e9c08^);
+#   IntegrationOAuthStateTokenable (new); IIntegrationOAuthNonceStore / IntegrationOAuthNonceStore (new);
+#   registrations: TryAddSingleton<IIntegrationOAuthNonceStore> (EventIntegrationsServiceCollectionExtensions) and AddSingleton<IDataProtectorTokenFactory<IntegrationOAuthStateTokenable>> (SharedWeb):
+#   new services, DI-registration rule: reach only their callers, the actions below.
+
+# --- Slack (SlackIntegrationController, [Route("organizations")])
+GET /organizations/{organizationId:guid}/integrations/slack/redirect  [Api]
+GET /organizations/integrations/slack/create  [Api]
+POST /organizations/{organizationId:guid}/integrations/slack/complete  [Api]
+
+# --- Teams (TeamsIntegrationController, [Route("organizations")])
+GET /organizations/{organizationId:guid}/integrations/teams/redirect  [Api]
+GET /organizations/integrations/teams/create  [Api]
+POST /organizations/{organizationId:guid}/integrations/teams/complete  [Api]
+
+# Not reached: Teams GetChannelsAsync and IncomingPostAsync, and the RedirectToVault/BuildCallbackUrl helpers are unchanged.

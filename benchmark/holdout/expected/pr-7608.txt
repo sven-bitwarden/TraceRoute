@@ -1,0 +1,55 @@
+# confidence: high — one file changed (Dapper SendRepository); every ISendRepository caller was enumerated by grep at 1f030a578c and traced to its routes
+# Changed members (src/Infrastructure.Dapper/Tools/Repositories/SendRepository.cs): GetByIdAsync, GetManyByUserIdAsync, GetManyByOrganizationIdAsync,
+#   GetManyFileSendsByUserIdAsync, GetManyFileSendsByOrganizationIdAsync (filter on UnprotectData success), GetManyByDeletionDateAsync (no unprotect),
+#   UpdateForKeyRotation (lambda discards UnprotectData result), ProtectData (rewritten guard; used by CreateAsync/ReplaceAsync via ProtectDataAndSaveAsync,
+#   and UpsertAsync dispatches to the virtual Create/Replace), UnprotectData (now returns bool, catches CryptographicException; IEnumerable overload removed).
+# Constructors only add an ILogger dependency (constructor rule: reaches nothing by itself).
+# Unchanged: DeleteAsync (base). GetManyByOrganizationIdAsync has no production caller. EF SendRepository unchanged (Dapper impl only matters on MSSQL).
+
+# --- Api SendsController (every action calls ISendRepository.GetByIdAsync/ReplaceAsync, or NonAnonymous/AnonymousSendCommand, SendOwnerQuery,
+#     SendAuthorizationService.AccessAsync -> ReplaceAsync)
+POST /sends/access/{id}  [Api]
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]
+POST /sends/file/validate/azure  [Api]
+# SendOwnerQuery.Get -> GetByIdAsync
+GET /sends/{id}  [Api]
+# SendOwnerQuery.GetOwned -> GetManyByUserIdAsync
+GET /sends  [Api]
+POST /sends/access/  [Api]
+POST /sends/access/file/{fileId}  [Api]
+# NonAnonymousSendCommand.SaveSendAsync -> CreateAsync/UpsertAsync (ProtectData)
+POST /sends  [Api]
+# NonAnonymousSendCommand.SaveFileSendAsync -> CreateAsync/UpsertAsync
+POST /sends/file/v2  [Api]
+GET /sends/{id}/file/{fileId}  [Api]
+POST /sends/{id}/file/{fileId}  [Api]
+PUT /sends/{id}  [Api]
+# PutRemovePassword -> PutRemoveAuth -> GetByIdAsync, SaveSendAsync
+PUT /sends/{id}/remove-password  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+DELETE /sends/{id}  [Api]
+
+# --- Api sync: SyncController.Get -> GetManyByUserIdAsync
+GET /sync  [Api]
+
+# --- Api key rotation: SendRotationValidator.ValidateAsync -> GetManyByUserIdAsync; RotateUserAccountKeysCommand.UpdateUserData -> UpdateForKeyRotation
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# --- Account deletion: UserService.DeleteAsync -> ISendFileStorageService.DeleteFilesForUserAsync (Azure/Local) -> GetManyFileSendsByUserIdAsync
+DELETE /accounts  [Api]
+# PostDelete -> Delete (obsolete alias)
+POST /accounts/delete  [Api]
+# UserService.DeleteAsync(user, token) -> DeleteAsync(user)
+POST /accounts/delete-recover-token  [Api]
+
+# --- Organization deletion: OrganizationDeleteCommand.DeleteAsync -> DeleteFilesForOrganizationAsync -> GetManyFileSendsByOrganizationIdAsync
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+
+# --- Identity: SendAccessGrantValidator.ValidateAsync -> SendAuthenticationQuery.GetAuthenticationMethod -> GetByIdAsync
+entry SendAccessGrantValidator.ValidateAsync  [IdentityServer]
+
+# --- Admin: DeleteSendsJob -> GetManyByDeletionDateAsync (the PR's target), then NonAnonymousSendCommand.DeleteSendAsync
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]

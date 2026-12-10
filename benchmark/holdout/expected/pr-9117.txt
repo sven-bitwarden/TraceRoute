@@ -1,0 +1,11 @@
+# confidence: high — two option-building commands, each with exactly one controller caller (git grep at SHA); the new static list is read only by those two
+# Changed members: StartTwoFactorWebAuthnRegistrationCommand.StartTwoFactorWebAuthnRegistrationAsync, GetWebAuthnLoginCredentialCreateOptionsCommand.GetWebAuthnLoginCredentialCreateOptionsAsync
+#   (both now set PubKeyCredParams), WebAuthnCredentialAlgorithms.PreferenceOrder (new static class, read only by those two)
+
+# TwoFactorController.GetWebAuthnChallenge -> IStartTwoFactorWebAuthnRegistrationCommand.StartTwoFactorWebAuthnRegistrationAsync
+POST /two-factor/get-webauthn-challenge  [Api]
+# WebAuthnController.AttestationOptions -> IGetWebAuthnLoginCredentialCreateOptionsCommand.GetWebAuthnLoginCredentialCreateOptionsAsync
+POST /webauthn/attestation-options  [Api]
+
+# Not listed: PUT /two-factor/webauthn and POST /webauthn verify the attestation against the options stored by the routes above
+#   (pending metadata / protected token), so their behaviour depends on the new list through data, not through a static call path.

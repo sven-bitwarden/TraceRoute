@@ -1,0 +1,33 @@
+# confidence: medium — direct paths (Put, bulk revoke) are certain; the StandardUser ctor/getter fan-out was enumerated by grep at c3f2d65295 (7 construction sites, 2 readers of IsOrganizationOwnerOrProvider), and paths that only ever pass a SystemUser were left out
+# Changed members: OrganizationUsersController.Put (acting user now from IGetActingUserForOrganizationQuery; ctor adds a dependency only),
+#   GetActingUserForOrganizationQuery.GetActingUserAsync (new) + its TryAddScoped registration in Api ServiceCollectionExtensions (new service; reaches only Put),
+#   StandardUser (primary ctor parameter isOrganizationOwner -> isProvider, new IsProvider property, IsOrganizationOwnerOrProvider now computed = Owner type || IsProvider),
+#   IActingUser.IsOrganizationOwnerOrProvider / SystemUser.IsOrganizationOwnerOrProvider ([Obsolete] only), Errors.ActingUserMustBeMemberOrProvider (new),
+#   IOrganizationUserValidationService / OrganizationUserValidationService: CanManageAsync -> CanManage, CanManageRoleChangeAsync -> CanManageRoleChange (+ new IActingUser overload, GetActingUser),
+#   IsProviderAsync removed, ctor drops IProviderUserRepository (dependency only); UpdateOrganizationUserValidator.ValidateAsync (calls the new overload; ValidateRoleChangeAsync removed).
+# CanManage has no production caller (dead).
+
+# --- Member edit: Put -> GetActingUserForOrganizationQuery -> new StandardUser(isProvider) -> V2 UpdateOrganizationUserCommand.UpdateUserAsync
+#     -> UpdateOrganizationUserValidator.ValidateAsync -> OrganizationUserValidationService.CanManageRoleChange(IActingUser, ...) (reads StandardUser.IsProvider)
+PUT /organizations/{orgId}/users/{id}  [Api]
+
+# --- Bulk revoke: constructs StandardUser (changed ctor) -> V2 RevokeOrganizationUserCommand -> RevokeOrganizationUsersValidator reads PerformedBy.IsOrganizationOwnerOrProvider (changed getter)
+PUT /organizations/{orgId}/users/revoke  [Api]
+# PatchBulkRevokeAsync -> BulkRevokeAsync (obsolete alias)
+PATCH /organizations/{orgId}/users/revoke  [Api]
+
+# --- Policy save: SavePolicyRequest.ToSavePolicyModelAsync and PolicyRequestModel.ToPolicyUpdateAsync construct StandardUser (changed ctor; model binding);
+#     SavePolicyCommand.SaveAsync -> SingleOrg/TwoFactorAuthentication PolicyEventHandler.ExecutePreUpsertSideEffectAsync -> RevokeNonCompliantOrganizationUserCommand
+#     -> NonOwnersCannotRevokeOwners reads StandardUser.IsOrganizationOwnerOrProvider (changed getter)
+PUT /organizations/{orgId}/policies/{type}  [Api]
+
+# --- Domain verify: VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync constructs StandardUser -> EnableSingleOrganizationPolicyAsync -> SavePolicyCommand -> SingleOrg handler -> RevokeNonCompliant getter
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+
+# --- SSO config: OrganizationsController.PostSso -> SsoConfigService.SaveAsync -> SavePolicyCommand(SingleOrg, PolicyUpdate.PerformedBy null)
+#     -> SingleOrgPolicyEventHandler builds new StandardUser(currentUser, isOwnerOrProvider) -> RevokeNonCompliant getter
+POST /organizations/{id:guid}/sso  [Api]
+
+# Not listed (the acting user is always a SystemUser there, so neither the StandardUser ctor nor its getter runs; the pattern match `StandardUser { IsOrganizationOwnerOrProvider: false }` and `PerformedBy is not SystemUser` short-circuit):
+#   PUT /public/policies/{type} (PolicyUpdateRequestModel sets SystemUser(PublicApi)); Scim PUT /v2/{organizationId}/users/{id} and POST /public/members/{id}/revoke (SystemUser revoke v2);
+#   UserService/AdminRecoverAccountCommand CheckPoliciesOnTwoFactorRemovalAsync (SystemUser(TwoFactorDisabled)); ValidateOrganizationDomainJob -> SystemVerifyOrganizationDomainAsync (SystemUser).

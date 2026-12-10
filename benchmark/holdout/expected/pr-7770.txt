@@ -1,0 +1,18 @@
+# confidence: high — small change; GenerateClientInvoiceReport has one controller caller; the Dapper repository's touched read methods have one (Billing webhook) or no callers (git grep at SHA)
+# Changed members: ProviderBillingController.GenerateClientInvoiceReportAsync (passes provider.Id; NotFound instead of ServerError),
+#   IProviderBillingService/ProviderBillingService.GenerateClientInvoiceReport (new providerId param, uses GetByProviderIdAndInvoiceId),
+#   IProviderInvoiceItemRepository.GetByProviderIdAndInvoiceId (new; Dapper + EF impls), new sproc [dbo].[ProviderInvoiceItem_ReadByProviderIdInvoiceId] (+ Migrator script mirror),
+#   Dapper ProviderInvoiceItemRepository.GetByInvoiceId and GetByProviderId (SqlConnection now disposed with await using).
+
+# --- Api: ProviderBillingController [Route("providers/{providerId:guid}/billing")]
+# GenerateClientInvoiceReportAsync -> IProviderBillingService.GenerateClientInvoiceReport -> IProviderInvoiceItemRepository.GetByProviderIdAndInvoiceId
+#   (Dapper -> [dbo].[ProviderInvoiceItem_ReadByProviderIdInvoiceId], via SQL; or EF)
+GET /providers/{providerId:guid}/billing/invoices/{invoiceId}  [Api]
+
+# --- Billing: Dapper ProviderInvoiceItemRepository.GetByInvoiceId (await using change only)
+# StripeController.PostWebhook / RecoveryController.ProcessEventsAsync -> IStripeEventProcessor.ProcessEventAsync -> InvoiceCreatedHandler / InvoiceFinalizedHandler.HandleAsync
+#   -> IProviderEventService.TryRecordInvoiceLineItems -> IProviderInvoiceItemRepository.GetByInvoiceId
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+# Dapper ProviderInvoiceItemRepository.GetByProviderId: no production caller of IProviderInvoiceItemRepository.GetByProviderId (all GetByProviderId calls are on
+#   IProviderPlanRepository / IClientOrganizationMigrationRecordRepository): dead, reaches nothing.

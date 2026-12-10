@@ -1,0 +1,21 @@
+# confidence: high — wording-only changes in five methods, each with one or two callers found by git grep at SHA; constructor changes only add IFeatureService
+# Changed members: Admin OrganizationsController.Edit (POST), SelfHostedOrganizationDetails.CanUseLicense (new parameter), CreateCollectionCommand.CreateAsync (ctor only adds IFeatureService),
+#   UpdateOrganizationLicenseCommand.UpdateLicenseAsync, UpgradeOrganizationPlanCommand.UpgradePlanAsync, ImportCiphersCommand.ImportIntoOrganizationalVaultAsync (ctor only adds IFeatureService),
+#   CollectionTerminology.Plural (new, both overloads; called only from the methods above)
+
+# Admin OrganizationsController.Edit(Guid, OrganizationEditModel) [HttpPost]: free-plan downgrade error message (conventional routing)
+POST /Organizations/Edit  [Admin]
+
+# CollectionsController.Post -> ICreateCollectionCommand.CreateAsync (max-collections message)
+POST /organizations/{orgId}/collections  [Api]
+
+# Billing OrganizationsController.PostUpgrade -> IUpgradeOrganizationPlanCommand.UpgradePlanAsync
+POST /organizations/{id:guid}/upgrade  [Api]
+
+# SelfHostedOrganizationLicensesController.UpdateLicenseAsync / SyncLicenseAsync -> IUpdateOrganizationLicenseCommand.UpdateLicenseAsync -> SelfHostedOrganizationDetails.CanUseLicense
+POST /organizations/licenses/self-hosted/{id}  [Api]
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]
+
+# ImportCiphersController.PostImportOrganization -> IImportCiphersCommand.ImportIntoOrganizationalVaultAsync (the changed check; the commit message says individual, but the code is in the organizational method)
+POST /ciphers/import-organization  [Api]
+# Not listed: POST /ciphers/import (ImportIntoIndividualVaultAsync did not change; the ctor change is DI-only)

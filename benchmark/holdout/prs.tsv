@@ -1,2 +1,54 @@
 # pr	merge commit (squash)	title
 # The holdout: scored for totals only, never read for fixes (see ../README.md).
+# holdout e: 25 PRs merged 2026-08-03 to 2026-12-10, draw.py seed 20261216 (PRs 1-26 of the draw without #8943, whose tool output was read before the draw), blind
+8780	0d8c2e9c08	[PM-42834] Update creation flow for Slack and Teams Org Integrations (#8780)
+8690	a41c404edc	[QA-2422] fix: Align Secrets Manager seeder scenes with production access rules 
+8588	242894a08e	[PM-44699] fix: Block sharing another member's My Items cipher via collections-a
+8666	9ef685395c	PM-42142 - Mark email verified at registration only when the token was emailed (
+8255	17a1912a7c	Seeder/secrets manager scenes (#8255)
+8001	fc4c606150	[PM-40526] Access Leasing: domain (#8001)
+8934	d713323ce2	Add emergency access contact scene (#8934)
+8913	692a51dd99	Resolve the governing rule once in pre-check and activate (#8913)
+8871	26057c620e	refactor: Split RecipeBuilderExtensions by entity area and adopt C# 14 extension
+8680	79a3e38172	[PM-45072] feat: Calibrate generated Seeder content to production rates (#8680)
+8799	a88325ae21	[PM-40422] chore: Remove the legacy cart preview path (#8799)
+9117	22c6d3e7e8	[PM-48375] Set key algorithm order for WebAuthn registration (#9117)
+8402	8fc22200d5	[PM-39106] refactor: Remove pm-34423-staged-status feature flag (#8402)
+8184	5358a2f147	feat(vault): add key id validation (#8184)
+8694	96ea93348d	[PM-44927] feat: Add SSO JIT provision finish key connector endpoint (#8694)
+8894	7a1a5fa496	PM-46884 - Remove obsolete Accounts and EmergencyAccess POST endpoints (#8894)
+9076	f71e722022	Added JIT provisioning command for org membership. (#9076)
+8509	8901476865	[PM-41442] refactor: Migrate Admin Console to the SDK IFeatureService (#8509)
+8611	59acad2548	add account recovery enrollment to orguserscene (#8611)
+8364	14daba8e6b	[PM-43815] feat: Add dead letter retention for event integrations (#8364)
+8010	42d286e55c	[PM-38333] feat: Annual billing savings offer on cancel (#8010)
+8160	0b435278f5	[PM-40209] Add PAM access claim and ManageAccessRules permission (#8160)
+8693	09bd17884a	[PM-43033] wip (#8693)
+8140	8a514dd8ec	[PM-41438] - Add new errors for taken emails (#8140)
+8313	c3f2d65295	[PM-43035] - Set ActingUser Type for providers (#8313)
+# holdout f: 25 PRs merged 2026-04-01 to 2026-08-02, draw.py seed 20261217 (PRs 1-25 of the draw), blind
+7757	232524e18f	[PM-37085] feat: Release migration schedule on organization plan upgrade (#7757)
+7644	d009a52f43	[PM-36949] feat: Add OrganizationPlanMigrationCohort and Assignment tables with 
+8088	6a4ef527a9	[PM-40738] user facing error messages (#8088)
+7426	9ceab46d2d	Remove missed uses of PolicyRequirements flag (#7426)
+7440	22398808fa	Fix test clock awareness in schedule-aware cancellation (#7440)
+7831	e999440dd1	[PM-38422] feat: Stack customer-level discount with churn and migration discount
+7927	4c49e19c10	[PM-38101] Add Staged Provision API Fields (#7927)
+8050	a1bb67b086	[PM-39430] Extract shared business-plan migration coordinator (#8050)
+7465	bb5516e4aa	[PM-34909] Serve only validated report files from get-latest and self-hosted fil
+7328	74c4aced74	fix(refactor): [PM-34246] Rename Set Password to Finalize Onboarding (#7328)
+8070	c135cece95	[PM-40946] refactor: Remove unauthenticated Stripe event recovery endpoints and 
+7766	95dde8512f	Auth/PM-38588 - Login and Refresh backfill CurrentContext for LaunchDarkly Featu
+7976	85a4d5e429	[PM-40343] Extract ITableObject, IRepository, CombGuid to Data (#7976)
+8087	b3d1eb9a78	[PM-40744] Update Server Error Messages for VFO1 (#8087)
+7495	c587d2571f	Add -o --output parameters to DB seeder util for preset command (#7495)
+7608	1f030a578c	[PM-37077] Remediate Data Protection errors in DeleteSendsJob (#7608)
+7280	aff701b3c0	PM-33194 single integration of a type only (#7280)
+7372	0918bfdda6	Add checks and tests to provider controllers (#7372)
+8065	54fcff3a2c	[PM-35791] Remove email verification FF and legacy Send access endpoints (#8065)
+7317	63e1c66822	[INNO] - Passkey Directory Endpoint (#7317)
+7895	7ae670a174	[PM-38798] Create validation link confirmation (#7895)
+7770	dbf6308947	[PM-36574] fix: scope provider client invoice report to the authorized provider 
+7427	a42eb6c31b	PM-22228 Added Phishing events (#7427)
+7999	3a88797650	[PM-38749] Add endpoint to update SupportsConfirmation and inviteBlob (#7999)
+7816	12bf230ad4	[PM-39129] Add UsePam organization capability (#7816)

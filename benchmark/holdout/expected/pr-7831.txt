@@ -1,0 +1,84 @@
+# confidence: medium — each changed member is a Stripe discount/schedule path with a closed set of callers, but IUpdateOrganizationSubscriptionCommand.Run sits under OrganizationService seat/storage/invite methods and UpdateSecretsManagerSubscriptionCommand, so the fan-out is wide; all chains enumerated by git grep at SHA
+# Changed members: DiscountExtensions.MergeDiscountCouponIds / ToSubscriptionDiscountOptions / ToPhaseDiscountOptions (new; called only by the members below);
+#   UpcomingInvoiceHandler.EnableAutomaticTaxAsync (private; phase discounts); UpdateOrganizationSubscriptionCommand.Run (schedule branch) + BuildUpdatedPhases / phase builder (private, new customerDiscount param);
+#   RedeemChurnMitigationOfferCommand.RedeemForMigrationCohortAsync / RedeemForChurnOnlyCohortAsync (private, reached via Run); UpdateBillingAddressCommand.EnableAutomaticTaxAsync (private, via Run);
+#   UpdatePremiumStorageCommand.Run; PriceIncreaseScheduler.ResolvePhase2ForPremiumAsync / ResolvePhase2ForFamiliesAsync / ResolvePhase2ForBusinessAsync (private);
+#   GetBitwardenSubscriptionQuery.GetRelevantCouponsAsync (private, via Run).
+
+# --- Billing webhooks: StripeController.PostWebhook / RecoveryController.ProcessEventsAsync -> IStripeEventProcessor.ProcessEventAsync
+#   -> UpcomingInvoiceHandler.HandleAsync -> Align*TaxConcernsAsync -> EnableAutomaticTaxAsync (changed); also ScheduleFamilies/BusinessPlanPriceMigrationAsync, AlignPremiumUsersSubscriptionConcernsAsync
+#   -> IPriceIncreaseScheduler.SchedulePersonalPriceIncrease / ScheduleBusinessPriceIncrease -> ResolvePhase2For* (changed)
+#   -> SubscriptionUpdatedHandler.HandleAsync -> RemovePendingCancellationAsync -> IPriceIncreaseScheduler.ScheduleForSubscription -> ResolvePhase2For*
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# --- PriceIncreaseScheduler.ScheduleForSubscription via ReinstateSubscriptionCommand.Run
+POST /organizations/{id:guid}/reinstate  [Api]
+POST /account/billing/vnext/subscription/reinstate  [Api]
+# --- ... via ISubscriberService.ResumeFromUnpaidCancellationAsync (Admin, conventional routing)
+POST /Organizations/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+POST /Users/Edit  [Admin]
+
+# --- OrganizationBillingVNextController [Route("organizations/{organizationId:guid}/billing/vnext")]
+# RedeemChurnMitigationOfferAsync -> IRedeemChurnMitigationOfferCommand.Run -> RedeemForMigrationCohortAsync / RedeemForChurnOnlyCohortAsync
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]
+# UpdateBillingAddressAsync / RestartSubscriptionAsync -> IUpdateBillingAddressCommand.Run -> Update{Personal,Business}BillingAddressAsync -> EnableAutomaticTaxAsync
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]
+
+# --- AccountBillingVNextController [Route("account/billing/vnext")]
+# UpdateSubscriptionStorageAsync -> IUpdatePremiumStorageCommand.Run
+PUT /account/billing/vnext/subscription/storage  [Api]
+# GetSubscriptionAsync -> IGetBitwardenSubscriptionQuery.Run -> GetPremiumCartAsync -> GetRelevantCouponsAsync
+GET /account/billing/vnext/subscription  [Api]
+
+# --- IUpdateOrganizationSubscriptionCommand.Run callers
+# BulkUpdateOrganizationSubscriptionsCommand.UpdateSubscriptionsAsync <- Api JobsHostedService schedule
+entry OrganizationSubscriptionUpdateJob.ExecuteJobAsync  [Quartz job, Api]
+# UpgradeOrganizationPlanCommand.UpgradePlanAsync -> UpgradeOrganizationPlanVNextCommand.Run -> Run (it only calls IPriceIncreaseScheduler.Release, which did not change)
+POST /organizations/{id:guid}/upgrade  [Api]
+# AddSecretsManagerSubscriptionCommand.RunAsync
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# SetUpSponsorshipCommand.SetUpSponsorshipAsync
+POST /organization/sponsorship/redeem  [Api]
+# OrganizationService.AdjustStorageAsync -> BillingHelpers.AdjustStorageAsync -> Run
+POST /organizations/{id}/storage  [Api]
+# OrganizationService.AdjustSeatsAsync (private overload -> Run): via public AdjustSeatsAsync, UpdateSubscription, InviteUsersAsync, AutoAddSeatsAsync
+POST /organizations/{id:guid}/seat  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+# Public OrganizationController.PostSubscriptionAsync -> UpdatePasswordManagerAsync (UpdateSubscription, AdjustStorageAsync) / UpdateSecretsManagerAsync
+PUT /public/organization/subscription  [Api]
+# PostSmSubscription -> AdjustOrganizationSeatsForSmTrialAsync -> UpdateSubscription, and -> IUpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+POST /organizations/{id}/sm-subscription  [Api]
+# OrganizationService.InviteUsersAsync / InviteUserAsync (AdjustSeatsAsync, SaveUsersSendInvitesAsync -> AutoAddSeatsAsync / SM UpdateSubscriptionAsync)
+POST /organizations/{orgId}/users/invite  [Api]
+POST /public/members  [Api]
+POST /public/organization/import  [Api]
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# Scim PostUserCommand.PostUserAsync -> OrganizationService.InviteUserAsync / InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync -> AdjustSecretsManagerSeatsAsync
+POST /v2/{organizationId}/users  [Scim]
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> OrganizationService.AutoAddSeatsAsync / AdjustSeatsAsync
+GET /Account/ExternalCallback  [Sso]
+# AutoAddSeatsAsync callers: AcceptOrganizationInviteLinkCommand.TryExpandSeatsAsync, CreateSponsorshipCommand.CreateSponsorshipAsync, RestoreOrganizationUserCommand (v1, all public methods)
+POST /organizations/users/invite-link/accept  [Api]
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# IUpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> FinalizeSubscriptionAdjustmentAsync -> Run: other callers
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]
+POST /organizations/{organizationId}/service-accounts  [Api]
+# UpdateOrganizationUserCommand.UpdateUserAsync -> SM UpdateSubscriptionAsync
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]

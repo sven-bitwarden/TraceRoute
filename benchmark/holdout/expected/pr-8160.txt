@@ -1,0 +1,198 @@
+# confidence: medium — every caller was enumerated by grep at SHA, but the fan-out is wide and mostly static: OrganizationClaimsExtensions.GetCurrentContextOrganization runs for every [Authorize<IOrganizationRequirement>] route,
+#   and CurrentContextOrganization's constructor (logic) runs in CurrentContext.OrganizationMembershipAsync under EventService.LogUserEventAsync/LogSendEventAsync and Identity's token flow; the new fields are unread so far
+# Changed members: BaseProfileOrganizationResponseModel.AccessPam (new), ProfileOrganizationResponseModel ctor, ProfileProviderOrganizationResponseModel ctor (set AccessPam);
+#   OrganizationUserResponseModel both ctors + AccessPam (base of OrganizationUserDetailsResponseModel / OrganizationUserUserDetailsResponseModel);
+#   public PermissionsModel ctor, ManageAccessRules (new), ToData; CurrentContextOrganization ctor(OrganizationUserOrganizationDetails) + AccessPam (new);
+#   Permissions.ManageAccessRules (new) + ClaimsMap; OrganizationService.ValidateCustomPermissionsGrant (private); Claims.PamAccess / CustomPermissions.ManageAccessRules (new consts);
+#   CoreHelpers.BuildIdentityClaims (emits accesspam); Identity ApiResources.GetApiResources (+ PamAccess claim on the api resource);
+#   OrganizationClaimsExtensions.GetCurrentContextOrganization + private GetPermissionsFromClaims (read accesspam / manageaccessrules).
+
+# --- Attribute/authorization handler: OrganizationRequirementHandler.HandleRequirementAsync -> GetCurrentContextOrganization (changed), for every action with [Authorize<T>] where T : IOrganizationRequirement
+#     (BasePermissionRequirement subclasses ManageUsers/ManageGroups/ManagePolicies/ManageAccountRecovery/ManageUsersOrGroups, MemberRequirement, MemberOrProviderRequirement, ManageOrganizationBillingRequirement);
+#     GroupsController.GetOrganizationGroups via OrganizationCollectionManagementAccessHandler -> GetCurrentContextOrganization;
+#     RecoverAccount also via RecoverAccountAuthorizationHandler -> IOrganizationContext.GetOrganizationClaims -> GetCurrentContextOrganization.
+#     Provider requirements (IProviderRequirement) and OrgUserLinkedToUserIdRequirement don't call it.
+GET /organizations/{orgId}/groups/{id}  [Api]
+GET /organizations/{orgId}/groups/{id}/details  [Api]
+GET /organizations/{orgId}/groups  [Api]
+GET /organizations/{orgId}/groups/details  [Api]
+GET /organizations/{orgId}/groups/{id}/users  [Api]
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/groups/{id}  [Api]
+DELETE /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/groups/{id}/delete  [Api]
+DELETE /organizations/{orgId}/groups  [Api]
+POST /organizations/{orgId}/groups/delete  [Api]
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]
+POST /organizations/{orgId}/groups/{id}/delete-user/{orgUserId}  [Api]
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+GET /organizations/{orgId}/users/{id}  [Api]
+GET /organizations/{orgId}/users/mini-details  [Api]
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
+POST /organizations/{orgId}/users/account-recovery-details  [Api]
+POST /organizations/{orgId}/users/invite  [Api]
+POST /organizations/{orgId}/users/reinvite  [Api]
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+POST /organizations/{orgId}/users/public-keys  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+DELETE /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}/remove  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+POST /organizations/{orgId}/users/remove  [Api]
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+PATCH /organizations/{orgId}/users/revoke  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+GET /organizations/{orgId}/users/pending-auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+GET /organizations/{orgId}/private-key  [Api]
+GET /organizations/{orgId}/policies/{type}  [Api]
+GET /organizations/{orgId}/policies  [Api]
+PUT /organizations/{orgId}/policies/{type}  [Api]
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
+DELETE /organization/sponsorship/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/credit  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/credit/bitpay  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/metadata  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/self-host/metadata  [Api]
+DELETE /organization/sponsorship/self-hosted/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
+
+# --- OrganizationUserResponseModel ctors/property (serialization): Get returns OrganizationUserDetailsResponseModel (listed above), GetAll returns OrganizationUserUserDetailsResponseModel
+GET /organizations/{orgId}/users  [Api]
+# --- Permissions.ManageAccessRules (model binding): OrganizationUserInviteRequestModel.Permissions (Invite) and OrganizationUserUpdateRequestModel.Permissions (Put), both listed above;
+#     Put also -> v2 UpdateOrganizationUserCommand -> UpdateOrganizationUserValidator.ValidateRoleChangeAsync -> IOrganizationUserValidationService.CanManageRoleChangeAsync -> ValidateCustomPermissionsGrant -> Permissions.ClaimsMap (changed),
+#     or (flag off) IUpdateOrganizationUserCommand.UpdateUserAsync -> IOrganizationService.ValidateOrganizationUserUpdatePermissions -> ValidateCustomPermissionsGrant (changed)
+
+# --- ProfileOrganizationResponseModel ctor / BaseProfileOrganizationResponseModel.AccessPam / Permissions (serialization)
+GET /organizations  [Api]
+GET /accounts/organizations  [Api]
+POST /organizations/{id}/sm-subscription  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# ProfileResponseModel.Organizations/OrganizationsNew/ProviderOrganizations (ProfileProviderOrganizationResponseModel ctor) and Providers (ProfileProviderResponseModel.Permissions)
+GET /accounts/profile  [Api]
+GET /sync  [Api]
+# ProfileResponseModel built with null org lists, but the returned type nests the changed models (serialization, nested)
+PUT /accounts/profile  [Api]
+POST /accounts/profile  [Api]
+PUT /accounts/avatar  [Api]
+POST /accounts/avatar  [Api]
+# PaymentResponseModel.UserProfile is a ProfileResponseModel (never set by these actions; serialization, nested)
+POST /organizations/{id}/storage  [Api]
+POST /organizations/{id:guid}/upgrade  [Api]
+POST /organizations/{id:guid}/seat  [Api]
+# ProviderUserResponseModel / ProviderUserUserDetailsResponseModel.Permissions (serialization of the new ManageAccessRules)
+GET /providers/{providerId:guid}/users/{id:guid}  [Api]
+GET /providers/{providerId:guid}/users  [Api]
+
+# --- Public API PermissionsModel (ctor + ToData + new property): MemberBaseModel ctor creates it (MemberResponseModel), MemberUpdateRequestModel/MemberCreateRequestModel bind it and call ToData
+GET /public/members/{id}  [Api]
+GET /public/members  [Api]
+POST /public/members  [Api]
+# Put also -> IUpdateOrganizationUserCommand.UpdateUserAsync -> ValidateOrganizationUserUpdatePermissions -> ValidateCustomPermissionsGrant
+PUT /public/members/{id}  [Api]
+
+# --- OrganizationService.InviteUsersAsync -> ValidateOrganizationUserUpdatePermissions -> ValidateCustomPermissionsGrant (changed)
+# OrganizationUsersController.Invite (listed above); ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> InviteUsersAsync
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# Scim PostUserCommand.PostUserAsync -> InviteScimOrganizationUserAsync -> OrganizationService.InviteUserAsync -> InviteUsersAsync
+POST /v2/{organizationId}/users  [Scim]
+
+# --- CurrentContextOrganization ctor (logic) via ICurrentContext.OrganizationMembershipAsync, called by EventService.LogUserEventAsync (else branch) and LogSendEventAsync
+# SendsController: AccessUsingAuth/GetSendFileDownloadDataUsingAuth -> LogSendEventAsync; Post/PostFile/Put/PutRemoveAuth/Delete -> INonAnonymousSendCommand.SaveSendAsync/SaveFileSendAsync/DeleteSendAsync -> LogSend*EventAsync
+POST /sends/access  [Api]
+POST /sends/access/file/{fileId}  [Api]
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+PUT /sends/{id}  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+PUT /sends/{id}/remove-password  [Api]
+DELETE /sends/{id}  [Api]
+# PutRemovePassword -> PutRemoveAuth (alias above)
+# AuthRequestService.CreateAuthRequestAsync -> LogUserEventAsync(includeAcceptedStatusOrgs: true); that branch skips OrganizationMembershipAsync, kept by the static rule
+POST /auth-requests  [Api]
+POST /auth-requests/admin-request  [Api]
+# AccountsController: PostPassword -> ISelfServicePasswordChangeCommand.ChangePasswordAsync / IUserService.ChangePasswordAsync; PostSetPasswordAsync -> TdeSetPasswordCommand /
+#   FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1; PutUpdateTempPasswordAsync -> ReplaceAdminSetTemporaryPasswordCommand / UserService.UpdateTempPasswordAsync;
+#   PutUpdateTdePasswordAsync -> TdeOffboardingPasswordCommand; all -> LogUserEventAsync
+POST /accounts/password  [Api]
+POST /accounts/set-password  [Api]
+PUT /accounts/update-temp-password  [Api]
+PUT /accounts/update-tde-offboarding-password  [Api]
+# AccountsKeyManagementController: SetKeyConnectorKeyCommand / UserService.SetKeyConnectorKeyAsync / ConvertUserToKeyConnectorCommand.ConvertAsync -> LogUserEventAsync
+POST /accounts/set-key-connector-key  [Api]
+POST /accounts/convert-to-key-connector  [Api]
+POST /accounts/key-connector/enroll  [Api]
+# TwoFactorController -> UserService.UpdateTwoFactorProviderAsync / DisableTwoFactorProviderAsync -> LogUserEventAsync; Post* aliases call the Put* actions
+#   PutWebAuthn -> CompleteTwoFactorWebAuthnRegistrationCommand, DeleteWebAuthn -> DeleteTwoFactorWebAuthnCredentialCommand, both -> UpdateTwoFactorProviderAsync (logEvent true)
+#   Not listed: GetWebAuthnChallenge (StartTwoFactorWebAuthnRegistrationCommand passes logEvent: false) and WebAuthnTokenProvider (logEvent: false): the logging branch can't run
+PUT /two-factor/authenticator  [Api]
+POST /two-factor/authenticator  [Api]
+DELETE /two-factor/authenticator  [Api]
+PUT /two-factor/yubikey  [Api]
+POST /two-factor/yubikey  [Api]
+DELETE /two-factor/yubikey  [Api]
+PUT /two-factor/duo  [Api]
+POST /two-factor/duo  [Api]
+DELETE /two-factor/duo  [Api]
+PUT /two-factor/webauthn  [Api]
+POST /two-factor/webauthn  [Api]
+DELETE /two-factor/webauthn  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+PUT /two-factor/email  [Api]
+POST /two-factor/email  [Api]
+DELETE /two-factor/email  [Api]
+# Events CollectController.Post -> LogUserEventAsync
+POST /collect  [Events]
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> IUserService.UpdateTwoFactorProviderAsync -> LogUserEventAsync
+GET /Account/ExternalCallback  [Sso]
+# Admin DeleteSendsJob -> INonAnonymousSendCommand.DeleteSendAsync -> LogSendDeletedEventAsync -> LogSendEventAsync
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job, Admin]
+
+# --- Identity (IdentityServer framework callbacks)
+# ProfileService.GetProfileDataAsync -> OrganizationMembershipAsync (ctor) + CoreHelpers.BuildIdentityClaims (accesspam, Permissions.ClaimsMap)
+entry ProfileService.GetProfileDataAsync  [IdentityServer, Identity]
+# DynamicClientStore.FindClientByIdAsync -> keyed IClientProvider "user" = UserClientProvider.GetAsync -> OrganizationMembershipAsync + BuildIdentityClaims
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]
+# BaseRequestValidator.ValidateAsync -> TwoFactorAuthenticationValidator.RequiresTwoFactorAsync -> OrganizationMembershipAsync; BuildSuccessResultAsync/BuildErrorResultAsync/LogFailedLoginEvent -> LogUserEventAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+# ApiResources.GetApiResources -> AddInMemoryApiResources in AddCustomIdentityServerServices (IdentityServer setup, framework-only; also the discovery document's claims_supported)
+entry Startup.ConfigureServices  [startup, Identity]
