@@ -109,6 +109,8 @@ so only the base side is overlaid. Only TraceRoute's run is timed, not the check
 | 2026-12-10 | First blind score, holdout c-d: 20 new holdout PRs, same tool | 194/0/791 | 20% | 100% | 11/6/92 | 18 s | mean 22%, median 13% (1%) |
 | 2026-12-10 | Same tool, all 200 tuning PRs ([per PR](results/2026-12-10-tuning-8e39c7e-200.tsv)) | 3370/111/3691 | 48% | 97% | 278/61/534 | 28 s | mean 26%, median 1% (8%) |
 | 2026-12-10 | Same tool, all 50 holdout PRs ([per PR](results/2026-12-10-holdout-8e39c7e-50.tsv)) | 608/57/1834 | 25% | 91% | 70/20/213 | 18 s | mean 29%, median 13% (7%) |
+| 2026-12-10 | Tool: serializers read public properties code also reads; type-parameter receivers narrow (fae0032), 200 tuning PRs ([per PR](results/2026-12-10-tuning-fae0032.tsv), `JOBS=4`) | 3371/110/3699 | 48% | 97% | 278/61/534 | 21 s | mean 26%, median 1% (8%) |
+| 2026-12-10 | Same, holdout, 50 PRs ([per PR](results/2026-12-10-holdout-fae0032.tsv), `JOBS=4`) | 608/57/1834 | 25% | 91% | 70/20/213 | 21 s | mean 29%, median 13% (7%) |
 
 **Suite run** (since 2026-12-10) is what the tool is for: the share of the server's 738 controller routes
 (`routes.txt`, from `trace-route --all-routes` at 2e8822023f; 743 at the oldest PR's commit) that CI would run for a
@@ -139,6 +141,11 @@ The tool followed (8e39c7e):
   `get-authenticator`, reached through a token's serialized `Valid`), but the suite run is 22-25% against labels of
   1-5%. Draw 13's whole-host selections come from a `.resx` file, project and package files, Swagger filters, a cache
   service and a feature-flag constant reaching all of Api, and 2 widening PRs.
+- The serializer rule (fae0032) fixed #7743's silent miss (`get-authenticator` reads the removed `Valid` override only by
+  serializing the token) and changed two other tuning PRs by 2 and 6 false routes. Its first cut matched every type
+  through a `Dictionary<string, object>` (median suite run 1% to 80%). Its second still followed `data.ToToken()` to every
+  token's `Protect`, and Duo's ends at a framework token provider: #7743 and #7500 selected 6 whole hosts. Constructing a
+  generic caller for the walked type fixed that.
 - `score.py` compares templates without a trailing slash: ASP.NET ignores it, and #8485's label kept
   `[HttpPost("access/")]`'s.
 
