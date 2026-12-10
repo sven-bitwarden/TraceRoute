@@ -12,13 +12,20 @@ public static class SolutionLoader
     /// <summary>Loads the solution without the projects <paramref name="include"/> rejects, and without checked-in generated code.</summary>
     /// <param name="include">Takes a project's full path.</param>
     /// <returns>The solution, the full paths of the projects left out, and MSBuild's messages for projects that failed to load.</returns>
+    /// <param name="cache">The repo, to reuse a load cached by <see cref="ProjectCache"/>; null always runs MSBuild.</param>
     public static async Task<(Solution Solution, IReadOnlyList<string> Excluded, IReadOnlyList<string> Failures)> LoadAsync(
-        string solutionPath, Func<string, bool> include, TextWriter log, CancellationToken ct)
+        string solutionPath, Func<string, bool> include, TextWriter log, CancellationToken ct, Git? cache = null)
     {
         var listed = await ProjectPathsAsync(solutionPath, ct);
         // Only C# projects can hold what's traced; MSBuildWorkspace reports the rest (.sqlproj, .dcproj) as load failures.
         var projects = listed.Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)).ToList();
         var excluded = projects.Where(p => !include(p)).ToList();
+        var key = cache is null ? null : ProjectCache.Key(cache, solutionPath, projects.Except(excluded));
+        if (key is not null && ProjectCache.TryLoad(key) is var (cachedSolution, cachedFailures))
+        {
+            log.WriteLine($"Loaded {Path.GetFileName(solutionPath)} from the project cache");
+            return (cachedSolution, excluded, cachedFailures);
+        }
         log.WriteLine(excluded.Count == 0
             ? $"Loading {Path.GetFileName(solutionPath)}..."
             : $"Loading {Path.GetFileName(solutionPath)} without {excluded.Count} test or app-host project(s)...");
@@ -43,6 +50,7 @@ public static class SolutionLoader
         }
 
         var withoutGenerated = await WithoutGeneratedCodeAsync(solution, ct);
+        if (key is not null) ProjectCache.Save(key, withoutGenerated, failures);
         var dropped = solution.Projects.Sum(p => p.DocumentIds.Count) - withoutGenerated.Projects.Sum(p => p.DocumentIds.Count);
         if (dropped > 0)
         {

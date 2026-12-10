@@ -279,6 +279,12 @@ binaries' `main`, `untraced`, `ignored`).
   covered by name instead (`References.ViewsNaming`).
 - **Load time (~8.5 s of the run) is MSBuild's design-time builds.** Global properties don't move it
   (`BuildProjectReferences=false`, analyzer switches, `RestoreUseStaticGraphEvaluation`: all within noise).
+- **The MSBuild load is cached** (`ProjectCache`, 2026-12-10) under `~/.cache/trace-route/solutions/`. Each project's
+  options, references and document paths are rebuilt into an `AdhocWorkspace`. The key covers the project, props,
+  targets, sln, lock and SDK files (by blob id), the C# file list, uncommitted project edits, and the tool and runtime
+  versions. Text always comes from disk. Documents that don't exist at save time are dropped (the server's `RustSdk`
+  compiles a `NativeMethods.g.cs` that only its Rust build writes). Without that, the cache never hit. On #8834 a hit
+  took 13 s down to 6.6 s, with byte-identical JSON. `--no-cache` bypasses it.
 - **Unknown lines are plain `Class.Method`** (the user's spec). The text cuts "stops at" lists at five names; the
   `Impact` and the JSON keep them all. Change kinds, Unknown reasons ("nothing calls it: X, Y",
   "not traced: ...") and the "Dead ends" section only appear with `-v`.

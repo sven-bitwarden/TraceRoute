@@ -89,7 +89,8 @@ try
             solutionPath,
             project => !ProjectFilter.IsAspireAppHost(project) && (options.IncludeTests || !ProjectFilter.IsTest(project, repoRoot)),
             log,
-            cancel.Token);
+            cancel.Token,
+            options.NoCache ? null : git);
         log.WriteLine($"  loaded in {clock.Elapsed.TotalSeconds:0.0} s");
         untraced.AddRange(failures.Select(failure => new Remark($"project failed to load: {failure}")));
         bool IsExcluded(string path) => ProjectFilter.Contains(excluded, repoRoot, path);

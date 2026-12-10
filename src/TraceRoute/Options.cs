@@ -13,7 +13,8 @@ public sealed record Options(
     bool Verbose,
     string? JsonPath,
     string? RoutesPath = null,
-    string? SdkPath = null)
+    string? SdkPath = null,
+    bool NoCache = false)
 {
     public const string Usage = """
         Usage:
@@ -28,6 +29,7 @@ public sealed record Options(
           --solution <path>   .sln/.slnx to load (default: the one at the repo root)
           --include-tests     also search test projects for callers and trace changes in them
           --max-depth <n>     how many calls deep to walk (default: 64)
+          --no-cache          load the solution with MSBuild even when a cached load matches (see README)
           -v, --verbose       show change kinds and the call chain behind each route
           --json <file>       also write the result as JSON for CI; - writes it to stdout instead of the text
           --sdk <dir>         also list the SDK exports (sdk-internal at <dir>, as checked out) that call the routes found
@@ -40,7 +42,7 @@ public sealed record Options(
     public static Options? Parse(string[] args)
     {
         string? repo = null, solution = null, json = null, routes = null, sdk = null;
-        var (includeTests, verbose, maxDepth) = (false, false, 64);
+        var (includeTests, verbose, maxDepth, noCache) = (false, false, 64, false);
         var positional = new List<string>();
 
         for (var i = 0; i < args.Length; i++)
@@ -56,6 +58,7 @@ public sealed record Options(
                 case "--routes": routes = Value(); break;
                 case "--sdk": sdk = Path.GetFullPath(Value()); break;
                 case "--include-tests": includeTests = true; break;
+                case "--no-cache": noCache = true; break;
                 case "-v" or "--verbose": verbose = true; break;
                 case "--max-depth":
                     maxDepth = int.TryParse(Value(), out var depth) && depth > 0 ? depth : throw new ArgumentException("--max-depth needs a positive number.");
@@ -77,6 +80,6 @@ public sealed record Options(
             _ => throw new ArgumentException("Expected a diff file, or one or two commits."),
         };
         var repoPath = Path.GetFullPath(repo ?? Directory.GetCurrentDirectory());
-        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json, routes, sdk);
+        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json, routes, sdk, noCache);
     }
 }
