@@ -63,34 +63,24 @@ public sealed record ChangeSet(
 
     public static ChangeSet FromCommits(string baseRef, string headRef, Git git)
     {
-        var files = new List<FileChange>();
-        var others = new List<string>();
+        var changed = NameStatus(git, "-M", baseRef, headRef).ToLookup(f => IsTraced(f.NewPath ?? f.OldPath!));
+        var traced = changed[true].ToList();
+        // One git process per side: a `git show` per file cost 60-80 ms each in the server's repo (9.5 s for #8750).
+        var olds = git.ReadFiles(baseRef, [.. traced.Select(f => f.OldPath).OfType<string>()]);
+        var news = git.ReadFiles(headRef, [.. traced.Select(f => f.NewPath).OfType<string>()]);
+        var files = traced.Select(f => new FileChange(f.OldPath, f.NewPath, f.OldPath is null ? null : olds[f.OldPath], f.NewPath is null ? null : news[f.NewPath])).ToList();
 
-        foreach (var (oldPath, newPath) in NameStatus(git, "-M", baseRef, headRef))
-        {
-            var path = newPath ?? oldPath!;
-            if (!IsTraced(path))
-            {
-                others.Add(path);
-                continue;
-            }
-            files.Add(new FileChange(
-                oldPath,
-                newPath,
-                oldPath is null ? null : git.Run("show", $"{baseRef}:{oldPath}"),
-                newPath is null ? null : git.Run("show", $"{headRef}:{newPath}")));
-        }
-
-        return new ChangeSet(files, Overlay(git, baseRef), Overlay(git, headRef), others, []);
+        return new ChangeSet(files, Overlay(git, baseRef), Overlay(git, headRef), [.. changed[false].Select(f => f.NewPath ?? f.OldPath!)], []);
     }
 
     /// <summary>Everything that differs between the working tree and <paramref name="commit"/>, as edits that undo it.</summary>
-    static List<FileVersion> Overlay(Git git, string commit) =>
-        NameStatus(git, "--no-renames", commit, null)
-            .Where(f => IsCSharp(f.NewPath ?? f.OldPath!))
-            // "added" relative to the commit means the file shouldn't exist in it
-            .Select(f => f.OldPath is null ? new FileVersion(f.NewPath!, null) : new FileVersion(f.OldPath, git.Run("show", $"{commit}:{f.OldPath}")))
-            .ToList();
+    static List<FileVersion> Overlay(Git git, string commit)
+    {
+        var differing = NameStatus(git, "--no-renames", commit, null).Where(f => IsCSharp(f.NewPath ?? f.OldPath!)).ToList();
+        var texts = git.ReadFiles(commit, [.. differing.Select(f => f.OldPath).OfType<string>()]);
+        // "added" relative to the commit means the file shouldn't exist in it
+        return [.. differing.Select(f => f.OldPath is null ? new FileVersion(f.NewPath!, null) : new FileVersion(f.OldPath, texts[f.OldPath]))];
+    }
 
     /// <summary><c>git diff --name-status</c> as (old, new) path pairs; null means absent on that side.</summary>
     static List<(string? OldPath, string? NewPath)> NameStatus(Git git, string renames, string from, string? to)

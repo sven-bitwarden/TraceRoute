@@ -362,6 +362,48 @@ load 89 projects and 14 s for the first trace. Skipping tests and generated code
 **12.5 s**. The output is byte-identical throughout. A grep cross-check found exactly the 6 call sites, so there were
 no misses and no false positives. That includes SCIM PATCH, which goes through `PatchUserCommand`.
 
+## Performance notes (2026-12-10: the 20-second pass)
+
+Goal: a whole trace in under 20 s, cold and warm, on an M-series Mac (14 cores). Measured per PR in CI mode, serially,
+same JSON before and after each step:
+
+| PR | Before (no cache) | Now, no cache | Now, cache hit |
+|---|---|---|---|
+| #8834 (7 changes) | 13 s | 10.6 s | 4.1 s |
+| #8836 (11 changes) | 12.5 s | 11.3 s | 3.9 s |
+| #8915 | 16.6 s | 13.0 s | 6.2 s |
+| #8750 (56 files) | 28.8 s | 15.2 s | 9.3 s (6.6 s as the R2R tool) |
+
+On all 170 tuning PRs (serial, each with its commit checked out and restored), the slowest PR went from 40 s to 12 s
+and the median from about 16 s to 9 s. Every PR scores exactly as before
+(`benchmark/results/2026-12-10-tuning-perf.tsv`).
+
+What moved it, biggest first:
+- **Server GC** (`<ServerGarbageCollection>`): the trace is parallel Roslyn searches, all allocating. Workstation GC
+  serialized them: #8750's warm run went from 12.5 s to 6.6 s. Concurrent GC off, a 256 MB gen0 budget, and DATAS off
+  add nothing beside it (each alone: 0.5-3 s).
+- **The project cache** (`ProjectCache`, see Decisions): MSBuild's 7-9 s becomes 1.4 s, including process start and
+  the git calls for the key. The key is the repo's project state, not the commit, so consecutive PRs that don't touch
+  project files share an entry (#8750 hit #8915's).
+- **One git process per side** for the changed files and overlays (`Git.ReadFiles`, `cat-file --batch`). A `git show`
+  per file costs 60-80 ms in the server repo; #8750 spent 9.5 s on that, now 0.4 s. `ReadFiles` strips a BOM as
+  the `StreamReader` did, so texts are identical.
+- **ReadyToRun**: Roslyn's NuGet assemblies are IL only, so every run JITs ~17 MB. The tool package is now one package
+  per platform (`RuntimeIdentifiers` osx-arm64, linux-x64, plus a portable `any`) with `PublishReadyToRun`: 1.5-3 s less
+  per run. `benchmark/run.sh` times a ReadyToRun publish for the same reason. A plain `dotnet build` or `dotnet run`
+  isn't precompiled.
+
+Tried and not worth it, or not possible:
+- `TieredPGO` off, `TieredCompilation` off, `TC_QuickJitForLoops` off: within noise, or slower.
+- **Native AOT**: not tried. Roslyn's workspaces compose their services with MEF (`System.Composition`, reflection
+  over attributes), which trimming breaks, and MSBuildWorkspace runs its build host as a separate .NET process anyway.
+  ReadyToRun gets most of the startup gain without either problem.
+- **.NET 11**: not installed (only rust-analyzer installs were allowed); untested.
+- rust-analyzer's `--exclude-vendored-libraries`: same index, same time (it's about `vendor/`, not dependencies).
+  A cold SDK index stays 40-60 s, all in rust-analyzer; after that, a trace is about 1 s. In CI, index `main` ahead of
+  time (any run of the tool on a commit caches its index).
+- MSBuild's own load (uncached) is still 8-9 s: global properties don't move it (2026-12-09).
+
 ## Performance notes (2026-12-09, CI mode)
 
 - **Measure in CI mode.** In CI the checkout *is* the head commit, so the head overlay is empty and only removed

@@ -4,6 +4,11 @@
     <PackAsTool>true</PackAsTool>
     <!-- Not "traceroute": that would shadow the network tool on PATH. -->
     <ToolCommandName>trace-route</ToolCommandName>
+    <!-- Roslyn's searches allocate on every core at once: server GC halves a warm run (see AGENTS.md, performance). -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- One tool package per platform, precompiled: Roslyn's assemblies ship as IL only. -->
+    <RuntimeIdentifiers>osx-arm64;linux-x64;any</RuntimeIdentifiers>
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>

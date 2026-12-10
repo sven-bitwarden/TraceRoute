@@ -100,6 +100,7 @@ so only the base side is overlaid. Only TraceRoute's run is timed, not the check
 | 2026-12-10 | Same, holdout ([per PR](results/2026-12-10-holdout-5234738-ctor-labels.tsv)) | 412/59/1095 | 27% | 87% | 73/14/142 | 38 s |
 | 2026-12-10 | Tool: dependency-only constructor changes ignored, 170 tuning PRs ([per PR](results/2026-12-10-tuning-554cddb.tsv), `JOBS=4`) | 2637/111/3008 | 47% | 96% | 398/59/453 | 40 s |
 | 2026-12-10 | Same, holdout ([per PR](results/2026-12-10-holdout-554cddb.tsv), `JOBS=4`) | 412/59/1045 | 28% | 87% | 73/14/141 | 37 s |
+| 2026-12-10 | Performance: project cache, batched git reads, server GC, ReadyToRun; serial, same scores per PR ([per PR](results/2026-12-10-tuning-perf.tsv)) | 2637/111/3008 | 47% | 96% | 398/59/453 | 12 s (median 9 s) |
 
 The constructor rule (2026-12-10, see `LABELLING.md`): a constructor change that only adds, removes or swaps injected
 dependencies reaches nothing; a broken registration is for DI validation (`ValidateOnBuild`) to catch. Six relabellers

@@ -16,6 +16,9 @@ trace-route --repo ~/source/server --solution ~/source/server/bitwarden-server.s
 
 Until it's installed as a tool, run it with `dotnet run --project projects/TraceRoute/src/TraceRoute -- <args>`.
 To install: `dotnet pack projects/TraceRoute/src/TraceRoute -o /tmp/nupkg && dotnet tool install -g TraceRoute --add-source /tmp/nupkg`.
+The package is precompiled (ReadyToRun) for macOS on Apple silicon and Linux x64, with a portable fallback for anything
+else. That saves 1.5-3 s a run over `dotnet run`. A trace of the server takes 4-10 s once its project load is cached,
+and 10-15 s when MSBuild has to load the projects.
 
 ## The SDK: sdk-internal
 

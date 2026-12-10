@@ -31,22 +31,26 @@ public sealed class ChangeSetTests : IDisposable
     }
 
     [Fact]
-    public void FromCommits_ReadsBothSides_AndSkipsNonCSharp()
+    public void FromCommits_ReadsBothSides_WithoutABom_AndSkipsNonCSharp()
     {
-        Write("src/A.cs", "class A { }\n");
+        Write("src/A.cs", "\uFEFFclass A { }\n");
         Write("README.md", "one\n");
         var first = Commit("first");
         Write("src/A.cs", "class A { void M() { } }\n");
+        Write("src/B.cs", "class B { }\n");
         Write("README.md", "two\n");
         var second = Commit("second");
 
         var changes = ChangeSet.FromCommits(first, second, _git);
 
-        var file = Assert.Single(changes.Files);
+        Assert.Equal(2, changes.Files.Count);
+        var file = changes.Files.Single(f => f.OldPath == "src/A.cs");
         Assert.Equal(("class A { }\n", "class A { void M() { } }\n"), (file.OldText, file.NewText));
+        var added = changes.Files.Single(f => f.NewPath == "src/B.cs");
+        Assert.Equal((null, "class B { }\n"), (added.OldText, added.NewText));
         Assert.Equal(["README.md"], changes.Others);
         Assert.Empty(changes.HeadOverlay); // the working tree already is the head commit
-        Assert.Equal([new FileVersion("src/A.cs", "class A { }\n")], changes.BaseOverlay);
+        Assert.Equal([new FileVersion("src/A.cs", "class A { }\n"), new FileVersion("src/B.cs", null)], changes.BaseOverlay);
     }
 
     [Fact]

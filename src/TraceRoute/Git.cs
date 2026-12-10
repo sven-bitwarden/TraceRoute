@@ -36,7 +36,8 @@ public sealed class Git(string workingDirectory)
             var bytes = new byte[int.Parse(size)];
             output.ReadExactly(bytes);
             output.ReadByte(); // the newline after the content
-            files[path] = System.Text.Encoding.UTF8.GetString(bytes);
+            var text = System.Text.Encoding.UTF8.GetString(bytes);
+            files[path] = text.StartsWith('\uFEFF') ? text[1..] : text; // as a StreamReader (git show) reads it
         }
         writer.Wait();
         process.WaitForExit();

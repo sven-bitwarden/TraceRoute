@@ -82,6 +82,7 @@ try
     }
 
     var report = new ImpactReport([], 0);
+    log.WriteLine($"  read {files.Count} changed file(s) in {clock.Elapsed.TotalSeconds:0.0} s");
     if (files.Count > 0)
     {
         // Test projects and Aspire app hosts aren't loaded at all: they can't hold a route, and loading and indexing them is slow.

@@ -24,8 +24,9 @@ mkdir -p "$out"
 # The last commit that changed the tool's source, "-dirty" when it has uncommitted changes.
 src=$here/../src
 echo "$(git -C "$src" log -1 --format=%h -- .)$(git -C "$src" diff --quiet HEAD -- . || echo -dirty)" > "$out/tool-version"
-dotnet build "$here/../src/TraceRoute" -c Release -v q -nologo > /dev/null
-tool="$here/../src/TraceRoute/bin/Release/net10.0/TraceRoute"
+# Published like the tool package: precompiled (ReadyToRun) for this machine, which saves 1.5-3 s of JIT per PR.
+dotnet publish "$here/../src/TraceRoute" -c Release --use-current-runtime -p:PublishReadyToRun=true -o "$out/tool" -v q -nologo > /dev/null
+tool="$out/tool/TraceRoute"
 
 # Traces the PRs (pr, sha lines) on stdin in one checkout, restoring only when project files changed since the last.
 trace() {
