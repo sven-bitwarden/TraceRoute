@@ -96,8 +96,18 @@ so only the base side is overlaid. Only TraceRoute's run is timed, not the check
 | 2026-12-10 | First blind score, draw 11: 35 new PRs from the same window ([per PR](results/2026-12-10-tuning-5234738.tsv), `JOBS=4`) | 594/94/966 | 38% | 86% | 71/22/136 | 44 s |
 | 2026-12-10 | First blind score, draw 12: 35 PRs from before it (Apr-Jul) | 718/140/538 | 57% | 84% | 86/9/60 | 30 s |
 | 2026-12-10 | **Holdout**, 30 PRs, totals only ([per PR](results/2026-12-10-holdout-5234738.tsv), `JOBS=4`) | 497/61/1010 | 33% | 89% | 74/14/141 | 38 s |
+| 2026-12-10 | Labels: constructor rule (dependency-only changes reach nothing), same tool, all 170 tuning PRs ([per PR](results/2026-12-10-tuning-5234738-ctor-labels.tsv)) | 2637/111/3642 | 42% | 96% | 398/59/499 | 56 s |
+| 2026-12-10 | Same, holdout ([per PR](results/2026-12-10-holdout-5234738-ctor-labels.tsv)) | 412/59/1095 | 27% | 87% | 73/14/142 | 38 s |
+| 2026-12-10 | Tool: dependency-only constructor changes ignored, 170 tuning PRs ([per PR](results/2026-12-10-tuning-554cddb.tsv), `JOBS=4`) | 2637/111/3008 | 47% | 96% | 398/59/453 | 40 s |
+| 2026-12-10 | Same, holdout ([per PR](results/2026-12-10-holdout-554cddb.tsv), `JOBS=4`) | 412/59/1045 | 28% | 87% | 73/14/141 | 37 s |
 
-The 2026-12-10 rows are the same tool (source at 5234738) on PRs it was never tuned on, scored once before anyone
+The constructor rule (2026-12-10, see `LABELLING.md`): a constructor change that only adds, removes or swaps injected
+dependencies reaches nothing; a broken registration is for DI validation (`ValidateOnBuild`) to catch. Six relabellers
+removed 813 items from 48 labels, which accounts for most of the first blind score's misses: draw 11's recall goes from
+86% to 91%, draw 12's from 84% to 96%, and silent misses from 71 to 1 (#8873). The tool then dropped the same changes:
+634 fewer false routes on the tuning set and 50 on the holdout, with every PR finding and missing exactly what it did.
+
+The first three 2026-12-10 rows are the same tool (source at 5234738) on PRs it was never tuned on, scored once before anyone
 read a failure. The first 100 score exactly as before. On the new ones:
 - Recall falls from 97% to 84-89%. Draw 11 has 5 silent misses (2 PRs), draw 12 has 66 (4 PRs: #7444, #7602, #7629,
   #8000); the holdout has none. CI widens on 3 of 35, 2 of 35 and 3 of 30 PRs.
