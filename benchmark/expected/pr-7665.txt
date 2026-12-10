@@ -1,0 +1,49 @@
+# confidence: medium — callers of IPriceIncreaseScheduler.SchedulePersonalPriceIncrease and .Release fully enumerated at 466bf01148; medium because the user-deletion paths
+#   reach Release only statically (they call CancelSubscription with a constant cancelImmediately: false) and are listed as static over-approximation
+# Changed members: PriceIncreaseScheduler.Schedule renamed SchedulePersonalPriceIncrease (body split into new private ActiveScheduleExistsAsync / CreateAndConfigureScheduleAsync),
+#   ResolvePhase2Async made private and renamed ResolvePersonalPhase2Async (discount list rewrite), PriceIncreaseScheduler.Release (now also runs when
+#   PM35215_BusinessPlanPriceMigration is on), ScheduleBusinessPriceIncrease / ResolvePhase2ForBusinessAsync / MapToTargetPriceId (new; ScheduleBusinessPriceIncrease
+#   has no production caller: dead code), ctor adds IOrganizationPlanMigrationCohortAssignmentRepository (constructor rule: nothing by itself),
+#   FeatureFlagKeys.PM35215_BusinessPlanPriceMigration (new const, read only by the scheduler); call-site renames in SubscriptionUpdatedHandler.RemovePendingCancellationAsync,
+#   UpcomingInvoiceHandler (two sites in HandleAsync paths) and ReinstateSubscriptionCommand.Run.
+
+# --- Billing: Stripe webhook -> StripeEventProcessor.ProcessEventAsync -> UpcomingInvoiceHandler.HandleAsync -> SchedulePersonalPriceIncrease;
+#     SubscriptionUpdatedHandler.HandleAsync -> RemovePendingCancellationAsync -> SchedulePersonalPriceIncrease, and SetSubscriptionToCancelAsync -> Release
+POST /stripe/webhook  [Billing]
+# RecoveryController.ProcessEventsAsync -> IStripeEventProcessor.ProcessEventAsync (same handlers)
+POST /stripe/recovery/events/process  [Billing]
+
+# --- Api: IReinstateSubscriptionCommand.Run -> SchedulePersonalPriceIncrease
+POST /organizations/{id:guid}/reinstate  [Api]
+POST /account/billing/vnext/subscription/reinstate  [Api]
+
+# --- Api: IUpgradePremiumToOrganizationCommand.Run -> Release (AccountBillingVNextController.UpgradePremiumToOrganizationAsync)
+POST /account/billing/vnext/upgrade  [Api]
+
+# --- Api: ISetUpSponsorshipCommand.SetUpSponsorshipAsync -> Release (OrganizationSponsorshipsController.RedeemSponsorship)
+POST /organization/sponsorship/redeem  [Api]
+
+# --- Api: ISubscriberService.CancelSubscription -> CancelSubscriptionImmediatelyAsync -> Release (cancelImmediately = subscriber.IsExpired())
+# Billing AccountsController.PostCancelAsync
+POST /accounts/cancel  [Api]
+# Billing OrganizationsController.PostCancel
+POST /organizations/{id}/cancel  [Api]
+# IOrganizationDeleteCommand.DeleteAsync -> CancelSubscription(organization, cancelImmediately: !eop); AdminConsole OrganizationsController.Delete,
+#   obsolete PostDelete -> Delete, PostDeleteRecoverToken
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+
+# --- Static only: these call CancelSubscription with the constant cancelImmediately: false, so Release is never executed at runtime; listed as static over-approximation
+# UserService.DeleteAsync(User) (and DeleteAsync(User, token)) -> CancelSubscription; Auth AccountsController.Delete, obsolete PostDelete -> Delete, PostDeleteRecoverToken
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover-token  [Api]
+# IDeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync / DeleteManyUsersAsync -> CancelPremiumsAsync -> CancelSubscription;
+#   OrganizationUsersController.DeleteAccount / PostDeleteAccount -> DeleteAccount / BulkDeleteAccount / PostBulkDeleteAccount -> BulkDeleteAccount
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+
+# Not affected: Admin deletes users/orgs through repositories directly (no ISubscriberService / IOrganizationDeleteCommand); no job or other host injects IPriceIncreaseScheduler.

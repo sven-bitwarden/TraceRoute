@@ -1,0 +1,16 @@
+# confidence: high — swagger-generation setup only; the new HttpExtensions helpers have no production callers at SHA
+# Changed members: SwaggerGenOptionsExt.InitializeSwaggerFilters (CustomOperationIds now uses the method group BuildOperationId), SwaggerGenOptionsExt.BuildOperationId (new),
+#   ActionNameOperationFilter.Apply + GetActionName (new; IOperationFilter framework callback registered by InitializeSwaggerFilters);
+#   EndpointDataSourceServiceCollectionExtensions.AddOpenApiEndpointDataSource (new) + OpenApiEndpointRouteConfiguration, StandaloneEndpointDataSource (new, internal);
+#   HttpExtensions.csproj InternalsVisibleTo (build only).
+# AddOpenApiEndpointDataSource / StandaloneEndpointDataSource: no callers outside tests at SHA -> dead code, nothing.
+
+# Swagger options setup (operation filter + operation-id selector run during swagger document generation):
+# Api: Startup.ConfigureServices -> Bit.Api.Utilities.ServiceCollectionExtensions.AddSwaggerGen -> InitializeSwaggerFilters
+entry Startup.ConfigureServices  [startup, Api]
+# Identity: Startup.ConfigureServices -> services.AddSwaggerGen(config => config.InitializeSwaggerFilters(Environment))
+entry Startup.ConfigureServices  [startup, Identity]
+
+# Not scored (not controller/minimal-API routes): the Swashbuckle document endpoints (Api /specs/{documentName}/swagger.json in Development/SelfHosted,
+#   Identity /swagger/{documentName}/swagger.json in Development) and the build-time `dotnet swagger tofile` generation.
+# Billing calls the framework's AddSwaggerGen without InitializeSwaggerFilters, so it is not reached.

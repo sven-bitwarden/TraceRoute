@@ -1,0 +1,15 @@
+# confidence: high — changes are confined to four actions of two controllers plus a new response model and a new static helper only they call
+# Changed members: SlackIntegrationController.RedirectAsync (returns OrganizationIntegrationOAuthRedirectResponseModel), CreateAsync (nullable code/state, new error param, redirects to vault),
+#   RedirectToVault (new private); same for TeamsIntegrationController.RedirectAsync/CreateAsync/RedirectToVault;
+#   OrganizationIntegrationOAuthRedirectResponseModel (new); IntegrationOAuthCallbackRedirect (new static class, BuildUrl + consts);
+#   FeatureFlagKeys.EventManagementForTeams (new const, not read anywhere in the server at this commit -> nothing).
+
+# --- SlackIntegrationController ([Route("organizations")]) ---
+# RedirectAsync: now returns the authorize URL in OrganizationIntegrationOAuthRedirectResponseModel instead of a 302
+GET /organizations/{organizationId:guid}/integrations/slack/redirect  [Api]
+# CreateAsync (OAuth callback): new binding (code/state nullable, error), redirects via IntegrationOAuthCallbackRedirect.BuildUrl
+GET /organizations/integrations/slack/create  [Api]
+
+# --- TeamsIntegrationController ([Route("organizations")]) ---
+GET /organizations/{organizationId:guid}/integrations/teams/redirect  [Api]
+GET /organizations/integrations/teams/create  [Api]

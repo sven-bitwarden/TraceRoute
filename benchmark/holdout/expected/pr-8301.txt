@@ -1,0 +1,15 @@
+# confidence: high — two short paths in Sso: SsoAuthenticationMiddleware -> Saml2OptionsExtensions.CouldHandleAsync (new inspector + metrics), and the Sustainsys MetadataCreated callback (OnMetadataCreated) that builds SP metadata
+# Changed members: Saml2OptionsExtensions.CouldHandleAsync (calls the new inspector; comment edits), Saml2EncryptedAssertionInspector (new static class: TryRecordUnsupportedKeyTransportAlgorithms + private helpers),
+#   Saml2AssertionMetrics (new; ctor with logic creates the meter/counter, RecordUnsupportedKeyTransportAlgorithm), Saml2KeyTransportEncryptionAlgorithms (new, replaces SamlEncryptionAlgorithms),
+#   SamlEncryptionAlgorithms (removed; at SHA^ only DynamicAuthenticationSchemeProvider.OnMetadataCreated used it), DynamicAuthenticationSchemeProvider.OnMetadataCreated (now reads Saml2KeyTransportEncryptionAlgorithms.Accepted),
+#   Sso Startup.ConfigureServices (new TryAddSingleton<Saml2AssertionMetrics>).
+# Saml2AssertionMetrics is a new service: its registration (and its ctor) reach only its caller, the inspector, which resolves it from context.RequestServices
+#   inside CouldHandleAsync; so no startup entry (DI-registration rule).
+
+# --- SsoAuthenticationMiddleware.Invoke -> Saml2Options.CouldHandleAsync -> Saml2EncryptedAssertionInspector -> Saml2AssertionMetrics (middleware runs on every Sso request; the change only under the SAML ModulePath)
+entry SsoAuthenticationMiddleware.Invoke  [middleware]
+
+# --- OnMetadataCreated: wired in DynamicAuthenticationSchemeProvider (options.Notifications.MetadataCreated += OnMetadataCreated), called by Sustainsys whenever SP metadata is built
+# MetadataController.ViewAsync -> CommandFactory.MetadataCommand.Run(requestdata, options) -> Notifications.MetadataCreated (framework callback)
+GET /saml2/{scheme}  [Sso]
+# The Saml2Handler's own metadata endpoint is served from inside SsoAuthenticationMiddleware.Invoke (entry above), which also fires the callback.

@@ -1,0 +1,6 @@
+# confidence: high — everything added is new and git grep at SHA finds no production caller of ISendInviteRemindersCommand.SendInviteRemindersAsync (no job, controller or service uses it yet)
+# Changed members: ISendInviteRemindersCommand / SendInviteRemindersCommand (new, incl. private helpers and InvitesInfoContext), SendInviteRemindersResult (new record),
+#   InviteReminderConstants (new), OrganizationServiceCollectionExtensions.AddOrganizationUserCommandsQueries (new TryAddScoped<ISendInviteRemindersCommand, SendInviteRemindersCommand>),
+#   GlobalSettings.DefaultOrganizationInviteReminderBatchSize (new const) + GlobalSettings/IGlobalSettings.OrganizationInviteReminderBatchSize (new; read only by SendInviteRemindersCommand.GetBatchSize).
+# The new DI registration is for a new service: it reaches only code that calls ISendInviteRemindersCommand, and nothing does (DI-registration rule), so no startup entry.
+# Dead code at this commit: nothing affected.

@@ -1,0 +1,64 @@
+# confidence: high — every changed method has a small, fully enumerated set of callers (grep at SHA); the fan-out is wide but each path is direct
+# Changed members: OrganizationUser.ClearInviteReminders (new, called only by the changed methods below);
+#   InviteReminderConstants (new consts, read only by the changed code);
+#   SendOrganizationInvitesCommand.SendInvitesAsync (starts the reminder sequence when !InitOrganization) and ctor (adds IOrganizationUserRepository, TimeProvider: dependency-only, reaches nothing);
+#   OrganizationService.SaveUsersSendInvitesAsync (staged-user promotion sets reminder fields) and RestorePromotedStagedUsersAsync (private, called only by SaveUsersSendInvitesAsync);
+#   AcceptOrganizationInviteLinkCommand.AcceptExistingOrgUserAsync (private, via AcceptAsync); ConfirmOrganizationInviteLinkCommand.ConfirmExistingMembershipAsync (private, via ConfirmAsync -> AddUserToOrganizationAsync);
+#   AcceptOrgUserCommand.AcceptOrgUserAsync (public; also called by AcceptOrgUserByEmailTokenAsync, AcceptOrgUserByOrgSsoIdAsync, AcceptOrgUserByOrgIdAsync);
+#   RestoreOrganizationUserCommand (v1) RepositoryRestoreUserAsync (private, called by both RestoreUserAsync overloads) and RestoreUsersAsync; ctor adds TimeProvider (dependency-only).
+# OrganizationService.SendInviteAsync (private, single user) has no callers at SHA.
+
+# --- ISendOrganizationInvitesCommand.SendInvitesAsync and OrganizationService.SaveUsersSendInvitesAsync (via IOrganizationService.InviteUsersAsync/InviteUserAsync) ---
+# OrganizationUsersController.Invite -> IOrganizationService.InviteUsersAsync -> SaveUsersSendInvitesAsync -> SendInvitesAsync
+POST /organizations/{orgId}/users/invite  [Api]
+# Public OrganizationController.Import -> ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> IOrganizationService.InviteUsersAsync
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> IOrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# BulkResendOrganizationInvitesCommand.BulkResendInvitesAsync -> SendInvitesAsync
+POST /organizations/{orgId}/users/reinvite  [Api]
+# ResendOrganizationInviteCommand.ResendInviteAsync -> SendInvitesAsync
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /public/members/{id}/reinvite  [Api]
+# InviteStagedOrganizationUsersCommand.RunAsync -> SendInvitesAsync
+POST /organizations/{orgId}/users/send-invite  [Api]
+# Public MembersController.Post -> InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> InviteOrganizationUsersAsync -> SendInvitesAsync
+POST /public/members  [Api]
+# Admin (conventional routing): ResendOwnerInvite -> ResendOrganizationInviteCommand.ResendInviteAsync(initOrganization: true) -> SendInvitesAsync (reaches the method, not the new !InitOrganization branch)
+POST /Organizations/ResendOwnerInvite  [Admin]
+# ProvidersController.CreateOrganization -> ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync -> SendInvitesAsync (initOrganization: true; same note)
+POST /Providers/CreateOrganization  [Admin]
+# Scim UsersController.Post -> PostUserCommand.PostUserAsync -> InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync (vNext) or IOrganizationService.InviteUserAsync -> InviteUsersAsync
+POST /v2/{organizationId}/users  [Scim]
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> PromoteStagedOrgUserAndSendInviteAsync -> SendInvitesAsync
+GET /Account/ExternalCallback  [Sso]
+
+# --- Invite links: AcceptOrganizationInviteLinkCommand.AcceptAsync / ConfirmOrganizationInviteLinkCommand.ConfirmAsync ---
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+
+# --- IAcceptOrgUserCommand -> AcceptOrgUserAsync ---
+# OrganizationUsersController.Accept -> AcceptOrgUserByEmailTokenAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# OrganizationUsersController.PutResetPasswordEnrollment -> AcceptOrgUserByOrgIdAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# AccountsController.PostSetPasswordAsync -> FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync / SetInitialPasswordV1Async -> SetInitialMasterPasswordCommandV1.SetInitialMasterPasswordAsync -> AcceptOrgUserAsync
+POST /accounts/set-password  [Api]
+# SsoJitProvisionFinishController.FinishJitProvisionForPasswordAsync -> FinishProvisionAsync / FinishJitProvisionForPasswordV1Async -> SetInitialMasterPasswordAsync -> AcceptOrgUserAsync
+POST /sso-jit-provision-finish/password  [Api]
+# AccountsKeyManagementController.PostSetKeyConnectorKeyAsync -> SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync / UserService.SetKeyConnectorKeyAsync -> AcceptOrgUserByOrgSsoIdAsync
+POST /accounts/set-key-connector-key  [Api]
+
+# --- IRestoreOrganizationUserCommand (v1) ---
+# OrganizationUsersController.RestoreAsync / RestoreAsync_vNext -> RestoreUserAsync(orgUser, userId, ...) -> RepositoryRestoreUserAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+# OrganizationUsersController.BulkRestoreAsync -> RestoreUsersAsync
+PUT /organizations/{orgId}/users/restore  [Api]
+# Public MembersController.Restore -> RestoreUserAsync(orgUser, EventSystemUser) -> RepositoryRestoreUserAsync
+POST /public/members/{id}/restore  [Api]
+# Scim UsersController.Put -> RestoreUserAsync(orgUser, EventSystemUser.SCIM)
+PUT /v2/{organizationId}/users/{id}  [Scim]
+# Scim UsersController.Patch -> PatchUserCommand.PatchUserAsync -> HandleActiveOperationAsync -> RestoreUserAsync
+PATCH /v2/{organizationId}/users/{id}  [Scim]

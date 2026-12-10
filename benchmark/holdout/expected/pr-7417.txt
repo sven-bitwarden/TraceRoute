@@ -1,0 +1,31 @@
+# confidence: medium — the Send and policy-save paths are short and enumerated; judgement calls: IPolicyQuery.RunAsync callers that pass a constant non-SendControls type are left out (they can't reach the synthesis), and SendControlsPolicyData's new properties are counted wherever the model is (de)serialized
+# Changed members: SendWhoCanAccessType (new enum); SendControlsPolicyData.WhoCanAccess/AllowedDomains (new properties: change what GetDataModel/SetDataModel/ClassToJsonData round-trip);
+#   SendControlsSyncPolicyEvent.ExecutePostUpsertSideEffectAsync (now calls new UpdateSendsByPolicyAsync/SendIsNonCompliant), new ValidateAsync (now an IPolicyValidationEvent), ctor adds ISendRepository (dependency-only);
+#   SendControlsPolicyRequirement.WhoCanAccess/AllowedDomains + SendControlsPolicyRequirementFactory.Create;
+#   SendValidationService.ValidateUserCanSaveAsync (now queries SendControlsPolicyRequirement and enforces access type/domains), SendAllEmailsHaveAllowedDomains (new, static), StorageRemainingForSendAsync (NotFound guards);
+#   ISendRepository + Dapper/EF SendRepository UpdateManyDisabledAsync/GetIdsByOrganizationIdAsync/GetManyByIdsAsync (new; called only by SendControlsSyncPolicyEvent);
+#   SQL Send_ReadByIds, Send_ReadIdsByOrganizationId, Send_UpdateDisabledByIds (new; named only by the new Dapper methods). Migrator script mirrors the procs.
+
+# --- Policy save: ISavePolicyCommand.SaveAsync -> PolicyEventHandlerHandlerFactory (by policy type) ->
+#     SendControlsSyncPolicyEvent.ValidateAsync / ExecutePostUpsertSideEffectAsync -> UpdateSendsByPolicyAsync -> ISendRepository new methods (via SQL procs for Dapper);
+#     DisableSendSyncPolicyEvent / SendOptionsSyncPolicyEvent round-trip SendControlsPolicyData (serialization)
+# The other SaveAsync callers (SsoConfigService.SaveAsync, VerifyOrganizationDomainCommand) save fixed types (SingleOrg/ResetPassword/RequireSso), so no Send handler runs.
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]
+
+# --- Policy read: IPolicyQuery.RunAsync(orgId, type from route) / GetAllAsync -> SynthesizeSendControlsStatusAsync serializes SendControlsPolicyData (new properties; serialization)
+GET /organizations/{orgId}/policies/{type}  [Api]
+GET /organizations/{orgId}/policies  [Api]
+
+# --- Sends: INonAnonymousSendCommand.SaveSendAsync -> ISendValidationService.ValidateUserCanSaveAsync -> IPolicyRequirementQuery.GetAsync<SendControlsPolicyRequirement> (factory Create), SendAllEmailsHaveAllowedDomains
+POST /sends  [Api]
+PUT /sends/{id}  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+# PutRemovePassword -> PutRemoveAuth
+PUT /sends/{id}/remove-password  [Api]
+# SaveFileSendAsync -> StorageRemainingForSendAsync, then SaveSendAsync
+POST /sends/file/v2  [Api]
+# PostFileForExistingSend -> UploadFileToExistingSendAsync -> ConfirmFileSize -> SaveSendAsync
+POST /sends/{id}/file/{fileId}  [Api]
+# AzureValidateFile -> ConfirmFileSize -> SaveSendAsync
+POST /sends/file/validate/azure  [Api]

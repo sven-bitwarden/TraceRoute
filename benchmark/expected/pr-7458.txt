@@ -1,0 +1,25 @@
+# confidence: high — two controllers in Api; every changed command has a single production caller (the integration controllers), verified by git grep at SHA
+# Changed members: OrganizationIntegrationController.GetAsync / CreateAsync / UpdateAsync / DeleteAsync / PostDeleteAsync (NotFoundException -> NotFound(), ActionResult returns);
+#   CreateOrganizationIntegrationConfigurationCommand.CreateAsync, UpdateOrganizationIntegrationConfigurationCommand.UpdateAsync, DeleteOrganizationIntegrationConfigurationCommand.DeleteAsync,
+#   UpdateOrganizationIntegrationCommand.UpdateAsync, DeleteOrganizationIntegrationCommand.DeleteAsync (NotFoundException -> BadRequestException).
+# Interface changes (ICreate/IUpdate/IDelete...Command) are doc comments only.
+
+# --- OrganizationIntegrationController (all actions changed directly)
+GET /organizations/{organizationId:guid}/integrations  [Api]
+POST /organizations/{organizationId:guid}/integrations  [Api]
+# UpdateAsync -> IUpdateOrganizationIntegrationCommand.UpdateAsync (also changed)
+PUT /organizations/{organizationId:guid}/integrations/{integrationId:guid}  [Api]
+# DeleteAsync -> IDeleteOrganizationIntegrationCommand.DeleteAsync (also changed)
+DELETE /organizations/{organizationId:guid}/integrations/{integrationId:guid}  [Api]
+# PostDeleteAsync (obsolete alias) -> DeleteAsync
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/delete  [Api]
+
+# --- OrganizationIntegrationConfigurationController (via the changed configuration commands)
+# CreateAsync -> ICreateOrganizationIntegrationConfigurationCommand.CreateAsync
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations  [Api]
+# UpdateAsync -> IUpdateOrganizationIntegrationConfigurationCommand.UpdateAsync
+PUT /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations/{configurationId:guid}  [Api]
+# DeleteAsync -> IDeleteOrganizationIntegrationConfigurationCommand.DeleteAsync
+DELETE /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations/{configurationId:guid}  [Api]
+# PostDeleteAsync (obsolete alias) -> DeleteAsync
+POST /organizations/{organizationId:guid}/integrations/{integrationId:guid}/configurations/{configurationId:guid}/delete  [Api]

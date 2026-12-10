@@ -1,0 +1,142 @@
+# confidence: medium — enumeration is complete (every [Authorize<T>] with an IOrganizationRequirement/IProviderRequirement/OrgUserLinkedToUserIdRequirement, every [BindOrganization]/[InjectOrganizationUser] parameter, grepped at SHA), but the HttpContextExtensions changes are behaviour-preserving refactors, so most routes are listed by the static rule rather than real risk
+# Changed members: HttpContextExtensions (moved into a C# 14 extension(HttpContext) block): GetOrganizationId and GetProviderId (bodies rewritten onto the new
+#   TryGetRouteParameterAsGuid), TryGetRouteParameterAsGuid (new), WithFeaturesCacheAsync/IsProviderUserForOrgAsync/GetProviderUserOrganizationsAsync (moved, bodies unchanged);
+#   OrganizationUserModelBinder.BindModelAsync (uses TryGetRouteParameterAsGuid); ValidationResult<T>.SwitchResult/MatchResult (new, no callers at SHA -> nothing).
+# Callers: OrganizationRequirementHandler.HandleRequirementAsync (GetOrganizationId, IsProviderUserForOrgAsync) handles every IOrganizationRequirement
+#   (BasePermissionRequirement subclasses, ManageGroupsOrUsers, MemberOrProvider, Member, ManageOrganizationBilling);
+#   ProviderRequirementHandler (GetProviderId) handles every IProviderRequirement (ProviderAdmin, ProviderUser, ManageProviderUsers : ProviderAdmin);
+#   OrgUserLinkedToUserIdHandler (GetOrganizationId); OrganizationModelBinder ([BindOrganization], GetOrganizationId); OrganizationUserModelBinder ([InjectOrganizationUser]).
+# All requirements are applied only through [Authorize<T>] attributes on Api actions (no RequireAuthorization/AddRequirements in code). All routes reached via authorization handler (framework callback, attribute).
+
+# --- GroupsController [Route("organizations/{orgId}/groups")] (ManageGroups / MemberOrProvider / ManageUsersOrGroups) ---
+GET /organizations/{orgId}/groups/{id}  [Api]
+GET /organizations/{orgId}/groups/{id}/details  [Api]
+GET /organizations/{orgId}/groups  [Api]
+GET /organizations/{orgId}/groups/details  [Api]
+GET /organizations/{orgId}/groups/{id}/users  [Api]
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/groups/{id}  [Api]
+DELETE /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/groups/{id}/delete  [Api]
+DELETE /organizations/{orgId}/groups  [Api]
+POST /organizations/{orgId}/groups/delete  [Api]
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]
+POST /organizations/{orgId}/groups/{id}/delete-user/{orgUserId}  [Api]
+
+# --- OrganizationInviteLinksController [Route("organizations/{orgId}/invite-link")] (ManageUsers; the [AllowAnonymous] actions have no requirement) ---
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+
+# --- PoliciesController [Route("organizations/{orgId}/policies")] ---
+GET /organizations/{orgId}/policies/{type}  [Api]
+GET /organizations/{orgId}/policies  [Api]
+PUT /organizations/{orgId}/policies/{type}  [Api]
+# [Authorize<OrgUserLinkedToUserIdRequirement>] -> OrgUserLinkedToUserIdHandler -> GetOrganizationId
+GET /organizations/{orgId}/policies/master-password  [Api]
+
+# --- OrganizationUsersController [Route("organizations/{orgId}/users")] (ManageUsers / MemberOrProvider / ManageAccountRecovery / Member) ---
+GET /organizations/{orgId}/users/{id}  [Api]
+GET /organizations/{orgId}/users/mini-details  [Api]
+# also [BindOrganization] Organization -> OrganizationModelBinder -> GetOrganizationId (model binding)
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
+POST /organizations/{orgId}/users/account-recovery-details  [Api]
+POST /organizations/{orgId}/users/invite  [Api]
+POST /organizations/{orgId}/users/reinvite  [Api]
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+POST /organizations/{orgId}/users/public-keys  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]
+# also [InjectOrganizationUser] OrganizationUser -> OrganizationUserModelBinder.BindModelAsync (changed; model binding)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+DELETE /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}/remove  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+POST /organizations/{orgId}/users/remove  [Api]
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+PATCH /organizations/{orgId}/users/revoke  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+GET /organizations/{orgId}/users/pending-auto-confirm  [Api]
+# also [BindOrganization] Organization (model binding)
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+
+# --- OrganizationSponsorshipsController [Route("organization/sponsorship")] (ManageUsers) ---
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
+DELETE /organization/sponsorship/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
+
+# --- SelfHostedOrganizationSponsorshipsController [Route("organization/sponsorship/self-hosted")] (ManageUsers) ---
+DELETE /organization/sponsorship/self-hosted/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
+
+# --- PreviewInvoiceController [Route("billing/preview-invoice")] (ManageOrganizationBilling) ---
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]
+
+# --- OrganizationBillingVNextController [Route("organizations/{organizationId:guid}/billing/vnext")] (ManageOrganizationBilling / MemberOrProvider) ---
+GET /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/credit  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/credit/bitpay  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/metadata  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]
+
+# --- SelfHostedOrganizationBillingVNextController [Route("organizations/{organizationId:guid}/billing/vnext/self-host")] (MemberOrProvider) ---
+GET /organizations/{organizationId:guid}/billing/vnext/self-host/metadata  [Api]
+
+# --- Provider routes: ProviderRequirementHandler -> GetProviderId ---
+# ProviderClientsController [Route("providers/{providerId:guid}/clients")]
+POST /providers/{providerId:guid}/clients  [Api]
+PUT /providers/{providerId:guid}/clients/{providerOrganizationId:guid}  [Api]
+GET /providers/{providerId:guid}/clients/addable  [Api]
+POST /providers/{providerId:guid}/clients/existing  [Api]
+# ProviderOrganizationsController [Route("providers/{providerId:guid}/organizations")]
+GET /providers/{providerId:guid}/organizations  [Api]
+POST /providers/{providerId:guid}/organizations/add  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]
+# ProvidersController [Route("providers")] (the [AllowAnonymous] delete-recover-token action has no requirement)
+GET /providers/{providerId:guid}  [Api]
+PUT /providers/{providerId:guid}  [Api]
+POST /providers/{providerId:guid}  [Api]
+POST /providers/{providerId:guid}/setup  [Api]
+DELETE /providers/{providerId}  [Api]
+POST /providers/{providerId}/delete  [Api]
+# ProviderUsersController [Route("providers/{providerId:guid}/users")] (ManageProviderUsersRequirement : ProviderAdminRequirement; Accept is [NoopAuthorize])
+GET /providers/{providerId:guid}/users/{id:guid}  [Api]
+GET /providers/{providerId:guid}/users  [Api]
+POST /providers/{providerId:guid}/users/invite  [Api]
+POST /providers/{providerId:guid}/users/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+POST /providers/{providerId:guid}/users/confirm  [Api]
+POST /providers/{providerId:guid}/users/public-keys  [Api]
+PUT /providers/{providerId:guid}/users/{id:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}  [Api]
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/delete  [Api]
+DELETE /providers/{providerId:guid}/users  [Api]
+POST /providers/{providerId:guid}/users/delete  [Api]

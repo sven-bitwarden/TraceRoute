@@ -1,0 +1,40 @@
+# confidence: medium — the two invite-link commands have one caller each, but EventService.LogOrganizationEventAsync(Organization, EventType, DateTime?) now delegates to the new OrganizationAbility overload (body moved), so every caller of that overload is listed; callers enumerated by git grep at SHA, some reach it only on some branches
+# Changed members: ConfirmOrganizationInviteLinkCommand.ConfirmAsync (logs OrganizationUser_InviteLinkConfirmed; ctor + IEventService is dependency-only);
+#   UpdateInviteSupportConfirmCommand.UpdateAsync + LogConfirmationSupportEventAsync (new; ctor + IEventService dependency-only; OrganizationHasInviteLinksAbilityAsync removed/inlined);
+#   IEventService/EventService/NoopEventService.LogOrganizationEventAsync(OrganizationAbility, ...) (new); EventService.LogOrganizationEventAsync(Organization, EventType, DateTime?) (now wraps the new overload);
+#   EventType: 3 new values (data only; nothing enumerates EventType). The EventSystemUser overload is unchanged (Admin OrganizationsController uses that one: not listed).
+
+# --- Directly changed commands
+# OrganizationUsersController.ConfirmInviteLink -> IConfirmOrganizationInviteLinkCommand.ConfirmAsync
+POST /organizations/users/invite-link/confirm  [Api]
+# OrganizationInviteLinksController.UpdateInviteSupportConfirm -> IUpdateInviteSupportConfirmCommand.UpdateAsync -> LogOrganizationEventAsync(OrganizationAbility)
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
+
+# --- Callers of IEventService.LogOrganizationEventAsync(Organization, EventType[, DateTime?]) (changed in EventService)
+# OrganizationInviteLinksController.Create / Update / Delete / Refresh -> Create/Update/Delete/RefreshOrganizationInviteLinkCommand
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+# OrganizationsController.Put (and obsolete PostPut -> Put) -> IOrganizationUpdateCommand.UpdateAsync -> UpdateCloudAsync/UpdateSelfHostedAsync
+#   -> IOrganizationService.ReplaceAndUpdateCacheAsync(org, Organization_Updated) -> LogOrganizationEventAsync
+PUT /organizations/{organizationId:guid}  [Api]
+POST /organizations/{id}  [Api]
+# OrganizationsController.PostKeys -> IOrganizationUpdateKeysCommand.UpdateOrganizationKeysAsync -> IOrganizationService.UpdateAsync -> ReplaceAndUpdateCacheAsync(org, Organization_Updated)
+POST /organizations/{id}/keys  [Api]
+# OrganizationsController.PostSso -> ISsoConfigService.SaveAsync -> LogEventsAsync -> LogOrganizationEventAsync; also -> IOrganizationService.UpdateAsync
+POST /organizations/{id:guid}/sso  [Api]
+# OrganizationsController.PutCollectionManagement -> IOrganizationUpdateCollectionManagementCommand.UpdateAsync -> CreateCollectionManagementLoggingActions lambdas
+PUT /organizations/{id}/collection-management  [Api]
+# CollectionsController.GetManyWithDetails (provider user) -> IProviderService.LogProviderAccessToOrganizationAsync (ProviderService, commercial)
+GET /organizations/{orgId}/collections/details  [Api]
+# CiphersController.PostPurge (organizationId given) -> ICipherService.PurgeAsync
+POST /ciphers/purge  [Api]
+# OrganizationSponsorshipsController.Sync -> ICloudSyncSponsorshipsCommand.SyncOrganization -> RecordEvent
+POST /organization/sponsorship/sync  [Api]
+# Events CollectController.Post (organization client events) -> LogOrganizationEventAsync(organization, type, date)
+POST /collect  [Events]
+
+# Not reached: UpdateSecretsManagerSubscriptionCommand's private ReplaceAndUpdateCacheAsync and the other OrganizationService.ReplaceAndUpdateCacheAsync callers
+#   (AddSecretsManagerSubscriptionCommand, UpdateOrganizationLicenseCommand, UpgradeOrganizationPlan(VNext)Command, OrganizationService internal calls) pass no event,
+#   so they never call LogOrganizationEventAsync.

@@ -1,0 +1,18 @@
+# confidence: high — three commands with few callers, plus EF repository methods reached only through those commands; enumerated by grep at SHA
+# Changed members: CreateCollectionCommand.CreateAsync and UpdateCollectionCommand.UpdateAsync (call the new ICollectionAccessValidator, groupsToSave);
+#   BulkAddCollectionAccessCommand.ValidateRequestAsync (private, <- AddAccessAsync; now delegates to the validator);
+#   new CollectionAccessValidator.ValidateAsync / ICollectionAccessValidator / CollectionAccessValidationRequest / CollectionAccessInvalidError (used only by those three commands);
+#   ctors of the three commands only swap/add injected dependencies (reach nothing by themselves); TryAddScoped<ICollectionAccessValidator> is a registration for a new service (reaches only its new callers, traced);
+#   EF CollectionRepository.ReplaceAsync(collection, groups, users) via private ReplaceCollectionGroupsAsync / ReplaceCollectionUsersAsync, UpdateUsersAsync, CreateOrUpdateAccessForManyAsync.
+# Dead: ICollectionRepository.UpdateUsersAsync has no production callers (EF change reaches nothing).
+# Callers at SHA: ICreateCollectionCommand <- CollectionsController.Post; IUpdateCollectionCommand <- CollectionsController.Put (PostPut -> Put), Public CollectionsController.Put;
+#   ICollectionRepository.ReplaceAsync(3 args) <- UpdateCollectionCommand.UpdateAsync only; CreateOrUpdateAccessForManyAsync / IBulkAddCollectionAccessCommand <- BulkAddCollectionAccessCommand.AddAccessAsync <- CollectionsController.PostBulkCollectionAccess.
+
+# CollectionsController [Route("organizations/{orgId}/collections")]
+POST /organizations/{orgId}/collections  [Api]
+PUT /organizations/{orgId}/collections/{id}  [Api]
+# PostPut (obsolete alias) -> Put
+POST /organizations/{orgId}/collections/{id}  [Api]
+POST /organizations/{orgId}/collections/bulk-access  [Api]
+# Public CollectionsController [Route("public/collections")]
+PUT /public/collections/{id}  [Api]

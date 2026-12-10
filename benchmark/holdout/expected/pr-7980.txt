@@ -1,0 +1,45 @@
+# confidence: high — message-only changes in two validation paths; every caller of OrganizationService.CanScaleAsync (via SaveUsersSendInvitesAsync, AutoAddSeatsAsync, CreateSponsorshipCommand) and of IInviteUsersPasswordManagerValidator was enumerated by git grep at SHA
+# Changed members: InviteUsersPasswordManagerValidator.ValidateAsync (passes request.Seats), InvitingUserOrganizationProviderValidator.Validate (new seats param),
+#   ProviderResellerSeatLimitError (ctor now formats the seat count; Code const removed), OrganizationService.CanScaleAsync (reseller message includes organization.Seats).
+#   The static InviteUsersPasswordManagerValidator.ValidatePasswordManager (also used by ConfirmOrganizationInviteLinkValidator) is unchanged.
+
+# === A. OrganizationService.CanScaleAsync (changed) ===
+# A1. OrganizationService.InviteUsersAsync / InviteUserAsync -> SaveUsersSendInvitesAsync -> CanScaleAsync (and -> AutoAddSeatsAsync -> CanScaleAsync)
+POST /organizations/{orgId}/users/invite  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> InviteUsersAsync
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# Scim PostUserCommand.PostUserAsync -> InviteScimOrganizationUserAsync -> OrganizationService.InviteUserAsync (flag off); flag on: see B
+POST /v2/{organizationId}/users  [Scim]
+
+# A2. OrganizationService.AutoAddSeatsAsync -> CanScaleAsync
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> AutoAddSeatsAsync
+GET /Account/ExternalCallback  [Sso]
+# AcceptOrganizationInviteLinkCommand.AcceptAsync / ConfirmOrganizationInviteLinkCommand.ConfirmAsync -> TryExpandSeatsAsync -> AutoAddSeatsAsync
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+# RestoreOrganizationUserCommand.RestoreUserAsync (both overloads) -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync; RestoreUsersAsync -> AutoAddSeatsAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+# PatchRestoreAsync -> RestoreAsync (action calling action)
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+# PatchBulkRestoreAsync -> BulkRestoreAsync
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+# Scim UsersController.Put -> RestoreUserAsync(orgUser, SCIM); Patch -> PatchUserCommand.PatchUserAsync -> HandleActiveOperationAsync -> RestoreUserAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# A3. CreateSponsorshipCommand.CreateSponsorshipAsync -> IOrganizationService.CanScaleAsync (+ AutoAddSeatsAsync)
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+
+# === B. InviteUsersPasswordManagerValidator.ValidateAsync -> InvitingUserOrganizationProviderValidator.Validate -> new ProviderResellerSeatLimitError ===
+# InviteOrganizationUsersValidator.ValidateAsync (IInviteUsersValidator) -> IInviteUsersPasswordManagerValidator.ValidateAsync;
+#   its only caller is InviteOrganizationUsersCommand.InviteOrganizationUsersAsync, from:
+# InviteImportedOrganizationUsersAsync <- Public MembersController.Post
+POST /public/members  [Api]
+# InviteScimOrganizationUserAsync <- Scim PostUserCommand.InviteScimOrganizationUserAsync_vNext (POST /v2/{organizationId}/users, listed above)

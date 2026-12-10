@@ -1,0 +1,54 @@
+# confidence: high — the changed repository methods each have a short, fully enumerated caller set (receiver-typed call graph at SHA, checked by git grep); overloads separated by argument count/type
+# Changed members: UpdateCollectionCommand.UpdateAsync (sets RevisionDate; ctor +TimeProvider dependency-only), BulkAddCollectionAccessCommand.AddAccessAsync (revisionDate; ctor +TimeProvider dependency-only),
+#   ICollectionRepository.CreateOrUpdateAccessForManyAsync (+revisionDate) and its Dapper/EF implementations;
+#   Dapper OrganizationUserRepository.CreateManyAsync(IEnumerable<CreateOrganizationUser>) (early return, passes RevisionDate);
+#   EF GroupRepository.CreateAsync(group, collections) / ReplaceAsync(group, collections); EF OrganizationUserRepository.CreateAsync(orgUser, collections) / ReplaceAsync(orgUser, collections) /
+#   CreateManyAsync(IEnumerable<CreateOrganizationUser>) (bump Collection.RevisionDate);
+#   Group.RevisionDate / OrganizationUser.RevisionDate setter internal -> public: matters for System.Text.Json, which the Dapper Group/OrganizationUser *WithCollections
+#   Create/Replace methods use to round-trip the entity (same methods as below); no request model binds these entities, and serialization (getter) is unchanged.
+#   SQL (via SQL): Collection_CreateOrUpdateAccessForMany, Group_CreateWithCollections, Group_UpdateWithCollections, OrganizationUser_CreateManyWithCollectionsAndGroups,
+#   OrganizationUser_CreateWithCollections, OrganizationUser_UpdateWithCollections; named only by the Dapper methods above. The Migrator script mirrors them (adds nothing).
+# Not affected: IOrganizationUserRepository.CreateManyAsync(IEnumerable<OrganizationUser>) (unchanged overload; OrganizationService and UpsertManyAsync use that one).
+
+# --- Collections: UpdateCollectionCommand.UpdateAsync
+PUT /organizations/{orgId}/collections/{id}  [Api]
+# PostPut -> Put
+POST /organizations/{orgId}/collections/{id}  [Api]
+PUT /public/collections/{id}  [Api]
+# --- Collections: BulkAddCollectionAccessCommand.AddAccessAsync -> ICollectionRepository.CreateOrUpdateAccessForManyAsync (Dapper -> [dbo].[Collection_CreateOrUpdateAccessForMany], via SQL; EF)
+POST /organizations/{orgId}/collections/bulk-access  [Api]
+
+# --- Groups: CreateGroupCommand.CreateGroupAsync -> GroupRepositoryCreateGroupAsync -> IGroupRepository.CreateAsync(group, collections) (Dapper -> Group_CreateWithCollections via SQL; EF)
+POST /organizations/{orgId}/groups  [Api]
+POST /public/groups  [Api]
+# Scim PostGroupCommand.PostGroupAsync -> CreateGroupCommand
+POST /v2/{organizationId}/groups  [Scim]
+# --- Groups: UpdateGroupCommand.UpdateGroupAsync -> SaveGroupWithCollectionsAsync -> IGroupRepository.ReplaceAsync(group, collections) (Dapper -> Group_UpdateWithCollections via SQL; EF)
+PUT /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/groups/{id}  [Api]
+PUT /public/groups/{id}  [Api]
+# Scim PutGroupCommand / PatchGroupCommand.HandleOperationAsync -> UpdateGroupCommand
+PUT /v2/{organizationId}/groups/{id}  [Scim]
+PATCH /v2/{organizationId}/groups/{id}  [Scim]
+
+# --- Org users: UpdateOrganizationUserCommand.UpdateUserAsync -> IOrganizationUserRepository.ReplaceAsync(orgUser, collections) (Dapper -> OrganizationUser_UpdateWithCollections via SQL; EF)
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+
+# --- Org users: OrganizationService.InviteUsersAsync / InviteUserAsync -> SaveUsersSendInvitesAsync -> IOrganizationUserRepository.CreateAsync(orgUser, collections)
+#     (Dapper -> OrganizationUser_CreateWithCollections via SQL; EF)
+POST /organizations/{orgId}/users/invite  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> InviteUsersAsync
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# Scim PostUserCommand.PostUserAsync -> InviteScimOrganizationUserAsync -> OrganizationService.InviteUserAsync (flag off)
+
+# --- Org users: InviteOrganizationUsersCommand.InviteOrganizationUsersAsync -> IOrganizationUserRepository.CreateManyAsync(IEnumerable<CreateOrganizationUser>)
+#     (Dapper -> OrganizationUser_CreateManyWithCollectionsAndGroups via SQL; EF)
+# InviteScimOrganizationUserAsync <- Scim PostUserCommand.InviteScimOrganizationUserAsync_vNext (flag on)
+POST /v2/{organizationId}/users  [Scim]
+# InviteImportedOrganizationUsersAsync <- Public MembersController.Post -> PostInviteUserAsync_vNext
+POST /public/members  [Api]

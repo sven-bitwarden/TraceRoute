@@ -1,0 +1,13 @@
+# confidence: high — the only callers of the changed code are the two Stripe webhook handlers, reached through StripeEventProcessor from two Billing actions
+# Changed members: SubscriptionUpdatedHandler.SetSubscriptionToCancelAsync and HandleScheduleTriggeredBusinessMigrationAsync (now call IStripeAdapter.WaitForTestClockToAdvanceAsync),
+#   SubscriptionUpdatedHandler.WaitForTestClockToAdvanceAsync (removed, private); UpcomingInvoiceHandler.ScheduleBusinessPlanPriceMigrationAsync (same),
+#   UpcomingInvoiceHandler.WaitForTestClockToAdvanceAsync (removed, private); IStripeAdapter/StripeAdapter.WaitForTestClockToAdvanceAsync (new, called only by the above);
+#   StripeConstants.TestClockStatus (new consts, read only by StripeAdapter.WaitForTestClockToAdvanceAsync).
+# SubscriptionUpdatedHandler.HandleAsync -> SetSubscriptionToCancelAsync / HandleScheduleTriggeredBusinessMigrationAsync
+# UpcomingInvoiceHandler.HandleAsync -> HandleOrganizationUpcomingInvoiceAsync -> AlignOrganizationSubscriptionConcernsAsync -> ScheduleBusinessPlanPriceMigrationAsync
+# Both handlers are reached only via IStripeEventProcessor.ProcessEventAsync (StripeEventProcessor switch on event type).
+
+# StripeController.PostWebhook -> IStripeEventProcessor.ProcessEventAsync
+POST /stripe/webhook  [Billing]
+# RecoveryController.ProcessEventsAsync -> IStripeEventProcessor.ProcessEventAsync
+POST /stripe/recovery/events/process  [Billing]

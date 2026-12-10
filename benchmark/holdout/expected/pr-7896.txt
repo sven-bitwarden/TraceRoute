@@ -1,0 +1,28 @@
+# confidence: high — the entity, table and models are used by one feature (invite links); every IOrganizationInviteLinkRepository consumer was enumerated at SHA
+# Changed members: CreateOrganizationInviteLinkRequestModel / RefreshOrganizationInviteLinkRequestModel (Invite + [EncryptedStringLength(3000)], SupportsConfirmation, ToCommandRequest);
+#   OrganizationInviteLinkResponseModel (ctor + properties); OrganizationInviteLink entity (EncryptedInviteKey/EncryptedOrgKey -> Invite, SupportsConfirmation);
+#   CreateOrganizationInviteLinkRequest / RefreshOrganizationInviteLinkRequest records; CreateOrganizationInviteLinkCommand.CreateAsync; RefreshOrganizationInviteLinkCommand.RefreshAsync;
+#   Dapper OrganizationInviteLinkRepository.RefreshAsync; SQL: OrganizationInviteLink table (columns), OrganizationInviteLink_Create, OrganizationInviteLink_Update.
+#   EF migrations/snapshots and the Migrator script only mirror the src/Sql + entity change -> nothing extra.
+# The table change reaches every OrganizationInviteLink proc (the ReadBy* procs select from OrganizationInviteLinkView = SELECT * over the table) and EF
+#   materializes the changed entity, so every IOrganizationInviteLinkRepository read reaches the change.
+# ConfirmOrganizationInviteLinkValidator also reads the repo, but nothing calls IConfirmOrganizationInviteLinkValidator at SHA (dead).
+
+# --- OrganizationInviteLinksController [Route("organizations/{orgId}/invite-link")] ---
+# Create: request model binding (CreateOrganizationInviteLinkRequestModel) -> ICreateOrganizationInviteLinkCommand.CreateAsync -> repo CreateAsync ([dbo].[OrganizationInviteLink_Create], via SQL) -> response model
+POST /organizations/{orgId}/invite-link  [Api]
+# Refresh: request model binding -> IRefreshOrganizationInviteLinkCommand.RefreshAsync -> Dapper RefreshAsync (OrganizationInviteLink_Create, via SQL) -> response model
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+# Get: GetOrganizationInviteLinkQuery -> GetByOrganizationIdAsync (via SQL table/view) -> OrganizationInviteLinkResponseModel (serialization)
+GET /organizations/{orgId}/invite-link  [Api]
+# Update: UpdateOrganizationInviteLinkCommand -> ReplaceAsync ([dbo].[OrganizationInviteLink_Update], via SQL) -> OrganizationInviteLinkResponseModel (serialization)
+PUT /organizations/{orgId}/invite-link  [Api]
+# Delete: DeleteOrganizationInviteLinkCommand -> GetByOrganizationIdAsync + DeleteAsync (via SQL table)
+DELETE /organizations/{orgId}/invite-link  [Api]
+# Anonymous code lookups: GetStatusQuery / GetPoliciesQuery / ValidateEmailDomainQuery -> GetByCodeAsync (via SQL table/view, EF entity)
+POST /organizations/invite-link/status  [Api]
+POST /organizations/invite-link/policies  [Api]
+POST /organizations/invite-link/validate-email-domain  [Api]
+
+# --- OrganizationUsersController: AcceptInviteLink -> IAcceptOrganizationInviteLinkCommand -> GetByCodeAsync (via SQL table/view, EF entity) ---
+POST /organizations/users/invite-link/accept  [Api]

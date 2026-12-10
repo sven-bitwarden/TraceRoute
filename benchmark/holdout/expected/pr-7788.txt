@@ -1,0 +1,22 @@
+# confidence: high — dev-only Seeder tooling; SingleUserScene runs only via SeederApi's SceneExecutor, the recipe pipeline only via the three SeederUtility CLI commands (git grep at SHA)
+# Changed members: SingleUserScene.SeedAsync (premium expiry/storage, optional license write; primary ctor +ILicensingService is dependency-only) + Request.SelfHosted (new);
+#   SelfHostLicenseService.WriteLicenseAsync (new); GenerateSelfHostUserLicenseStep (new); CreateIndividualUserStep (+emailVerified, Execute passes it);
+#   RecipeBuilderExtensions.CreateIndividualUser (+selfHosted, adds license step); RecipeOrchestrator.Execute(IndividualUserOptions) (registers ILicensingService, passes SelfHosted);
+#   IndividualUserOptions.SelfHosted (new); SeederDependencies (+LicensingService); OrderedStep.Inner (new) / Execute;
+#   SeederApi Startup.ConfigureServices (+AddLicenseServices, AddPush, TryAdd IMailService/ILicensingService);
+#   SeederUtility: IndividualArgs (+--self-hosted, ToOptions), Individual/OrganizationCommand.Execute (error message), GlobalSettingsFactory (user-secrets id),
+#   SeederServiceScope ctor (resolves ILicensingService) + ToDependencies, ServiceCollectionExtension.ConfigureServices (+IGlobalSettings, IWebHostEnvironment, AddLicenseServices, AddPush, ILicensingService),
+#   DevelopmentWebHostEnvironment (new); appsettings/secrets example/README/csproj (config only).
+
+# --- SeederApi (dev-only): SeedController.SeedAsync -> SceneExecutor.ExecuteAsync -> keyed IScene "SingleUserScene" -> SingleUserScene.SeedAsync -> SelfHostLicenseService
+POST /seed  [SeederApi]  # dev-only
+# SeederApi Startup.ConfigureServices calls other registration helpers (AddLicenseServices, AddPush): not pinned to one service, so the startup entry
+entry Startup.ConfigureServices  [startup, SeederApi]
+
+# --- SeederUtility CLI: every command builds SeederServiceFactory.Create -> ServiceCollectionExtension.ConfigureServices (changed) -> SeederServiceScope ctor (changed, resolves ILicensingService)
+#     -> ToDependencies (new SeederDependencies shape) -> IndividualUserRecipe / OrganizationRecipe -> RecipeOrchestrator -> RecipeExecutor (OrderedStep.Execute)
+# individual: RecipeOrchestrator.Execute(IndividualUserOptions) -> CreateIndividualUser -> CreateIndividualUserStep / GenerateSelfHostUserLicenseStep
+entry IndividualCommand.Execute  [CLI]
+entry OrganizationCommand.Execute  [CLI]
+# preset: PresetLoader.RegisterRecipe -> CreateIndividualUser (individual presets) as well
+entry PresetCommand.Execute  [CLI]

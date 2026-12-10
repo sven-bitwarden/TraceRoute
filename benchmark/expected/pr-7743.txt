@@ -1,0 +1,18 @@
+# confidence: high — three small changes; TwoFactorAuthenticatorUserVerificationTokenable is used only by Api TwoFactorController, EmergencyAccessService.AcceptUserAsync has one caller; grepped at e4017f0fed
+# Changed members: TwoFactorController.PutAuthenticator and DisableAuthenticator (now also check decryptedToken.Valid),
+#   TwoFactorAuthenticatorUserVerificationTokenable.Valid override removed (now inherits ExpiringTokenable.Valid: !IsExpired && TokenIsValid()),
+#   EmergencyAccessService.AcceptUserAsync (token check now also requires data.Valid).
+
+# --- TwoFactorController [Route("two-factor")]
+PUT /two-factor/authenticator  [Api]
+# obsolete alias PostAuthenticator -> PutAuthenticator
+POST /two-factor/authenticator  [Api]
+DELETE /two-factor/authenticator  [Api]
+# via serialization: GetAuthenticator -> IDataProtectorTokenFactory.Protect -> Tokenable.ToToken serializes the tokenable with System.Text.Json,
+#   which reads the get-only Valid property (whose implementation changed) into the token payload
+POST /two-factor/get-authenticator  [Api]
+
+# --- EmergencyAccessController.Accept -> IEmergencyAccessService.AcceptUserAsync
+POST /emergency-access/{id}/accept  [Api]
+
+# Not affected: the tokenable's factory is registered in SharedWeb but only TwoFactorController injects it; no other host reads its Valid.

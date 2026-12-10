@@ -1,0 +1,7 @@
+# confidence: high — one changed method on an internal command with a single caller chain to one minimal-API endpoint
+# Changed members: PreviewOrganizationRestartCommand.Run (TaxExempt and Discounts are now set only when previewing without the customer). README.md is docs only.
+# IPreviewOrganizationRestartCommand (internal) is used only by PreviewOrganizationRestartHandler.HandleAsync, which is mapped in
+#   OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints, mounted by Api Startup.MapSubscriptionEndpoints at /organizations/{organizationId:guid}/billing/subscription.
+
+# MapPost("restart/preview") -> PreviewOrganizationRestartHandler.HandleAsync -> IPreviewOrganizationRestartCommand.Run
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/restart/preview  [Api]

@@ -1,0 +1,17 @@
+# confidence: high — every changed member sits behind IConfirmOrganizationInviteLinkCommand / IConfirmOrganizationInviteLinkValidator, whose only production caller is one Api action; grepped at 6b3fa2721b
+# Changed members: ConfirmOrganizationInviteLinkCommand.ConfirmAsync (passes ResetPasswordKey to the validator, account-recovery check moved out) and new private
+#   PerformPostConfirmSideEffectsAsync; ConfirmOrganizationInviteLinkValidator.ValidateAsync (now delegates to IInviteLinkValidationService,
+#   IPreAccessEnforcerQuery, IJoinOrganizationPolicyValidationService) and ToConfirmValidationError (extended), removed private
+#   ValidateFreeOrganizationAdminLimitAsync / ValidatePoliciesAsync / ValidatePasswordManagerSeatsAsync; ctor dependency swap (constructor rule: nothing by itself);
+#   ConfirmOrganizationInviteLinkValidationRequest.ResetPasswordKey (new), ConfirmOrganizationInviteLinkValidationResult (InviteLink removed, AccountRecoveryAutoEnrollEnabled new);
+#   ConfirmOtherOrganizationDoesNotAllowOtherMembership / ConfirmUserCannotBelongToAnotherOrganization (new error records, used only by ToConfirmValidationError);
+#   IInviteLinkValidationService / InviteLinkValidationService.ValidateJoinRequirementsAsync and JoinRequirementsValidationResult (new);
+#   OrganizationServiceCollectionExtensions: new registration for IInviteLinkValidationService (DI rule: reaches only its new caller, the validator, traced here).
+#   IConfirmOrganizationInviteLinkValidator change is doc comment only.
+
+# OrganizationUsersController.ConfirmInviteLink -> IConfirmOrganizationInviteLinkCommand.ConfirmAsync -> IConfirmOrganizationInviteLinkValidator.ValidateAsync
+#   -> IInviteLinkValidationService.ValidateJoinRequirementsAsync; the command also runs PerformPostConfirmSideEffectsAsync
+POST /organizations/users/invite-link/confirm  [Api]
+
+# No other callers: IConfirmOrganizationInviteLinkCommand, IConfirmOrganizationInviteLinkValidator and IInviteLinkValidationService are referenced only by
+#   the command/validator chain above and their DI registrations. The accept-invite-link action uses a different command and is untouched.

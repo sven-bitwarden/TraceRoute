@@ -1,0 +1,23 @@
+# confidence: high — the change is inside ICreateGroupCommand.CreateGroupAsync and IUpdateGroupCommand.UpdateGroupAsync (both overloads each); all callers enumerated at 53d67bdbe1
+# Changed members: CreateGroupCommand.Validate -> ValidateAsync (now runs IGroupCollectionAccessValidator), reached from both CreateGroupAsync overloads;
+#   UpdateGroupCommand.ValidateAsync (uses the new validator; private ValidateCollectionAccessAsync removed), reached from both UpdateGroupAsync overloads;
+#   GroupCollectionAccessValidator / IGroupCollectionAccessValidator, GroupErrorExtensions.ToException, CollectionNotFound / CannotModifyDefaultUserCollection (new);
+#   ctor dependency changes on both commands (constructor rule: nothing by themselves); new DI registration for IGroupCollectionAccessValidator
+#   (DI rule: reaches only its new callers, the two commands, traced here); public GroupsController.Post gains a [ProducesResponseType(404)] (OpenAPI metadata).
+
+# --- Api, admin console: GroupsController -> ICreateGroupCommand / IUpdateGroupCommand
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+
+# --- Api, public API: Public GroupsController (Post also has the new ProducesResponseType attribute)
+POST /public/groups  [Api]
+PUT /public/groups/{id}  [Api]
+
+# --- Scim: PostGroupCommand.PostGroupAsync -> CreateGroupAsync(..., EventSystemUser.SCIM, collections: null) (reaches ValidateAsync; the new collection check is skipped for null)
+POST /v2/{organizationId}/groups  [Scim]
+# PutGroupCommand.PutGroupAsync -> UpdateGroupAsync(EventSystemUser overload)
+PUT /v2/{organizationId}/groups/{id}  [Scim]
+# PatchGroupCommand.PatchGroupAsync -> HandleOperationAsync (displayName replace paths) -> UpdateGroupAsync
+PATCH /v2/{organizationId}/groups/{id}  [Scim]
+
+# No other callers of ICreateGroupCommand / IUpdateGroupCommand in production code (Admin, Sso, Identity do not use them).

@@ -1,0 +1,154 @@
+# confidence: medium — the resend/reminder changes are narrow, but EventService.CreateLogOrganizationUserEventsAsync (DeviceType for ScheduledJob) sits behind every
+#   IEventService.LogOrganizationUserEventAsync / LogOrganizationUserEventsAsync overload, so every caller of those counts. Callers enumerated by git grep at SHA
+#   (all 35 calling files), each traced back through commands, policy event handlers and UserService to actions/entries; expect a little noise either way.
+# Changed members: EventService.CreateLogOrganizationUserEventsAsync (private; reached by all four LogOrganizationUserEvent(s)Async overloads);
+#   ResendOrganizationInviteCommand.ResendInviteAsync (+ systemUser param, logs OrganizationUser_Reinvited) + new LogReinvitedEventAsync; IResendOrganizationInviteCommand signature;
+#   BulkResendOrganizationInvitesCommand.BulkResendInvitesAsync (logs Reinvited); SendInviteRemindersCommand.SendInviteRemindersAsync + new LogReminderEventsAsync;
+#   Admin OrganizationsController.ResendOwnerInvite and Public MembersController.PostReinvite (pass a system user).
+#   Ctors of ResendOrganizationInviteCommand / BulkResendOrganizationInvitesCommand / SendInviteRemindersCommand only add IEventService (dependency-only, reach nothing by themselves).
+#   EventType / EventSystemUser: new enum members only (no behaviour by themselves).
+# Dead: UserService.AdminResetPasswordAsync (no production callers).
+
+# ===== Directly changed code
+# ResendOrganizationInviteCommand.ResendInviteAsync
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /public/members/{id}/reinvite  [Api]
+POST /Organizations/ResendOwnerInvite  [Admin]
+# BulkResendOrganizationInvitesCommand.BulkResendInvitesAsync
+POST /organizations/{orgId}/users/reinvite  [Api]
+# SendInviteRemindersCommand.SendInviteRemindersAsync -> LogReminderEventsAsync
+entry SendInviteRemindersJob.ExecuteJobAsync  [Quartz job, Admin]
+
+# ===== Callers of IEventService.LogOrganizationUserEvent(s)Async -> EventService.CreateLogOrganizationUserEventsAsync
+# --- OrganizationUsersController [Route("organizations/{orgId}/users")]
+# OrganizationService.InviteUsersAsync
+POST /organizations/{orgId}/users/invite  [Api]
+# InviteStagedOrganizationUsersCommand.RunAsync
+POST /organizations/{orgId}/users/send-invite  [Api]
+# InitPendingOrganizationCommand.InitPendingOrganizationAsync -> SendNotificationsAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# Accept -> IUpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync (auto-enroll)
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# ConfirmOrganizationUserCommand.ConfirmUserAsync / ConfirmUsersAsync -> SaveChangesToDatabaseAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+# v2 UpdateOrganizationUserCommand.UpdateUserAsync / TryApplyAccountChangesAsync
+PUT /organizations/{orgId}/users/{id}  [Api]
+# UpdateUserResetPasswordEnrollmentCommand
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# AdminRecoverAccountCommand.RecoverAccountAsync (direct log + RevokeNonCompliantOrganizationUserCommand)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# RemoveOrganizationUserCommand.RemoveUserAsync / RemoveUsersAsync
+DELETE /organizations/{orgId}/users/{id}  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+# DeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync / DeleteManyUsersAsync -> LogDeletedOrganizationUsersAsync
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+# Revoke v1/v2 commands
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+# SelfRevokeOrganizationUserCommand
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+# RestoreOrganizationUserCommand (v1) RestoreUserAsync / RestoreUsersAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+# BulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync -> LogOrganizationUserConfirmedEventsAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+# AcceptOrganizationInviteLinkCommand / ConfirmOrganizationInviteLinkCommand (direct log + reset-password enrollment)
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+
+# --- OrganizationUsersKeysController: ApplyOrganizationUserV2UpgradesCommand.ApplyAsync -> LogUnenrollmentsAsync
+POST /organizations/{orgId}/users/keys/v2-upgrades  [Api]
+
+# --- Groups: CreateGroupCommand.GroupRepositoryUpdateUsersAsync, UpdateGroupCommand.SaveGroupUsersAsync, GroupService.DeleteUserAsync
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]
+POST /public/groups  [Api]
+PUT /public/groups/{id}  [Api]
+
+# --- Public API
+# InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync
+POST /public/members  [Api]
+# v2 UpdateOrganizationUserCommand.UpdateUserAsync
+PUT /public/members/{id}  [Api]
+# UpdateOrganizationUserGroupsCommand.UpdateUserGroupsAsync
+PUT /public/members/{id}/group-ids  [Api]
+# RemoveOrganizationUserCommand.RemoveUserAsync
+DELETE /public/members/{id}  [Api]
+# v2 RevokeOrganizationUserCommand
+POST /public/members/{id}/revoke  [Api]
+# RestoreOrganizationUserCommand.RestoreUserAsync(systemUser)
+POST /public/members/{id}/restore  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync (direct log; also OrganizationService.InviteUsersAsync, CreateStagedOrganizationUsersCommand.RunAsync)
+POST /public/organization/import  [Api]
+
+# --- Providers: ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+
+# --- Organization auth requests
+# UpdateOrganizationAuthRequestCommand.UpdateAsync(orgId, updates) (direct log)
+POST /organizations/{orgId}/auth-requests  [Api]
+# AuthRequestService.UpdateAuthRequestAsync (direct log): via UpdateOrganizationAuthRequestCommand.UpdateAsync(requestId, ...), BulkDenyRequests, AuthRequestsController.Put
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]
+POST /organizations/{orgId}/auth-requests/deny  [Api]
+PUT /auth-requests/{id}  [Api]
+
+# --- Other Api
+# OrganizationsController.Leave -> RemoveOrganizationUserCommand.UserLeaveAsync
+POST /organizations/{id}/leave  [Api]
+# AccountsController.DeleteSsoUser -> OrganizationService.DeleteSsoUserAsync
+DELETE /accounts/sso/{organizationId}  [Api]
+# EmergencyAccessController.Password -> EmergencyAccessService.PasswordAsync / FinishRecoveryTakeoverAsync -> RemoveOrganizationUserCommand.RemoveUserAsync
+POST /emergency-access/{id}/password  [Api]
+# AccountsKeyManagementController.RegenerateKeysAsync -> RegenerateUserAsymmetricKeysCommand.RegenerateKeysAsync
+POST /accounts/key-management/regenerate-keys  [Api]
+# SsoJitProvisionFinishController.FinishTrustedDeviceAsync -> FinishSsoJitProvisionTrustedDeviceCommand -> UpdateUserResetPasswordEnrollmentCommand
+POST /sso-jit-provision-finish/trusted-device  [Api]
+
+# --- RevokeNonCompliantOrganizationUserCommand (direct log) <- SingleOrg / TwoFactorAuthentication policy event handlers (ExecutePreUpsertSideEffectAsync <- SavePolicyCommand.SaveAsync)
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]
+# SsoConfigService.SaveAsync -> SavePolicyCommand.SaveAsync
+POST /organizations/{id:guid}/sso  [Api]
+# VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> EnableSingleOrganizationPolicyAsync -> SavePolicyCommand.SaveAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# OrganizationDomainService.ValidateOrganizationsDomainAsync -> SystemVerifyOrganizationDomainAsync -> ... -> SavePolicyCommand.SaveAsync
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job, Api]
+# <- UserService.CheckPoliciesOnTwoFactorRemovalAsync <- DisableTwoFactorProviderAsync (TwoFactorController) / RecoverTwoFactorAsync (Identity)
+DELETE /two-factor/authenticator  [Api]
+DELETE /two-factor/yubikey  [Api]
+DELETE /two-factor/duo  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+DELETE /two-factor/email  [Api]
+# TwoFactorAuthenticationValidator.VerifyTwoFactorAsync (RecoveryCode) <- BaseRequestValidator.ValidateTwoFactorAsync <- ValidateAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+
+# --- Admin: ProvidersController.CreateOrganization -> ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync (direct log)
+POST /Providers/CreateOrganization  [Admin]
+
+# --- Scim
+# PostUserCommand.PostUserAsync -> OrganizationService.InviteUserAsync -> InviteUsersAsync / InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync / CreateStagedOrganizationUsersCommand
+POST /v2/{organizationId}/users  [Scim]
+# UsersController.Put -> v2 revoke / RestoreUserAsync(systemUser)
+PUT /v2/{organizationId}/users/{id}  [Scim]
+# PatchUserCommand.HandleActiveOperationAsync -> v1 revoke / restore
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# RemoveOrganizationUserCommand.RemoveUserAsync(EventSystemUser)
+DELETE /v2/{organizationId}/users/{id}  [Scim]
+# PostGroupCommand -> CreateGroupCommand; PutGroupCommand / PatchGroupCommand -> UpdateGroupCommand; PatchGroupCommand -> GroupService.DeleteUserAsync
+POST /v2/{organizationId}/groups  [Scim]
+PUT /v2/{organizationId}/groups/{id}  [Scim]
+PATCH /v2/{organizationId}/groups/{id}  [Scim]
+
+# --- Sso: AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> CreateSsoUserRecordAsync (direct log)
+GET /Account/ExternalCallback  [Sso]
+
+# --- Events: CollectController.Post logs org-user events for client-submitted events
+POST /collect  [Events]

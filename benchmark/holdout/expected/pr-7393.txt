@@ -1,0 +1,51 @@
+# confidence: medium — one changed public member (StripePaymentService.GetSubscriptionAsync) with a wide but fully grepped caller tree; the seat-scaling and invite paths reach it only on autoscale branches
+# Changed members: StripePaymentService.GetSubscriptionAsync (now calls ApplySchedulePhase2DataAsync), StripePaymentService.ApplySchedulePhase2DataAsync (new, private),
+#   SubscriptionInfo.BillingCustomerDiscount(Coupon) ctor (new; only called by ApplySchedulePhase2DataAsync), BillingCustomerDiscount.Active doc comment only.
+# IStripePaymentService.GetSubscriptionAsync has one implementation (StripePaymentService). Its production callers at SHA:
+#   Api Billing AccountsController.GetSubscriptionAsync, Billing OrganizationsController.GetSubscription + AdjustOrganizationSeatsForSmTrialAsync,
+#   GetCloudOrganizationLicenseQuery.GetSubscriptionAsync (private) -> GetLicenseAsync, UserService.GenerateLicenseAsync,
+#   OrganizationService.CanScaleAsync, InviteUsersPasswordManagerValidator.ValidateAsync.
+
+# --- direct controller callers ---
+GET /accounts/subscription  [Api]
+GET /organizations/{id:guid}/subscription  [Api]
+# PostSmSubscription -> AdjustOrganizationSeatsForSmTrialAsync -> GetSubscriptionAsync
+POST /organizations/{id}/sm-subscription  [Api]
+
+# --- IGetCloudOrganizationLicenseQuery.GetLicenseAsync -> GetSubscriptionAsync (private) -> IStripePaymentService.GetSubscriptionAsync ---
+GET /organizations/{id:guid}/license  [Api]
+GET /licenses/organization/{id}  [Api]
+# Admin ToolsController.GenerateLicense (conventional routing): org branch via GetLicenseAsync, user branch via UserService.GenerateLicenseAsync
+POST /Tools/GenerateLicense  [Admin]
+
+# --- IUserService.GenerateLicenseAsync (calls GetSubscriptionAsync when no subscriptionInfo is passed and user.Gateway != null) ---
+GET /licenses/user/{id}  [Api]
+# GetUserLicenseQuery.Run -> GenerateLicenseAsync
+GET /account/billing/vnext/license  [Api]
+
+# --- OrganizationService.CanScaleAsync -> GetSubscriptionAsync ---
+# CanScaleAsync <- OrganizationService.InviteUsersAsync, OrganizationService.AutoAddSeatsAsync, CreateSponsorshipCommand.CreateSponsorshipAsync
+# CreateSponsorshipCommand.CreateSponsorshipAsync (CanScaleAsync + AutoAddSeatsAsync)
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+# OrganizationService.InviteUsersAsync callers
+POST /organizations/{orgId}/users/invite  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> InviteUsersAsync
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# OrganizationService.InviteUserAsync -> InviteUsersAsync (flag off), or InviteOrganizationUsersCommand -> InviteOrganizationUsersValidator -> InviteUsersPasswordManagerValidator.ValidateAsync (flag on)
+POST /public/members  [Api]
+# Scim PostUserCommand.PostUserAsync: InviteUserAsync (flag off) or InviteScimOrganizationUserAsync -> validator chain (flag on)
+POST /v2/{organizationId}/users  [Scim]
+# OrganizationService.AutoAddSeatsAsync callers: RestoreOrganizationUserCommand (v1) RepositoryRestoreUserAsync / RestoreUsersAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+# Scim UsersController.Put -> RestoreUserAsync(orgUser, SCIM); Patch -> PatchUserCommand.HandleActiveOperationAsync -> RestoreUserAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> AutoAddSeatsAsync (conventional routing)
+GET /Account/ExternalCallback  [Sso]

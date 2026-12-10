@@ -1,0 +1,28 @@
+# confidence: high — one changed call site: PamEndpointsExtensions.WithPamDefaults now binds group.RequireFeature(FeatureFlagKeys.Pam) to the SDK's RequireFeature extension (Bitwarden.Server.Sdk.Features) instead of the removed local RequireFeatureEndpointFilter, so the PAM feature gate changes on every route of the three PAM groups
+# Changed members: RequireFeatureEndpointFilter (removed class), PamEndpointsExtensions.RequireFeature (removed extension; its only caller WithPamDefaults now resolves the same-named SDK extension),
+#   PamEndpointsExtensions.WithPamDefaults (doc comment only in the diff, but the call it makes is now a different method).
+# At SHA, WithPamDefaults is applied to /leases, /access-requests and /organizations/{orgId:guid}/access-rules in MapPamEndpoints (called from Api Startup.Configure,
+#   and from AddPamOpenApiEndpointDataSource for offline OpenAPI generation).
+
+# /leases
+minimal-api GET /leases/active  [Api]
+minimal-api GET /leases/history  [Api]
+minimal-api GET /leases/mine  [Api]
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+minimal-api POST /leases/{id:guid}/extend  [Api]
+# /access-requests
+minimal-api GET /access-requests/inbox  [Api]
+minimal-api GET /access-requests/history  [Api]
+minimal-api GET /access-requests/mine  [Api]
+minimal-api GET /access-requests/{id:guid}  [Api]
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+# /organizations/{orgId:guid}/access-rules
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]  # WithPamDefaults is a private helper of this mapper; served by Api (Startup.Configure)

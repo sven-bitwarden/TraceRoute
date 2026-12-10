@@ -1,0 +1,10 @@
+# confidence: high — dev-only Seeder scenes; git grep at SHA finds no reference to any changed scene outside util/Seeder/Scenes; scenes are run only by SeederApi's SceneExecutor
+# Changed members: LoginCipherScene<TRequest> (new abstract base: LoginCipherRequest, Result, CipherOwner, SeedAsync, ResolveOwnerAsync/PersistAsync hooks),
+#   UserLoginCipherScene (now derives from LoginCipherScene: Request, ResolveOwnerAsync, PersistAsync; old SeedAsync body moved to the base),
+#   OrganizationLoginCipherScene, OrganizationCollectionScene, OrganizationUserScene (+ OrganizationUserSceneResult) (new scenes),
+#   SingleOrganizationScene.SeedAsync (null check rewritten, returns OrganizationKeyB64) + SingleOrganizationSceneResult.OrganizationKeyB64 (new).
+# SeederApi ServiceCollectionExtensions.AddScenes registers every non-abstract IScene<>/IScene<,> type in the Seeder assembly as a keyed IScene;
+#   the new scenes are picked up by that scan, which reaches IScene's only caller (SceneExecutor.ExecuteAsync), no startup entry (DI-registration rule).
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync(template) -> keyed IScene.SeedAsync (request deserialized into the scene's Request; result serialized back)
+POST /seed  [SeederApi]  # dev-only

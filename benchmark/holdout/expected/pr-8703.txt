@@ -1,0 +1,195 @@
+# confidence: medium — the direct changes are small, but they sit in shared plumbing: the claims parser behind every [Authorize<IOrganizationRequirement>] (OrganizationRequirementHandler),
+#   CurrentContext's claims parsing (CurrentContextMiddleware), Identity's claim building (Permissions.ClaimsMap) and the Permissions data model nested in several request/response models.
+#   Each fan-out was enumerated with git grep at SHA (requirement names, Authorize<...>/RequireAuthorization, response/request model names); expect a little noise either way.
+# Changed members: ManageAccessConnectorRequirement.AuthorizeAsync (Custom + ManageRotation arm); Permissions.ManageRotation (new property, serialized) + Permissions.ClaimsMap (+ ManageRotation);
+#   Public PermissionsModel (ctor, new ManageRotation property, ToData); OrganizationService.ValidateCustomPermissionsGrant (private, + ManageRotation check);
+#   CurrentContext.SetOrganizationPermissionsFromClaims (private, + ManageAccessRules + ManageRotation); OrganizationClaimsExtensions.GetPermissionsFromClaims (private, + ManageRotation).
+
+# ===== 1. OrganizationClaimsExtensions.GetPermissionsFromClaims <- GetCurrentContextOrganization <- OrganizationRequirementHandler.HandleRequirementAsync
+#   (every endpoint protected by an IOrganizationRequirement), OrganizationCollectionManagementAccessHandler, StandaloneOrganizationOwnerRequirementHandler,
+#   OrganizationContext.GetOrganizationClaims (<- RecoverAccountAuthorizationHandler, OrganizationUsersKeysController.IsOwner). Via attribute/authorization handler.
+
+# GroupsController [Route("organizations/{orgId}/groups")]: ManageGroupsRequirement / ManageUsersOrGroupsRequirement / OrganizationCollectionManagementAccessRequirement
+GET /organizations/{orgId}/groups/{id}  [Api]
+GET /organizations/{orgId}/groups/{id}/details  [Api]
+GET /organizations/{orgId}/groups  [Api]
+GET /organizations/{orgId}/groups/details  [Api]
+GET /organizations/{orgId}/groups/{id}/users  [Api]
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+DELETE /organizations/{orgId}/groups/{id}  [Api]
+DELETE /organizations/{orgId}/groups  [Api]
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]
+
+# OrganizationUsersController [Route("organizations/{orgId}/users")]: ManageUsers / MemberOrProvider / ManageAccountRecovery / Member requirements
+GET /organizations/{orgId}/users/{id}  [Api]  # also response model OrganizationUserDetailsResponseModel nests Permissions
+GET /organizations/{orgId}/users/mini-details  [Api]
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
+POST /organizations/{orgId}/users/account-recovery-details  [Api]  # also RecoverAccountAuthorizationHandler -> Permissions.Includes -> ClaimsMap
+# Invite: also OrganizationService.InviteUsersAsync -> ValidateOrganizationUserUpdatePermissions -> ValidateCustomPermissionsGrant; request model nests Permissions
+POST /organizations/{orgId}/users/invite  [Api]
+POST /organizations/{orgId}/users/reinvite  [Api]
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /organizations/{orgId}/users/send-invite  [Api]
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+POST /organizations/{orgId}/users/public-keys  [Api]
+# Put: also request model nests Permissions; v2 UpdateOrganizationUserCommand -> UpdateOrganizationUserValidator -> OrganizationUserValidationService.CanManageRoleChange -> Permissions.Includes -> ClaimsMap
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]  # also RecoverAccountAuthorizationHandler -> GetOrganizationClaims, Permissions.Includes
+DELETE /organizations/{orgId}/users/{id}  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+GET /organizations/{orgId}/users/pending-auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+
+# OrganizationUsersKeysController [Route("organizations/{orgId}/users/keys")]: OrganizationOwnerOrAdminRequirement; also IsOwner -> GetOrganizationClaims, RecoverAccountAuthorizationHandler
+GET /organizations/{orgId}/users/keys/pending-v2-upgrades  [Api]
+POST /organizations/{orgId}/users/keys/v2-upgrades  [Api]
+
+# CollectionsController: AccessReportsRequirement
+GET /organizations/{orgId}/collections/access  [Api]
+# OrganizationsController: ManageUsersRequirement
+GET /organizations/{orgId}/private-key  [Api]
+# OrganizationInviteLinksController [Route("organizations/{orgId}/invite-link")]: ManageUsersRequirement
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+# PoliciesController: ManagePoliciesRequirement
+GET /organizations/{orgId}/policies/{type}  [Api]
+GET /organizations/{orgId}/policies  [Api]
+PUT /organizations/{orgId}/policies/{type}  [Api]
+# OrganizationSponsorshipsController [Route("organization/sponsorship")]: ManageUsers / Member requirements
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend-self  [Api]
+DELETE /organization/sponsorship/{organizationId}  [Api]
+POST /organization/sponsorship/{organizationId}/delete  [Api]
+DELETE /organization/sponsorship/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
+# SelfHostedOrganizationSponsorshipsController: [Authorize<ManageUsersRequirement>] and an inline AuthorizeAsync(User, orgId, new ManageUsersRequirement())
+DELETE /organization/sponsorship/self-hosted/{organizationId}/{sponsoredFriendlyName}/revoke  [Api]
+GET /organization/sponsorship/self-hosted/{orgId}/sponsored  [Api]
+# PreviewInvoiceController: ManageOrganizationBillingRequirement
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]
+# OrganizationBillingVNextController [Route("organizations/{organizationId:guid}/billing/vnext")]: ManageOrganizationBilling / MemberOrProvider requirements
+GET /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/credit  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/credit/bitpay  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/metadata  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]
+# SelfHostedOrganizationBillingVNextController: MemberOrProviderRequirement
+GET /organizations/{organizationId:guid}/billing/vnext/self-host/metadata  [Api]
+
+# Minimal APIs (Api Startup -> MapPamEndpoints / MapSubscriptionEndpoints)
+# PAM access rules group: MemberRequirement on the group, ManageAccessRulesRequirement on writes
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}/bypassable-ciphers  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+# PAM audit group: AccessAuditTrailRequirement
+minimal-api GET /organizations/{orgId:guid}/audit  [Api]
+minimal-api GET /organizations/{orgId:guid}/audit/items  [Api]
+# PAM access-connector admin group: ManageAccessConnectorRequirement (the changed AuthorizeAsync itself) on /organizations/{orgId:guid}/access-connectors and its rotation subgroups
+minimal-api GET /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/disable  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments/{targetSystemId:guid}  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/disable  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/pause  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+# Organization subscription groups (MapOrganizationScopedGroup: OrganizationBillingRequirement; some also StandaloneOrganizationOwnerRequirement)
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/plan-change/preview  [Api]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/restart/preview  [Api]
+minimal-api PUT /organizations/{organizationId:guid}/billing/subscription/privileged-controls  [Api]
+
+# ===== 2. Public PermissionsModel (ctor, ManageRotation, ToData): nested in MemberBaseModel -> MemberResponseModel / MemberUpdateRequestModel / MemberCreateRequestModel
+# Public MembersController [Route("public/members")]. Put also -> v2 UpdateOrganizationUserCommand -> CanManageRoleChange -> Permissions.Includes -> ClaimsMap
+GET /public/members/{id}  [Api]  # response model
+GET /public/members  [Api]  # response model
+POST /public/members  [Api]  # request + response model
+PUT /public/members/{id}  [Api]  # request + response model, ToData
+
+# ===== 3. OrganizationService.ValidateCustomPermissionsGrant <- ValidateOrganizationUserUpdatePermissions <- InviteUsersAsync (<- InviteUserAsync)
+# POST /organizations/{orgId}/users/invite is listed above.
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> InviteUsersAsync(invitingUserId: Guid.Empty)
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# Scim PostUserCommand.PostUserAsync -> OrganizationService.InviteUserAsync -> InviteUsersAsync (invitingUserId null: the grant check is skipped at runtime, statically reached)
+POST /v2/{organizationId}/users  [Scim]
+
+# ===== 4. Permissions.ManageRotation (new serialized property) nested in response models (serialization)
+# OrganizationUserUserDetailsResponseModel (OrganizationUserResponseModel.Permissions)
+GET /organizations/{orgId}/users  [Api]
+# BaseProfileOrganizationResponseModel.Permissions (ProfileOrganizationResponseModel / ProfileProviderOrganizationResponseModel, nested in ProfileResponseModel, SyncResponseModel, PaymentResponseModel.UserProfile)
+GET /sync  [Api]
+GET /accounts/profile  [Api]
+GET /accounts/organizations  [Api]
+PUT /accounts/profile  [Api]  # ProfileResponseModel (org collections null; nested type only)
+POST /accounts/profile  [Api]  # ProfileResponseModel (org collections null; nested type only)
+PUT /accounts/avatar  [Api]  # ProfileResponseModel (org collections null; nested type only)
+POST /accounts/avatar  [Api]  # ProfileResponseModel (org collections null; nested type only)
+GET /organizations  [Api]
+POST /organizations/{id}/sm-subscription  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# PaymentResponseModel nests ProfileResponseModel (UserProfile, never set here; nested type only)
+POST /organizations/{id}/storage  [Api]
+POST /organizations/{id:guid}/upgrade  [Api]
+POST /organizations/{id:guid}/seat  [Api]
+# ProviderUserResponseModel / ProviderUserUserDetailsResponseModel.Permissions (providers deserialize Permissions from ProviderUser.Permissions)
+GET /providers/{providerId:guid}/users/{id:guid}  [Api]
+GET /providers/{providerId:guid}/users  [Api]
+
+# ===== 5. Permissions.ClaimsMap <- CoreHelpers.BuildIdentityClaims (Custom members now get the ManageCredentialRotation claim)
+entry ProfileService.GetProfileDataAsync  [IdentityServer, Identity]
+# UserClientProvider.GetAsync (IClientProvider) <- DynamicClientStore.FindClientByIdAsync
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]
+
+# ===== 6. CurrentContext.SetOrganizationPermissionsFromClaims <- GetOrganizations <- SetContextAsync <- BuildAsync
+# CurrentContextMiddleware.Invoke (Api, Identity, Events, Scim, Sso Startup.Configure); one entry per convention, not every route in those hosts.
+entry CurrentContextMiddleware.Invoke  [middleware]
+# NotificationsHub builds a CurrentContext from the connection's user (uses only org ids, but runs the changed parser)
+entry NotificationsHub.OnConnectedAsync  [SignalR hub, Notifications]
+entry NotificationsHub.OnDisconnectedAsync  [SignalR hub, Notifications]

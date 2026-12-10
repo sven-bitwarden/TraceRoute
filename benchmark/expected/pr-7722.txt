@@ -1,0 +1,11 @@
+# confidence: high — new query/command used only by two new actions; existing code changes are a ctor dependency add, new DI registrations and a doc-comment removal
+# Changed members: OrganizationBillingVNextController.GetChurnMitigationOfferAsync / RedeemChurnMitigationOfferAsync (new actions) + primary ctor (two new injected deps -> nothing by itself);
+#   GetChurnMitigationOfferQuery / IGetChurnMitigationOfferQuery, RedeemChurnMitigationOfferCommand / IRedeemChurnMitigationOfferCommand, ChurnMitigationOfferResult (all new);
+#   StripeConstants.CouponDurations (new consts, used only by the new query/command); AddBillingOperations registrations for the two new services (reach only the new callers);
+#   IOrganizationPlanMigrationCohortAssignmentRepository: doc comment removed only (no behaviour).
+
+# OrganizationBillingVNextController [Route("organizations/{organizationId:guid}/billing/vnext")]
+# GetChurnMitigationOfferAsync -> IGetChurnMitigationOfferQuery.Run -> ChurnMitigationOfferResult (serialization)
+GET /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer  [Api]
+# RedeemChurnMitigationOfferAsync -> IRedeemChurnMitigationOfferCommand.Run (re-runs the query)
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]

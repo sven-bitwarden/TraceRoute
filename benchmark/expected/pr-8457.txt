@@ -1,0 +1,19 @@
+# confidence: high — all changed code lives in the Subscriptions.Organization minimal-API group mapped once from Api Startup.MapSubscriptionEndpoints; grepped at 533dafa3da
+# Changed members: PreviewOrganizationPlanChangeCommand / IPreviewOrganizationPlanChangeCommand (new), PreviewOrganizationPlanChangeHandler (new),
+#   PreviewOrganizationPlanChangeRequest (new request model), OrganizationSubscriptionEndpointsHandler.GetPreviewAsync renamed to
+#   GetOrganizationSubscriptionPreviewHandler.HandleAsync (same body), OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints
+#   (new group-wide no-store endpoint filter, new MapPost, renamed handler), SubscriptionsOrganizationServiceCollectionExtensions.AddSubscriptionsOrganization
+#   (registrations for the renamed handler and the new handler/command; per the DI rule they reach only the code that resolves them, traced below).
+#   README.md changes are docs only.
+# Group prefix: Api Startup.MapSubscriptionEndpoints -> MapGroup("/organizations/{organizationId:guid}/billing/subscription").MapOrganizationSubscriptionEndpoints()
+
+# New endpoint: PreviewOrganizationPlanChangeHandler.HandleAsync -> IPreviewOrganizationPlanChangeCommand.Run (binds PreviewOrganizationPlanChangeRequest)
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/plan-change/preview  [Api]
+# Renamed handler GetOrganizationSubscriptionPreviewHandler.HandleAsync, and the new group-wide Cache-Control: no-store endpoint filter
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
+# The mapping method itself changed (filter + new MapPost)
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+
+# Not affected: the sibling groups /account/billing/subscription (MapUserSubscriptionEndpoints) and /organizations/billing/subscription
+#   (MapOrganizationSubscriptionPurchaseEndpoints) are separate groups; the filter is added only to this group. BillingAddressSelections,
+#   PlanTierType and EnumMemberJsonConverter are unchanged.

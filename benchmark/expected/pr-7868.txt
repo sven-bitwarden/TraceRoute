@@ -1,0 +1,7 @@
+# confidence: high — no behaviour change
+# Changed members: Bit.HttpExtensions.ListResponseModel<T> and Bit.HttpExtensions.ResponseModel (new copies; no production code uses them at SHA),
+#   [Obsolete(DiagnosticId = "BWA0001")] + doc comments on Bit.Api.Models.Response.ListResponseModel<T> and Bit.Core.Models.Api.ResponseModel (compile-time only),
+#   BitwardenValidationProblemResult moved from namespace Microsoft.AspNetCore.Http.HttpResults to Bit.HttpExtensions (no member changed; usings added in
+#   BitwardenTypedResultsExtensions and Api ValidationErrorTypedResultsExtensions), Directory.Build.props WarningsNotAsErrors BWA0001 (build only).
+# New HttpExtensions types have no callers outside tests: dead code. The Obsolete attribute and the namespace move don't change what any request executes
+#   (BaseAdminConsoleController -> TypedResults.BitwardenValidationProblem returns the same type with the same members).

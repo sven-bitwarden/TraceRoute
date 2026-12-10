@@ -1,0 +1,11 @@
+# confidence: high — a new PUT action plus a refactor of the existing create command; both commands have a single caller each
+# Changed members: OrganizationInviteLinksController.Update (new action) and ctor (adds IUpdateOrganizationInviteLinkCommand; dependency-only, reaches nothing);
+#   UpdateOrganizationInviteLinkRequestModel (new, bound only by Update); IUpdateOrganizationInviteLinkCommand/UpdateOrganizationInviteLinkCommand.UpdateAsync (new);
+#   UpdateOrganizationInviteLinkRequest (new record); InviteLinkDomainSanitizer.SanitizeDomains (new, extracted from CreateOrganizationInviteLinkCommand);
+#   CreateOrganizationInviteLinkCommand.CreateAsync (now calls the extracted sanitizer) and .SanitizeDomains (removed, private);
+#   OrganizationServiceCollectionExtensions registration of IUpdateOrganizationInviteLinkCommand (new service; reaches only its new caller, Update).
+
+# New action: Update -> IUpdateOrganizationInviteLinkCommand.UpdateAsync -> InviteLinkDomainSanitizer.SanitizeDomains
+PUT /organizations/{orgId}/invite-link  [Api]
+# Create -> ICreateOrganizationInviteLinkCommand.CreateAsync -> InviteLinkDomainSanitizer.SanitizeDomains (only caller of the create command)
+POST /organizations/{orgId}/invite-link  [Api]

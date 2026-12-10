@@ -1,0 +1,12 @@
+# confidence: high — every changed member funnels into one action; each caller enumerated by grep at SHA (single implementations, no other callers)
+# Changed members: AccountsController.PostKdf (null guard removed), ChangeKdfRequestModel (legacy NewMasterPasswordHash/Key removed, AuthenticationData/UnlockData
+#   now required, Validate rewritten), ChangeKdfCommand.ChangeKdfAsync (now builds UpdateExistingKdfConfigurationData and calls IMasterPasswordService;
+#   ctor swaps IUserRepository/ILogger for IMasterPasswordService: dependency-only, reaches nothing by itself),
+#   MasterPasswordService.SaveUpdateExistingMasterPasswordAndKdfAsync renamed to SaveUpdateExistingKdfConfigurationAsync (no longer sets LastPasswordChangeDate),
+#   UpdateExistingPasswordAndKdfData renamed to UpdateExistingKdfConfigurationData (doc only otherwise). UpdateExistingPasswordData / IMasterPasswordService: doc comments.
+# At SHA^ SaveUpdateExistingMasterPasswordAndKdfAsync had no production callers; at SHA its only caller is ChangeKdfCommand.ChangeKdfAsync.
+# IChangeKdfCommand.ChangeKdfAsync's only caller is AccountsController.PostKdf; ChangeKdfRequestModel is bound only by PostKdf.
+
+# AccountsController [Route("accounts")] PostKdf -> IChangeKdfCommand.ChangeKdfAsync -> IMasterPasswordService.SaveUpdateExistingKdfConfigurationAsync
+# also via model binding: ChangeKdfRequestModel (required props, Validate)
+POST /accounts/kdf  [Api]

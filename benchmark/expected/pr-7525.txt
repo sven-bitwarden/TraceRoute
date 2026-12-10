@@ -1,0 +1,9 @@
+# confidence: high — three Billing Stripe event handlers, each resolved only by StripeEventProcessor.ProcessEventAsync, whose only callers are StripeController.PostWebhook and RecoveryController.ProcessEventsAsync (git grep at SHA)
+# Changed members: PaymentFailedHandler.HandleAsync + IsPremiumSubscriptionAsync (new; IPricingClient.ListPremiumPlans) — ctor (+ IPricingClient, ILogger) is dependency-only;
+#   PaymentSucceededHandler.HandleAsync + IsPremiumSubscriptionAsync (new); SubscriptionUpdatedHandler.HandleAsync (incomplete_expired no longer schedules cancel);
+#   IStripeEventUtilityService.PremiumPlanId / PremiumPlanIdAppStore (removed consts; their only users were the two handlers above).
+
+# StripeController.PostWebhook -> IStripeEventProcessor.ProcessEventAsync -> IPaymentFailedHandler / IPaymentSucceededHandler / ISubscriptionUpdatedHandler.HandleAsync
+POST /stripe/webhook  [Billing]
+# RecoveryController.ProcessEventsAsync -> IStripeEventProcessor.ProcessEventAsync -> same handlers
+POST /stripe/recovery/events/process  [Billing]

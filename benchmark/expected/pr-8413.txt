@@ -1,0 +1,18 @@
+# confidence: high — three collection commands share one validator with a single implementation; callers enumerated by grep at SHA
+# Changed members: CollectionAccessValidator.ValidateAsync (new Manage/ReadOnly check on groups and users), CreateCollectionCommand.CreateAsync and UpdateCollectionCommand.UpdateAsync
+#   (old group-only check removed, now relies on the validator), ManageMutuallyExclusive error record (moved from UpdateUser/v2/Errors.cs to Collections/Errors.cs, same message),
+#   UpdateOrganizationUserValidator (only a using added so its `new ManageMutuallyExclusive()` binds to the moved record; no behaviour change, listed for the moved type).
+
+# --- ICollectionAccessValidator.ValidateAsync <- CreateCollectionCommand, UpdateCollectionCommand, BulkAddCollectionAccessCommand.ValidateRequestAsync ---
+# CollectionsController.Post -> ICreateCollectionCommand.CreateAsync
+POST /organizations/{orgId}/collections  [Api]
+# CollectionsController.Put -> IUpdateCollectionCommand.UpdateAsync
+PUT /organizations/{orgId}/collections/{id}  [Api]
+# Public CollectionsController.Put -> IUpdateCollectionCommand.UpdateAsync
+PUT /public/collections/{id}  [Api]
+# CollectionsController.PostBulkCollectionAccess -> IBulkAddCollectionAccessCommand.AddAccessAsync -> ValidateRequestAsync -> validator
+POST /organizations/{orgId}/collections/bulk-access  [Api]
+
+# --- moved ManageMutuallyExclusive record, constructed in UpdateOrganizationUserValidator.ValidateAsync <- v2 UpdateOrganizationUserCommand.UpdateUserAsync (same message, low value)
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]

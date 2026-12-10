@@ -1,0 +1,7 @@
+# confidence: high — all changes sit in one Sso action and its private helper; the removed resource string was used only by the replaced throw
+# Changed members: Sso AccountController.ExternalCallback (new catch for SsoAuthnRequiresOrgMembershipException), AccountController.CreateUserAndOrgUserConditionallyAsync (private; throws the new exception),
+#   SsoAuthnRequiresOrgMembershipException (new; built only in CreateUserAndOrgUserConditionallyAsync), SsoRedirectUrlBuilder.ErrorCodes.OrgMembershipRequired (new const, read only by ExternalCallback),
+#   SharedResources.en.resx UserAlreadyExistsInviteProcess (removed; its only use at SHA^ was the replaced throw in CreateUserAndOrgUserConditionallyAsync).
+# CreateUserAndOrgUserConditionallyAsync's only caller is ExternalCallback. Sso AccountController has no [Route]: conventional routing.
+
+GET /Account/ExternalCallback  [Sso]

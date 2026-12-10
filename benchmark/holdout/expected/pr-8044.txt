@@ -1,0 +1,10 @@
+# confidence: high — one changed method behind V2 IUpdateOrganizationUserCommand, whose only production caller is OrganizationUsersController.Put; grepped at 36ae5e958f
+# Changed members: v2 UpdateOrganizationUserCommand.UpdateUserAsync (sends notification after ChangeEmailAsync), TrySendEmailChangedNotificationAsync (new private),
+#   ctor adds IMailer and ILogger (constructor rule: nothing by itself), MemberEmailChangedNotificationView / MemberEmailChangedNotificationMail (new mail model)
+#   and its .hbs templates and .mjml source (rendered only by this send).
+
+# OrganizationUsersController.Put (ChangeMemberEmailNoMp flag on) -> V2 IUpdateOrganizationUserCommand.UpdateUserAsync -> TrySendEmailChangedNotificationAsync
+PUT /organizations/{orgId}/users/{id}  [Api]
+
+# No other callers: the v2 command (alias V2_UpdateUserCommand) is referenced only by OrganizationUsersController and its DI registration;
+#   no obsolete alias action calls Put. The public MembersController and Scim use the v1 IUpdateOrganizationUserCommand, which did not change.

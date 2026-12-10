@@ -1,0 +1,15 @@
+# confidence: high — two changed methods, each behind a single-implementation interface with callers fully enumerated by git grep at SHA
+# Changed members: CloudSyncSponsorshipsCommand.SyncOrganization(Organization, IEnumerable<OrganizationSponsorshipData>) (Gov-region skip),
+#   CreateSponsorshipCommand.CreateSponsorshipAsync (Gov-region BadRequest);
+#   CloudSyncSponsorshipsCommand ctor and CreateSponsorshipCommand primary ctor only add an IGlobalSettings dependency (constructor rule: nothing by itself).
+
+# ICreateSponsorshipCommand.CreateSponsorshipAsync -> CreateSponsorshipCommand.CreateSponsorshipAsync
+# OrganizationSponsorshipsController.CreateSponsorship
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+# SelfHostedOrganizationSponsorshipsController.CreateSponsorship
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+
+# ICloudSyncSponsorshipsCommand.SyncOrganization -> CloudSyncSponsorshipsCommand.SyncOrganization (only caller: OrganizationSponsorshipsController.Sync)
+POST /organization/sponsorship/sync  [Api]
+# Not affected: Admin OrganizationsController and SelfHostedSponsorshipSyncJob call ISelfHostedSyncSponsorshipsCommand.SyncOrganization(Guid, Guid, OrganizationConnection),
+#   a different interface/implementation (SelfHostedSyncSponsorshipsCommand) that talks to the cloud over HTTP, not the changed method.

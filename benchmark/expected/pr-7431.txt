@@ -1,0 +1,30 @@
+# confidence: high — every changed member is a controller action (or a new requirement class used by one action); no service code changed
+# Changed members: GroupsController: every action gains an [Authorize<...Requirement>] attribute; Get/GetDetails/GetUsers/Delete/PostDelete/DeleteUser/PostDeleteUser
+#   take Guid instead of string and check group.OrganizationId == orgId; GetOrganizationGroups/GetOrganizationGroupDetails/Post/Put drop the inline auth checks;
+#   BulkDelete/PostBulkDelete gain an orgId parameter; ctor drops IFeatureService (dependency-only, reaches nothing by itself).
+# ManageUsersOrGroupsRequirement (new class in PermissionRequirements.cs) decorates only GroupsController.GetOrganizationGroupDetails.
+# ProviderUsersController.Get: adds providerUser.ProviderId != providerId check.
+
+# --- GroupsController [Route("organizations/{orgId}/groups")] (all actions changed) ---
+GET /organizations/{orgId}/groups/{id}  [Api]
+GET /organizations/{orgId}/groups/{id}/details  [Api]
+GET /organizations/{orgId}/groups  [Api]
+# also via attribute: new ManageUsersOrGroupsRequirement
+GET /organizations/{orgId}/groups/details  [Api]
+GET /organizations/{orgId}/groups/{id}/users  [Api]
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+# PostPut -> Put
+POST /organizations/{orgId}/groups/{id}  [Api]
+DELETE /organizations/{orgId}/groups/{id}  [Api]
+# PostDelete -> Delete
+POST /organizations/{orgId}/groups/{id}/delete  [Api]
+DELETE /organizations/{orgId}/groups  [Api]
+# PostBulkDelete -> BulkDelete
+POST /organizations/{orgId}/groups/delete  [Api]
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]
+# PostDeleteUser -> DeleteUser
+POST /organizations/{orgId}/groups/{id}/delete-user/{orgUserId}  [Api]
+
+# --- ProviderUsersController [Route("providers/{providerId:guid}/users")] ---
+GET /providers/{providerId:guid}/users/{id:guid}  [Api]

@@ -1,0 +1,28 @@
+# confidence: medium — callers of the changed BaseAdminConsoleController.MapError are fully enumerated, but no Error type implements the new IValidationError at SHA, so the new branch cannot match at runtime; routes are listed by the static rule
+# Changed members: BaseAdminConsoleController.MapError (new IValidationError => TypedResults.BitwardenValidationProblem arm; private, called only by the two Handle overloads);
+#   ValidationErrorTypedResultsExtensions.BitwardenValidationProblem(IValidationError) (new); IValidationError (new interface, no implementations at SHA);
+#   new HttpExtensions project: BitwardenTypedResultsExtensions.BitwardenValidationProblem / ErrorCode, BitwardenValidationProblemResult (reached only through the new MapError arm).
+#   Api.csproj ProjectReference, .slnx and packages.lock.json changes are build-only.
+# Derived controllers: OrganizationInviteLinksController, OrganizationUsersController, ProviderClientsController (the last never calls Handle, only the Error.* helpers -> not reached).
+
+# --- OrganizationInviteLinksController [Route("organizations/{orgId}/invite-link")]: every action returns Handle(result[, success]) -> MapError ---
+POST /organizations/invite-link/status  [Api]
+POST /organizations/invite-link/policies  [Api]
+POST /organizations/invite-link/validate-email-domain  [Api]
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+
+# --- OrganizationUsersController [Route("organizations/{orgId}/users")]: actions that call Handle ---
+# AcceptInit -> Handle(InitPendingOrganizationAsync result)
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# RecoverAccount -> Handle(AdminRecoverAccountCommand result)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# RevokeSelfAsync -> Handle(SelfRevokeUserAsync result)
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+# AutomaticallyConfirmOrganizationUserAsync -> Handle(...)
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+# AcceptInviteLink -> Handle(result, _ => Ok())
+POST /organizations/users/invite-link/accept  [Api]

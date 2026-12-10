@@ -1,0 +1,12 @@
+# confidence: high — three changed members with short, fully enumerated caller chains (git grep at SHA); single implementations
+# Changed members: PreviewOrganizationTaxCommand.Run(Organization, OrganizationSubscriptionPlanChange, BillingAddress) (seat-quantity condition),
+#   UpgradeOrganizationPlanVNextCommand.Run (packaged-with-additional-seat-price branch),
+#   OrganizationSubscriptionChangeSetBuilder.ChangePackagedPasswordManagerPrice (new; only caller UpgradeOrganizationPlanVNextCommand.Run).
+
+# IPreviewOrganizationTaxCommand.Run(organization, planChange, billingAddress) — only caller: PreviewInvoiceController.PreviewOrganizationSubscriptionPlanChangeTaxAsync
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+# Not affected: the purchase (User, purchase) and update (organization, update) Run overloads didn't change.
+
+# Api Billing OrganizationsController.PostUpgrade -> IUpgradeOrganizationPlanCommand.UpgradePlanAsync -> (flag PM32581) IUpgradeOrganizationPlanVNextCommand.Run
+#   -> OrganizationSubscriptionChangeSetBuilder.ChangePackagedPasswordManagerPrice
+POST /organizations/{id:guid}/upgrade  [Api]

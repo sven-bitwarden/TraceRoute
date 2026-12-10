@@ -1,0 +1,13 @@
+# confidence: high — two changed methods in Identity's token validators; BaseRequestValidator<T>.BuildSuccessResultAsync is reached only from the inherited ValidateAsync of the three grant validators, and TryUpdateDeviceLastActivityForRefreshAsync only from CustomTokenRequestValidator.ValidateAsync (git grep at SHA)
+# Changed members: BaseRequestValidator<T>.BuildSuccessResultAsync (DevicesLastActivityDate flag check and CurrentContext.UserId/DeviceIdentifier back-fill removed; last-activity update now unconditional),
+#   CustomTokenRequestValidator.TryUpdateDeviceLastActivityForRefreshAsync (private; same flag/back-fill removal on the refresh_token path).
+#   Other edits are comments only. FeatureFlagKeys.DevicesLastActivityDate itself is kept.
+# HTTP surface for all three is IdentityServer's token endpoint: POST /connect/token  [Identity] (not a controller route)
+
+# BaseRequestValidator<T>.ValidateAsync -> BuildSuccessResultAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+# grant_type=password
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+# grant_type=webauthn
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+# refresh_token grant -> TryUpdateDeviceLastActivityForRefreshAsync; authorization_code / client_credentials (user API key) -> base ValidateAsync -> BuildSuccessResultAsync

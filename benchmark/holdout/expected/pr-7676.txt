@@ -1,0 +1,19 @@
+# confidence: high — two short call chains, enumerated by git grep at SHA: RequireSsoPolicyRequirement is requested only by WebAuthnController and SsoRequestValidator; SsoRequestValidator is reached only through BaseRequestValidator's three IdentityServer validators
+# Changed members: RequireSsoPolicyRequirement.OrganizationIds (new property), RequireSsoPolicyRequirementFactory.Create (computes OrganizationIds);
+#   SsoRequestValidator primary ctor (IUserSsoOrganizationIdentifierQuery swapped for IOrganizationRepository; dependency-only) + ValidateAsync (inlined grant-type check)
+#   + SetContextCustomResponseSsoErrorAsync (org identifier from the requirement's OrganizationIds) + RequireSsoAuthenticationAsync (removed, inlined);
+#   IUserSsoOrganizationIdentifierQuery / UserSsoOrganizationIdentifierQuery (removed; only caller at SHA^ was SsoRequestValidator);
+#   UserServiceCollectionExtensions.AddSsoQueries (removed registration of IUserSsoOrganizationIdentifierQuery: reaches only its caller at SHA^, SsoRequestValidator, traced below)
+
+# --- Api WebAuthnController: AttestationOptions / Post -> ValidateIfUserCanUsePasskeyLogin -> IPolicyRequirementQuery.GetAsyncVNext<RequireSsoPolicyRequirement>
+#     -> PolicyRequirementQuery picks RequireSsoPolicyRequirementFactory (registered as IPolicyRequirementFactory<IPolicyRequirement>) -> Create (changed)
+POST /webauthn/attestation-options  [Api]
+POST /webauthn  [Api]
+
+# --- Identity (IdentityServer): BaseRequestValidator.ValidateAsync -> ValidateSsoAsync -> ISsoRequestValidator.ValidateAsync (SsoRequestValidator, changed)
+#     -> GetAsyncVNext<RequireSsoPolicyRequirement> (factory Create changed) -> SetContextCustomResponseSsoErrorAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+
+# OrganizationPolicyEventHandler also filters IPolicyRequirementFactory by type, but its only subclass (OrganizationDataOwnershipPolicyEventHandler) asks for another requirement type.

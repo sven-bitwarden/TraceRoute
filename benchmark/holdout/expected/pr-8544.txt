@@ -1,0 +1,8 @@
+# confidence: high — all changed members are new and have no production callers at SHA (git grep); only a DI registration for the new factory and a doc comment change
+# Changed members: OrganizationSubscriptionChangeSetBuilder.AddPrivilegedControlsSeats / UpdatePrivilegedControlsSeats (new),
+#   IPrivilegedControlsSeatChangeSetFactory / PrivilegedControlsSeatChangeSetFactory.CreateAsync + BelowMinimum (new),
+#   Billing ServiceCollectionExtensions: new AddTransient<IPrivilegedControlsSeatChangeSetFactory, PrivilegedControlsSeatChangeSetFactory> registration,
+#   OrganizationSubscriptionChangeSetBuilder doc comment (no behaviour).
+# AddPrivilegedControlsSeats / UpdatePrivilegedControlsSeats are called only by PrivilegedControlsSeatChangeSetFactory.CreateAsync.
+# IPrivilegedControlsSeatChangeSetFactory is injected/called nowhere outside tests at SHA: dead code, reaches nothing.
+# The new DI registration is for a new service with no callers (DI-registration rule: reaches only the new code that calls it): nothing.

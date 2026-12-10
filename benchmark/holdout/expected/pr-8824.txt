@@ -1,0 +1,14 @@
+# confidence: high — dev-only Seeder code; LoginCipherSeeder.CreateFido2Credential (CredentialId no longer JSON-serialized, optional supplied key material) is reached by the SeederApi scene path and the SeederUtility recipe pipeline, all callers enumerated by git grep at SHA
+# Changed members: LoginCipherSeeder.CreateFido2Credential (new optional params, credential ID format/validation) + IsClientParsableCredentialId / GeneratePrivateKey / GenerateUserHandle (new, private);
+#   LoginCipherScene<TRequest>.LoginCipherRequest passkey request type (4 new optional properties, bound from the scene request JSON) and LoginCipherScene<TRequest>.SeedAsync (passes them through).
+# Callers of CreateFido2Credential at SHA: LoginCipherScene.SeedAsync, CipherComposer.ComposeLogin (<- Compose), CipherSeed.MapLogin (<- FromSeedItem).
+
+# --- SeederApi (dev-only): SeedController.SeedAsync -> SceneExecutor.ExecuteAsync -> keyed IScene -> UserLoginCipherScene / OrganizationLoginCipherScene (LoginCipherScene<T>.SeedAsync) -> CreateFido2Credential
+POST /seed  [SeederApi]  # dev-only
+
+# --- SeederUtility CLI: new IndividualUserRecipe(d) / new OrganizationRecipe(d).SeedAsync -> RecipeOrchestrator -> steps
+#   GenerateCiphersStep / GeneratePersonalCiphersStep / CreateDefaultCollectionsStep -> CipherComposer.Compose -> ComposeLogin -> CreateFido2Credential
+#   CreateCiphersStep (fixture/preset vault items) -> CipherSeed.FromSeedItem -> MapLogin -> CreateFido2Credential
+entry IndividualCommand.ExecuteAsync  [CLI]
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]

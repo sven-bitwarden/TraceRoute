@@ -1,0 +1,15 @@
+# confidence: high — new repository method has no callers; the only other change is a dead query removed from EF GetDetailsByUserAsync, whose two callers were enumerated by git grep
+# Changed members: IOrganizationUserRepository.GetManyConfirmedAcceptedDetailsByUserAsync (new) + Dapper and EF implementations (new),
+#   SQL proc [dbo].[OrganizationUserOrganizationDetails_ReadAcceptedConfirmedByUserId] (new; Migrator script mirrors it),
+#   EF OrganizationUserRepository.GetDetailsByUserAsync(userId, organizationId, status) (removed an unused `var t = await view.Run(dbContext).ToArrayAsync()`).
+# GetManyConfirmedAcceptedDetailsByUserAsync and the new proc (named only by the new Dapper method) have no production callers at SHA: dead code, nothing.
+# GetDetailsByUserAsync: EF body changed (one fewer full-view query, same result); listed because the method's code changed and requests run it on EF-backed hosts.
+
+# Api Billing OrganizationsController.GetProfileOrganizationResponseModelAsync (private) -> IOrganizationUserRepository.GetDetailsByUserAsync
+POST /organizations/{id}/sm-subscription  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+
+# Admin OrganizationsController.DeleteInitiation -> IOrganizationInitiateDeleteCommand.InitiateDeleteAsync -> OrganizationInitiateDeleteCommand -> GetDetailsByUserAsync (conventional routing)
+POST /Organizations/DeleteInitiation  [Admin]
+# Not affected: ProviderService.InitiateDeleteAsync (Admin ProvidersController) is a different method and doesn't call GetDetailsByUserAsync.

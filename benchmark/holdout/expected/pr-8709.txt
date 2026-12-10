@@ -1,0 +1,27 @@
+# confidence: high — the PR implements the scaffolded PAM rotation-config handler; every new command/query is called only from RotationConfigEndpointsHandler (git grep at SHA), whose methods are mapped only by RotationConfigEndpoints
+# Changed members: RotationConfigEndpointsHandler (all methods: GetAll, Get, Post, Put, Pause, Resume, Rotate, RecordManual, Delete; new private EnsureCanEdit*/GetDetailAsync),
+#   RotationConfigEndpoints.MapRotationConfigEndpoints (Post/Put/Pause/Resume/Rotate/RecordManual/Delete lambdas now bind ClaimsPrincipal),
+#   new Create/Update/Pause/Resume/Trigger/RecordManual/DeleteRotationConfig commands + OfferRotationCommand (called only by TriggerRotationCommand),
+#   GetRotationConfigDetailsQuery, RotationScheduleCalculator (used by Create/Update/Resume/RecordManual commands),
+#   Pam ServiceCollectionExtensions.AddPamRotationServices: registrations for the new services (DI rule: reach only the new code, traced via the handler).
+# Routes: PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure) -> group /organizations/{orgId:guid}/access-connectors -> /rotation/configs -> MapRotationConfigEndpoints
+
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+# handler.GetAll (now reads IPamRotationConfigRepository + PamRotationRules)
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+# handler.Get -> GetDetailAsync -> IGetRotationConfigDetailsQuery
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+# handler.Post -> EnsureCanEditCipherAsync, ICreateRotationConfigCommand (RotationScheduleCalculator), GetDetailAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+# handler.Put -> IUpdateRotationConfigCommand (RotationScheduleCalculator), GetDetailAsync
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+# handler.Pause -> IPauseRotationCommand
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/pause  [Api]
+# handler.Resume -> IResumeRotationCommand (RotationScheduleCalculator)
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+# handler.Rotate -> ITriggerRotationCommand -> IOfferRotationCommand.OfferAsync
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+# handler.RecordManual -> IRecordManualRotationCommand (RotationScheduleCalculator)
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+# handler.Delete -> IDeleteRotationConfigCommand
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]

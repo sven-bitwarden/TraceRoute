@@ -1,0 +1,125 @@
+# confidence: medium — EncryptedStringAttribute is a validation attribute on ~60 request models; every action binding one (directly or nested) was enumerated by a type-closure script over the tree at SHA plus grep, but nested-model fan-out is large and a binding could be missed
+# Changed members: EncryptedStringAttribute (_encryptionTypeToRequiredPiecesMap now per-piece byte lengths, ValidatePieces, new IsValidPiece/DecodedByteLength, consts) -> IsValid runs during model validation;
+#   EncryptionType: AesCbc128_HmacSha256_B64 (=1) removed, XChaCha20Poly1305_B64 renamed CoseEncrypt0B64 (same value 7).
+#   The removal changes EncryptionParsing.GetEncryptionType (Enum.IsDefined) for "1." strings: it now throws ArgumentException.
+#   User.HasV2KeyShape: rename only; it catches ArgumentException and returns false, as the old comparison did -> no behaviour change, its callers are not listed.
+#   RotateUserAccountKeysCommand.ValidateV2Encryption / UpdateAccountKeysAsync: rename only, but GetEncryptionType now throws for type 1 -> reached via the two rotate routes below (also reached by model binding).
+# Not listed: [EncryptedString] on response models (DeviceResponseModel, WebAuthnCredentialResponseModel, DeviceAuthRequestResponseModel, MasterPasswordUnlockResponseModel) is never validated;
+#   EncryptedStringSchemaFilter only reads the attribute type for Swagger generation; perf/MicroBenchmarks is not a host.
+# All routes below are reached via model binding/validation (attribute) unless noted.
+
+# --- Vault: CipherRequestModel (+ nested CipherLogin/Card/Identity/SSHKey/Fido2/Field/PasswordHistory/Attachment... models) ---
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+# ImportCiphersController: ImportCiphersRequestModel / ImportOrganizationCiphersRequestModel contain CipherRequestModel
+POST /ciphers/import  [Api]
+POST /ciphers/import-organization  [Api]
+# FolderRequestModel
+POST /folders  [Api]
+PUT /folders/{id}  [Api]
+POST /folders/{id}  [Api]
+
+# --- Tools: SendRequestModel (+ SendTextModel, SendFileModel) ---
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+PUT /sends/{id}  [Api]
+
+# --- Secrets Manager ---
+POST /organizations/{organizationId}/secrets  [Api]
+PUT /secrets/{id}  [Api]
+POST /organizations/{organizationId}/projects  [Api]
+PUT /projects/{id}  [Api]
+POST /organizations/{organizationId}/service-accounts  [Api]
+PUT /service-accounts/{id}  [Api]
+POST /service-accounts/{id}/access-tokens  [Api]
+# SMImportRequestModel (InnerProjectImportRequestModel, InnerSecretImportRequestModel)
+POST /sm/{organizationId}/import  [Api]
+
+# --- Admin Console ---
+# OrganizationUserBulkRequestModel.DefaultUserCollectionName
+POST /organizations/{orgId}/users/account-recovery-details  [Api]
+POST /organizations/{orgId}/users/reinvite  [Api]
+POST /organizations/{orgId}/users/send-invite  [Api]
+POST /organizations/{orgId}/users/public-keys  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+# OrganizationUserAcceptInitRequestModel
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# OrganizationUserConfirmRequestModel
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+# OrganizationUserBulkConfirmRequestModel
+POST /organizations/{orgId}/users/confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+# OrganizationUserResetPasswordRequestModel contains MasterPasswordUnlockDataRequestModel
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# OrganizationUserRestoreRequest
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+# ConfirmOrganizationInviteLinkRequestModel
+POST /organizations/users/invite-link/confirm  [Api]
+# AdminAuthRequestUpdateRequestModel / OrganizationAuthRequestUpdateManyRequestModel
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]
+POST /organizations/{orgId}/auth-requests  [Api]
+# CreateCollectionRequestModel / UpdateCollectionRequestModel
+POST /organizations/{orgId}/collections  [Api]
+PUT /organizations/{orgId}/collections/{id}  [Api]
+# OrganizationCreateRequestModel / OrganizationNoPaymentCreateRequest
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# ProviderOrganizationCreateRequestModel contains OrganizationCreateRequestModel
+POST /providers/{providerId:guid}/organizations  [Api]
+# OrganizationCreateLicenseRequestModel
+POST /organizations/licenses/self-hosted  [Api]
+# OrganizationSponsorshipCreateRequestModel
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+
+# --- Auth / Key management ---
+# OrganizationUserConfirmRequestModel
+POST /emergency-access/{id}/confirm  [Api]
+# EmergencyAccessPasswordRequestModel contains MasterPasswordUnlockDataRequestModel
+POST /emergency-access/{id}/password  [Api]
+# PasswordRequestModel, SetInitialPasswordRequestModel (KeysRequestModel/AccountKeysRequestModel), ChangeKdfRequestModel, KeysRequestModel,
+# UpdateTempPasswordRequestModel, UpdateTdeOffboardingPasswordRequestModel (MasterPasswordUnlockDataRequestModel)
+POST /accounts/password  [Api]
+POST /accounts/set-password  [Api]
+POST /accounts/kdf  [Api]
+POST /accounts/keys  [Api]
+PUT /accounts/update-temp-password  [Api]
+PUT /accounts/update-tde-offboarding-password  [Api]
+# WebAuthnLoginCredentialCreateRequestModel / WebAuthnLoginCredentialUpdateRequestModel
+POST /webauthn  [Api]
+PUT /webauthn  [Api]
+# KeyRegenerationRequestModel
+POST /accounts/key-management/regenerate-keys  [Api]
+# RotateUserAccountKeysAndDataRequestModel / RotateUserKeysRequestModel (AccountKeys, unlock data incl. WebAuthnLoginRotateKeyRequestModel, OtherDeviceKeysUpdateRequestModel,
+# V2UpgradeTokenRequestModel, OrganizationUserAccountRecoveryRequestModel, MasterPasswordUnlockAndAuthenticationDataModel, account data ciphers/folders/sends);
+# also IRotateUserAccountKeysCommand -> ValidateV2Encryption / UpdateAccountKeysAsync -> EncryptionParsing.GetEncryptionType (enum member removed)
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+# SetKeyConnectorKeyRequestModel / KeyConnectorEnrollmentRequestModel
+POST /accounts/set-key-connector-key  [Api]
+POST /accounts/key-connector/enroll  [Api]
+# DeviceKeysRequestModel / UpdateDevicesTrustRequestModel (DeviceKeysUpdateRequestModel, OtherDeviceKeysUpdateRequestModel)
+PUT /devices/{identifier}/keys  [Api]
+POST /devices/{identifier}/keys  [Api]
+POST /devices/update-trust  [Api]
+
+# --- Identity: RegisterFinishRequestModel contains KeysRequestModel / AccountKeysRequestModel ---
+POST /accounts/register/finish  [Identity]
+
+# --- PAM minimal API (mapped in Api Startup via MapPamEndpoints): RegisterAccessConnectorRequestModel validated by PamValidationEndpointFilter (DataAnnotations) ---
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]

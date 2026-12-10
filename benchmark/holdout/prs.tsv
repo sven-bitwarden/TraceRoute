@@ -32,3 +32,25 @@
 8045	38fd574d29	[PM-40751] fix: Sales-assisted trials email copy (#8045)
 7842	51192df4e3	Drop v2 naming from account recovery command (#7842)
 7825	cbc431dbcf	[PM-39164] Gate Access Intelligence report reads on new-architecture flag (#7825
+# holdout c: 8 PRs merged 2026-08-03 to 2026-12-10, draw.py seed 20261214 (PRs 1-8 of the draw), blind
+8703	00d954fc9a	[PAM-352] ManageRotation custom permission (#8703)
+8301	b89568d60d	feat(sso): check assertion type (#8301)
+8824	926c4a39b4	[QA-2879] misc: Seed passkeys with known key material (#8824)
+8544	06fddb4693	[PM-40114] feat: add shared Privileged Controls seat change step (#8544)
+8709	3be15356ba	[PAM-195] A11 Rotation Configs: API (#8709)
+8583	18e26c9ced	[PM-44640] fix: Block Families sponsorships in the Gov region (#8583)
+8759	6b3fa2721b	[PM-43033] refactor: Use shared validation service in confirm invite link valida
+8698	2346d34e03	[PM-45053] feat: Send invite reminder emails (#8698)
+# holdout d: 12 PRs merged 2026-04-01 to 2026-08-02, draw.py seed 20261215 (PRs 1-12 of the draw), blind
+7676	acf0c48a00	[PM-37259] - Update Sso Request Validator (#7676)
+7399	0bb818bc97	[PM-34147] Add GetManyConfirmedAcceptedDetailsByUserAsync to IOrganizationUserRe
+7906	7f4872b5f4	[PM-36965] feat: Add SeederApi scene for migration cohort CSV-export testing (#7
+7637	fdf1abb2f7	[PM-35395] MasterPasswordService Key Management Integration (#7637)
+7393	e758ca2e27	fix(billing): display Phase 2 prices and discount on org subscription page (#739
+8044	36ae5e958f	[PM-36011] feat: add member email change notification email (#8044)
+7872	9acf879c53	[PM-39569][PM-39286] fix: Wait for Stripe test clock before migration grace writ
+8081	c37ec189ab	[PM-38799] Add audit events for the confirm flow. (#8081)
+7417	f8bbd94dce	[PM-31884] Add access control support to Send Controls policy (#7417)
+7980	45a2203936	[PM-40152] feat: Enhance provider seat limit validation messages (#7980)
+7788	f5ec38e3c8	PM-33964 - Resolve defect in premium user licensing (#7788)
+7896	7b36f20e07	[PM-39557] Replace invite link key columns with an opaque Invite blob (#7896)

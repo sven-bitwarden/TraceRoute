@@ -1,0 +1,6 @@
+# confidence: high — a single Admin Quartz job; all changed members are private to OrganizationDeleteTasksJob and reached only from its ExecuteJobAsync (registered in JobsHostedService, git grep at SHA)
+# Changed members: OrganizationDeleteTasksJob.ExecuteJobAsync (claims tasks in a loop within the run budget), DrainTaskAsync (new, the old per-task body; no longer rethrows), LogMissingHandler (new); comments.
+# No controller, command or other job calls the job; IOrganizationDeleteTaskRepository / handlers are unchanged.
+
+# Admin JobsHostedService schedules OrganizationDeleteTasksJob (Quartz)
+entry OrganizationDeleteTasksJob.ExecuteJobAsync  [Quartz job]

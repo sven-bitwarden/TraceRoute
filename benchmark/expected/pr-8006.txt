@@ -1,0 +1,6 @@
+# confidence: high — one new action and its new response model; nothing else references either (git grep at SHA)
+# Changed members: OrganizationsController.GetPrivateKey (new action, GET {orgId}/private-key, behind GenerateInviteLink flag + ManageUsersRequirement),
+#   OrganizationPrivateKeyResponseModel (new response model, returned only by GetPrivateKey). Usings only otherwise.
+
+# --- Api OrganizationsController ([Route("organizations")]) new action
+GET /organizations/{orgId}/private-key  [Api]

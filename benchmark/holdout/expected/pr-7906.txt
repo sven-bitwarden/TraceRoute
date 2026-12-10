@@ -1,0 +1,9 @@
+# confidence: high — one new, self-contained Seeder scene class; nothing names it, it is discovered by the SeederApi AddScenes reflection scan
+# Changed members: MigrationCohortExportScene (new: primary ctor, nested Request, SeedAsync and private helpers), MigrationCohortExportSceneResult (new struct).
+# SeederApi ServiceCollectionExtensions.AddScenes (unchanged) registers every IScene<>/IScene<,> implementation in the Seeder assembly as a keyed IScene;
+#   SceneExecutor.ExecuteAsync resolves GetKeyedService<IScene>(templateName) and calls SeedAsync -> the new scene's SeedAsync.
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync(request.Template) -> keyed IScene.SeedAsync
+POST /seed  [SeederApi]  # dev-only
+# The scene records PlayItem rows so the existing DELETE /seed/{playId} teardown removes its orgs, but no teardown code changed.
+# The scan-based keyed registration is a DI registration: it reaches the callers of IScene (POST /seed above), not SeederApi's startup.

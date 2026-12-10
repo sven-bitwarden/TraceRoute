@@ -173,3 +173,34 @@
 7741	13c5fcebc0	Update EmergencyAccessInviteQuery to return encoded URLs and a JSON object (#774
 7904	dd5c725ab8	[PM-39816] fix: Raise migrated Password Manager seats to cover Secrets Manager s
 8000	a43d029172	[PM-16456] Enhance PreviewOrganizationTaxCommand to support Teams Starter 2023 (
+# draw 13: 30 PRs, 12 merged 2026-08-03 to 2026-12-10 (draw.py seed 20261214, PRs 9-20 of the draw) and 18 merged 2026-04-01 to 2026-08-02 (seed 20261215, PRs 13-30), blind
+8760	8e60348b9a	[PM-45052] - Set reminder fields for invite (#8760)
+8413	0403a48640	 [PM-43790] Fix collection access validation to reject invalid Manage/ReadOnly c
+8328	607c0a1f39	fix: validate encrypted string piece byte lengths (#8328)
+8057	08ca9e1ace	[PM-40866] Fix Teams 2019 organization upgrades to Enterprise (#8057)
+8591	b44955c64e	Let the web vault run the Teams and Slack OAuth flows (#8591)
+8813	ebefe07ad1	[PM-45082] - Reminder Invite Event Log (#8813)
+8329	d9605e5fb9	[PM-42357] fix: Scope collection group and member access to the organization (#8
+8928	c99354027f	PM-34091 - Remove DevicesLastActivityDate feature flag logic (#8928)
+8794	b0aa111b91	[PM-45954] Stop sending empty discounts and tax_exempt in the restart preview (#
+8457	533dafa3da	[PM-40418] feat: add organization plan-change preview endpoint (#8457)
+8309	4a58a9fa2e	fix: claim multiple organization delete tasks per run (#8309)
+8374	53d67bdbe1	[PM-42938] fix: validate collection access when creating a group (#8374)
+8062	57a7ad8b9e	Remove unneeded RequireFeature filter (#8062)
+7798	894df6f33e	Add 3 more Org Scenes (#7798)
+7743	e4017f0fed	Auth/PM-38129 (#7743)
+7868	0a31c4f2c0	[PM-39561] Copy ListResponseModel from Api to HttpExtensions (#7868)
+7458	dcc685da16	[PM-34822] Consistent error response 400 and 404 in Org Integrations controller 
+7890	5e773db396	Auth/PM-39774 - Redirect existing users without org membership back to /login on
+7476	21a7e94dc9	[PM-32073] - Added Bulk Get Org Ability (#7476)
+7874	11130a3edd	[PM-39734] Support Minimal API endpoints in OpenAPI (#7874)
+7560	5289a5fd8c	[PM-34388] Add organization invite link update endpoint (#7560)
+7665	466bf01148	[PM-37064] feat: Add ScheduleBusinessPriceIncrease scheduler entry point (#7665)
+7853	ff815e7be1	[PM-38922] - Adding Problem Details Result (#7853)
+7380	3dd72f6118	[PM-22450] Bump Collection.RevisionDate on edits and access changes (#7380)
+7431	f2141b93d2	[PM-34390] - Fixing Group/Provider User (#7431)
+8006	a5829c5a08	[PM-40523] feat: Add endpoint to return organization private key to admins (#800
+7525	d25553e534	fix(billing): stop 500-retry loop on incomplete_expired subscription transitions
+7397	ea32fd1642	refactor(UsersController): Remove unused feature service and simplify revoke use
+7722	f6be80f0ab	[PM-37170] feat: Add churn-mitigation offer query, command, and API endpoints (#
+7724	7275fefccf	[BEEEP] - Model Binding for Org and Org User Validation (#7724)
