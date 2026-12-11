@@ -756,6 +756,10 @@ Tried and not worth it, or not possible:
   misses left (tuning): #7927 (2, conditional `[JsonIgnore]`, see Open) and #7113 (1, a new enum value reaching actions
   that bind the enum).
   SDK end to end on those outputs: recall 100% (6457/0/7749), mean 18% of exports.
+  A blind relabel of 30 random draw-14 PRs, adjudicated from the code: the labels missed about 3% of items (20 on 5
+  PRs, all fan-outs the labeller stopped short of; the tool found every one) and listed none wrongly, so a "false"
+  route is sometimes a label miss. Open in the brief: a library calling back into the solution (the flag SDK's
+  `IContextBuilder`, `IHttpClientFactory` handler setup): host-wide startup or the code that triggers the library.
 Open, most costly first:
 - **Razor views** (out of scope for now, the user's decision of 2026-12-11: the e2e work targets API endpoints, not
   Admin's or Sso's pages) reach their host's whole suite. Measured then: 88 of 250 tuning PRs select Admin's or Sso's
