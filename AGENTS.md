@@ -575,6 +575,12 @@ Tried and not worth it, or not possible:
   fallback before the implicit callers and lost 51 routes (#8802, #8647); ActionsOnAsync first counted ASP.NET's
   `Controller.Dispose` as an inherited action (#8647: 110 false routes).
 
+- **Methodologies, cache, flags** (2026-12-10, 250 tuning + 50 holdout PRs, rows in `benchmark/README.md`): the
+  methodology refactor scored identically; the cache, once its key stopped covering the C# file list, hit on 65 of
+  300 PRs at a third of the time, but its first two cuts were wrong in ways only a JSON diff against a no-cache run
+  showed (added files dropped, then host projects never hitting). `JOBS=6` is no faster than 4 on this 36 GB machine.
+  `--show-filtered-out` showed the narrowings cut no expected route; `FlagKey` found 11 routes with none false.
+
 Open, most costly first:
 - **Razor views** reach their host's whole suite: a changed `.cshtml`, and a member only a view names. Views could
   map to the actions that render them (`Views/{Controller}/{Action}.cshtml`, `View("Name")`); partials and layouts
