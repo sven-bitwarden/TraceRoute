@@ -9,7 +9,7 @@ namespace TraceRoute.Tracing.Steps;
 /// </summary>
 public sealed class SerializerStep : StepMethodology
 {
-    public override string Description => "A public property code reads is also read where its type is serialized.";
+    public override string Description => "A public property code reads is also read where its type is serialized, and written where it is deserialized.";
 
     public override IReadOnlyCollection<Type> Dependencies => [typeof(CallSitesStep)];
 

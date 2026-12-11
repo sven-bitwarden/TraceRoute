@@ -504,6 +504,36 @@ public class ImpactAnalyzerTests
     }
 
     [Fact]
+    public async Task PropertyCodeReads_IsAlsoWrittenWhereAModelHoldingItsTypeIsDeserialized()
+    {
+        const string before = """
+            namespace Core;
+            public class Metadata { public string Name { get; set; } = ""; }
+            public class ItemData { public System.Guid ItemId { get; set; } public Metadata Metadata { get; set; } = new(); }
+            public class Other { public int Count { get; set; } }
+            public static class Sends
+            {
+                public static string NameOf(Metadata metadata) => metadata.Name;
+                public static System.Guid ItemIdOf(string json) => System.Text.Json.JsonSerializer.Deserialize<ItemData>(json)!.ItemId;
+                public static int CountOf(string json) => System.Text.Json.JsonSerializer.Deserialize<Other>(json)!.Count;
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("public string Name { get; set; } = \"\";", "public string Name { get; set; } = \"none\";"), ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class SendsController : ControllerBase
+            {
+                [HttpGet("name")] public string Name() => Sends.NameOf(null!);
+                [HttpPost("validate")] public System.Guid Validate(string json) => Sends.ItemIdOf(json);
+                [HttpPost("count")] public int Count(string json) => Sends.CountOf(json);
+            }
+            """));
+
+        Assert.Equal(["GET /name", "POST /validate"], RoutesOf(report));
+    }
+
+    [Fact]
     public async Task SerializingWrapper_ReadsWhatItsCallersPass_ConstrainedOrConcrete_ButNotJsonIgnored()
     {
         const string before = """

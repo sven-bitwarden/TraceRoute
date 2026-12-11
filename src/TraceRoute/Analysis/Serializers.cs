@@ -11,13 +11,16 @@ namespace TraceRoute.Analysis;
 /// type of what's serialized. An <c>object</c> or unconstrained <c>T</c> is matched where it comes from instead: a
 /// method that hands its parameter to a serializer (<c>CoreHelpers.ClassToJsonData(object)</c>) serializes what its
 /// callers pass, up to <see cref="WrapperDepth"/> methods out. One that comes from anywhere else isn't matched at all.
+/// Deserializing (<c>Deserialize&lt;T&gt;</c>, <c>DeserializeObject&lt;T&gt;</c>) writes them the same way, matched by
+/// the type it returns (#8538: new properties of a Send's stored item data, deserialized to read its item id).
 /// </summary>
 public sealed class Serializers(References references)
 {
     const int WrapperDepth = 3;
 
     static readonly string[] Names =
-        ["Serialize", "SerializeAsync", "SerializeToUtf8Bytes", "SerializeToElement", "SerializeToDocument", "SerializeToNode", "SerializeObject"];
+        ["Serialize", "SerializeAsync", "SerializeToUtf8Bytes", "SerializeToElement", "SerializeToDocument", "SerializeToNode", "SerializeObject",
+         "Deserialize", "DeserializeAsync", "DeserializeObject"];
 
     /// <param name="Caller">The member that serializes.</param>
     /// <param name="Value">The static type of what it serializes.</param>
@@ -44,8 +47,15 @@ public sealed class Serializers(References references)
             foreach (var call in (await document.GetSyntaxRootAsync(ct))!.DescendantNodes().OfType<InvocationExpressionSyntax>()
                          .Where(c => c.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: var name } && Names.Contains(name)))
             {
-                if (model.GetOperation(call, ct) is IInvocationOperation { TargetMethod.ContainingType.Name: "JsonSerializer" or "JsonConvert" } invocation
-                    && invocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == "value") is { } argument)
+                if (model.GetOperation(call, ct) is not IInvocationOperation { TargetMethod.ContainingType.Name: "JsonSerializer" or "JsonConvert" } invocation)
+                {
+                    continue;
+                }
+                if (invocation.TargetMethod.Name.StartsWith("Deserialize", StringComparison.Ordinal))
+                {
+                    Add(model, call, invocation);
+                }
+                else if (invocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == "value") is { } argument)
                 {
                     Add(model, call, argument.Value);
                 }

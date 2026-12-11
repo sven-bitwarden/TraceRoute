@@ -169,7 +169,9 @@ Order of work:
        only by serializing it). An `object` or unconstrained `T` that's a parameter makes its method a serializer of
        what its callers pass, up to three methods out (`CoreHelpers.ClassToJsonData` <- `Policy.SetDataModel<T>`);
        from anywhere else it matches nothing, or every property change would reach every helper call.
-       `[JsonIgnore]` properties are skipped. Properties nothing calls keep the broader rule above.
+       `[JsonIgnore]` properties are skipped. Properties nothing calls keep the broader rule above. A deserializing call
+       (`Deserialize<T>`, `DeserializeObject<T>`) writes them the same way, matched by the type it returns (2026-12-11, #8538:
+       2 silent misses, new properties of a Send's item data that `ItemIdOf` deserializes).
      - A controller type's callers are the actions an instance can run (`Controllers.ActionsOnAsync`: its own, its
        subclasses', and inherited ones): MVC creates one per request. That's where an `OnActionExecuting` override
        or a property nothing reads ends up.
