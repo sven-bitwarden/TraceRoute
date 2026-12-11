@@ -632,7 +632,10 @@ Tried and not worth it, or not possible:
   `--show-filtered-out` showed the narrowings cut no expected route; `FlagKey` found 11 routes with none false.
 
 Open, most costly first:
-- **Razor views** reach their host's whole suite: a changed `.cshtml`, and a member only a view names. Views could
+- **Razor views** (out of scope for now, the user's decision of 2026-12-11: the e2e work targets API endpoints, not
+  Admin's or Sso's pages) reach their host's whole suite. Measured then: 88 of 250 tuning PRs select Admin's or Sso's
+  suite only through a view, 90 of 99 such entries because a view *links* to an action (`asp-action`), which a
+  one-line rule (no Razor step on actions) would remove; 12 PRs change a `.cshtml`, 5 of them a `_Layout`. Before: a changed `.cshtml`, and a member only a view names. Views could
   map to the actions that render them (`Views/{Controller}/{Action}.cshtml`, `View("Name")`); partials and layouts
   would stay host-wide.
 - **Settings**: an `appsettings*.json` change is host-wide. Its keys could map to the settings properties they bind
