@@ -1184,6 +1184,51 @@ public class ImpactAnalyzerTests
         Assert.Null(impact.Note);
     }
 
+    [Fact]
+    public async Task AJob_RunsFromTheActionThatTriggersItByType()
+    {
+        const string before = """
+            namespace Quartz { public interface IJobExecutionContext { } public interface IJob { Task Execute(IJobExecutionContext context); } }
+            namespace Core
+            {
+                public class Scheduler { public Task ScheduleAsync() => Task.CompletedTask; }
+                public abstract class BaseJob : Quartz.IJob
+                {
+                    public async Task Execute(Quartz.IJobExecutionContext context) => await ExecuteJobAsync(context);
+                    protected abstract Task ExecuteJobAsync(Quartz.IJobExecutionContext context);
+                }
+                public class JobsHostedService { public virtual Task TriggerJobNowAsync<T>() where T : class, Quartz.IJob => Task.CompletedTask; }
+                public class Db { public Task<T?> QueryAsync<T>() where T : class => Task.FromResult<T?>(null); }
+            }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace("ScheduleAsync() => Task.CompletedTask", "ScheduleAsync() => Task.Delay(1)"),
+            ("Billing", "Billing/MigrationJob.cs", """
+                public class MigrationJob(Core.Scheduler scheduler) : Core.BaseJob
+                {
+                    protected override Task ExecuteJobAsync(Quartz.IJobExecutionContext context) => scheduler.ScheduleAsync();
+                }
+                """),
+            ("Billing", "Billing/JobsController.cs", """
+                using Microsoft.AspNetCore.Mvc;
+                [Route("jobs")]
+                public class JobsController(Core.JobsHostedService jobs, Core.Db db) : ControllerBase
+                {
+                    [HttpGet("peek")] public Task<MigrationJob?> Peek() => db.QueryAsync<MigrationJob>(); // names the type, runs nothing
+                    [HttpPost("run/{jobName}")]
+                    public async Task<string> RunJobAsync(string jobName)
+                    {
+                        if (jobName == nameof(MigrationJob)) await jobs.TriggerJobNowAsync<MigrationJob>();
+                        return jobName;
+                    }
+                }
+                """));
+
+        var impact = Assert.Single(report.Impacts, i => i.Change.Display == "Scheduler.ScheduleAsync");
+        Assert.Equal(["MigrationJob.ExecuteJobAsync [Quartz job]"], impact.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}]"));
+        Assert.Equal(["POST /jobs/run/{jobName}"], impact.Routes.Select(r => r.Route.ToString()));
+        Assert.Contains(Methodologies.Get<RunByTypeStep>(), impact.Routes.Single().Needs.Each);
+    }
+
     /// <summary>Analyzes <paramref name="changes"/> in a repository whose database project holds <paramref name="scripts"/>.</summary>
     static async Task<ImpactReport> AnalyzeSqlAsync((string Name, string Script)[] scripts, FileChange[] changes, params (string Project, string Path, string Source)[] sources)
     {
@@ -1692,5 +1737,42 @@ public class ImpactAnalyzerTests
 
         Assert.Equal(["GET /config", "GET /old"], report.Impacts.Single(i => i.Change.Display == "FeatureFlagKeys.Old").Routes.Select(r => r.Route.ToString()).Order());
         Assert.Equal(["GET /max"], report.Impacts.Single(i => i.Change.Display == "Limits.Max").Routes.Select(r => r.Route.ToString()));
+    }
+
+    [Fact]
+    public async Task AConstant_ReachesCodeListingItsTypesFieldsByReflection_NotOtherTypeofs()
+    {
+        const string before = """
+            using System.Linq;
+            using System.Reflection;
+            namespace Core;
+            public static class FeatureFlagKeys
+            {
+                public const string Old = "old";
+                public static string[] GetAllKeys() =>
+                    typeof(FeatureFlagKeys).GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (string)f.GetRawConstantValue()!).ToArray();
+            }
+            public static class Limits
+            {
+                public const int Max = 1;
+                public static string Name() => typeof(Limits).Name;
+            }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class ConfigController : ControllerBase
+            {
+                [HttpGet("config")] public string[] Get() => Core.FeatureFlagKeys.GetAllKeys();
+                [HttpGet("limits")] public string Limits() => Core.Limits.Name();
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("""public const string Old = "old";""", """public const string Old = "old"; public const string New = "new";""").Replace("Max = 1", "Max = 2"),
+            ("Api", "Api/C.cs", controller));
+
+        var added = report.Impacts.Single(i => i.Change.Display == "FeatureFlagKeys.New");
+        Assert.Equal(["GET /config"], added.Routes.Select(r => r.Route.ToString()));
+        Assert.Contains(Methodologies.Get<ReflectedFieldsStep>(), added.Routes.Single().Needs.Each);
+        Assert.Empty(report.Impacts.Single(i => i.Change.Display == "Limits.Max").Routes);
     }
 }
