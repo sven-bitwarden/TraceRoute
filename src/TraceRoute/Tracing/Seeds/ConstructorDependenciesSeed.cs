@@ -24,7 +24,8 @@ public sealed class ConstructorDependenciesSeed : MemberSeed
     /// </summary>
     static bool OnlyChangesDependencies(MemberChange change) => (change.OldNode, change.NewNode) switch
     {
-        (ConstructorDeclarationSyntax or null, ConstructorDeclarationSyntax or null) => Stores(change.OldNode) is { } old && Stores(change.NewNode) is { } @new && Agree(old, @new),
+        (ConstructorDeclarationSyntax or null, ConstructorDeclarationSyntax or null) =>
+            Stores(change.OldNode) is { } old && Stores(change.NewNode) is { } @new && (change.OldNode is not null || @new.Count > 0) && Agree(old, @new),
         (ClassDeclarationSyntax or StructDeclarationSyntax, ClassDeclarationSyntax or StructDeclarationSyntax) =>
             !SyntaxFactory.AreEquivalent(((TypeDeclarationSyntax)change.OldNode).ParameterList, ((TypeDeclarationSyntax)change.NewNode).ParameterList) // not just names binding elsewhere
             && WithoutParameters((TypeDeclarationSyntax)change.OldNode).IsEquivalentTo(WithoutParameters((TypeDeclarationSyntax)change.NewNode))
@@ -38,14 +39,17 @@ public sealed class ConstructorDependenciesSeed : MemberSeed
         field is { Initializer: null or { Value: IdentifierNameSyntax }, Parent.Parent: FieldDeclarationSyntax { AttributeLists.Count: 0 } declaration }
         && !declaration.Modifiers.Any(m => m.IsKind(SyntaxKind.PublicKeyword) || m.IsKind(SyntaxKind.ProtectedKeyword) || m.IsKind(SyntaxKind.InternalKeyword));
 
-    /// <summary>Each parameter's type and where the constructor stores it; null when it does anything else.</summary>
+    /// <summary>
+    /// Each parameter's type and where the constructor stores it; null when it does anything else, or carries an
+    /// attribute (<c>[JsonConstructor]</c>: a serializer calls it, #7845).
+    /// </summary>
     static Dictionary<string, string>? Stores(SyntaxNode? node)
     {
         if (node is not ConstructorDeclarationSyntax constructor)
         {
             return node is null ? [] : null;
         }
-        if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword))
+        if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword) || constructor.AttributeLists.Count > 0)
         {
             return null;
         }

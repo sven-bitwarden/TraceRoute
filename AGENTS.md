@@ -126,7 +126,8 @@ Order of work:
        a class's primary-constructor parameter list, or a private field holding one. It's `ignored`: the members that
        use a new dependency changed too, and a broken registration is DI validation's job (`ValidateOnBuild`, plus
        `AddControllersAsServices` for controllers), not e2e selection's (decided 2026-12-10). A parameter on both sides
-       must keep its type and storage; a declaration whose names only bind elsewhere (a `using` swap) is still traced,
+       must keep its type and storage. An added parameterless constructor, or one with an attribute (`[JsonConstructor]`), isn't one:
+       serializers and `new()` constraints call it (#7845, #9115: 2 silent misses). A declaration whose names only bind elsewhere (a `using` swap) is still traced,
        since its text can't show what moved. Records are left out: their parameters are data.
      - A member the framework calls (implements or overrides a member declared outside the solution, carries a
        runtime attribute other than `[NonAction]`, or follows a convention) has its *type* as a caller. A

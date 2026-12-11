@@ -788,6 +788,24 @@ public class ImpactAnalyzerTests
     }
 
     [Theory]
+    [InlineData("[System.Text.Json.Serialization.JsonConstructor] public ItemResponse() { }")]
+    [InlineData("public ItemResponse() { }")]
+    public async Task ParameterlessOrAttributedConstructorAdded_IsNotADependencyChange_ItReachesItsTypesUses(string constructor)
+    {
+        const string before = """
+            namespace Core;
+            public class ItemService { public void Delete() { } }
+            public class ItemRequest { }
+            public class ItemResponse { public int Count { get; } public ItemResponse(int count) { Count = count; } }
+            """;
+        var controller = ModelsController.Replace("ItemResponse List() => new();", "ItemResponse List() => new(1);");
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("public ItemResponse(int count) { Count = count; }", "public ItemResponse(int count) { Count = count; } " + constructor), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /items"], RoutesOf(report));
+    }
+
+    [Theory]
     [InlineData("UsersController(IRestoreCommand command, IRestoreCommand audit)", new string[0])]
     [InlineData("UsersController(RestoreCommand command)", new[] { "GET /organizations/{orgId}/users/{id}", "PATCH /organizations/{orgId}/users/{id}/restore", "PUT /organizations/{orgId}/users/{id}/restore" })]
     public async Task PrimaryConstructorGainingADependency_ReachesNothing_ChangingOnesTypeReachesTheActions(string constructor, string[] routes)
