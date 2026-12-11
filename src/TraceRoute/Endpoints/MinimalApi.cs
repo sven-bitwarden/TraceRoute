@@ -43,7 +43,8 @@ public static class MinimalApi
 
     /// <summary>
     /// Every route a mapping method maps: its own <c>MapGet</c>/... calls (whatever the handler) and those of the
-    /// mapping methods of the solution it calls (<c>MapGroup("/leases").MapLeaseEndpoints()</c>), up to 8 deep.
+    /// mapping methods of the solution it calls (<c>MapGroup("/leases").MapLeaseEndpoints()</c>), up to 8 deep. A mapper
+    /// that only builds a group and returns it maps what its calling mappers map.
     /// </summary>
     public static async Task<List<Route>> RoutesMappedByAsync(IMethodSymbol mapper, Solution solution, CancellationToken ct)
     {
@@ -78,6 +79,19 @@ public static class MinimalApi
             }
         }
         await VisitAsync(mapper, 0);
+        // A group factory (MapOrganizationScopedGroup) maps nothing itself: its callers map their routes on the group it returns.
+        if (routes.Count == 0 && mapper.ReturnType.Name == "RouteGroupBuilder")
+        {
+            foreach (var location in (await SymbolFinder.FindReferencesAsync(mapper.OriginalDefinition, solution, ct)).SelectMany(r => r.Locations))
+            {
+                var node = (await location.Location.SourceTree!.GetRootAsync(ct)).FindNode(location.Location.SourceSpan, getInnermostNodeForTie: true);
+                if (node.FirstAncestorOrSelf<MethodDeclarationSyntax>() is { } declaration
+                    && (await location.Document.GetSemanticModelAsync(ct))!.GetDeclaredSymbol(declaration, ct) is IMethodSymbol caller && EntryPoint.Kind(caller) == Kind)
+                {
+                    await VisitAsync(caller, 1);
+                }
+            }
+        }
         return [.. routes.Distinct()];
     }
 

@@ -2067,6 +2067,33 @@ public class ImpactAnalyzerTests
             RoutesOf(defaults));
     }
 
+    /// <summary>#9087: a mapper that only builds a group and returns it maps nothing itself; its callers map their routes on that group.</summary>
+    [Fact]
+    public async Task GroupFactoryChange_SelectsTheRoutesItsCallersMapOnTheGroup()
+    {
+        const string before = """
+            namespace Core;
+            public interface IEndpointRouteBuilder { RouteGroupBuilder MapGroup(string prefix); }
+            public interface RouteGroupBuilder : IEndpointRouteBuilder { void MapGet(string template, System.Delegate handler); void WithTags(string tag); }
+            public static class ScopedGroup
+            {
+                public static RouteGroupBuilder MapScopedGroup(this IEndpointRouteBuilder endpoints) { var group = endpoints.MapGroup(""); group.WithTags("a"); return group; }
+            }
+            public static class AEndpoints
+            {
+                public static RouteGroupBuilder MapA(this IEndpointRouteBuilder endpoints) { var group = endpoints.MapScopedGroup(); group.MapGet("a", () => 1); return group; }
+            }
+            public static class BEndpoints
+            {
+                public static RouteGroupBuilder MapB(this IEndpointRouteBuilder endpoints) { var group = endpoints.MapGroup("b"); group.MapGet("", () => 2); return group; }
+            }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace("WithTags(\"a\")", "WithTags(\"b\")"),
+            ("Api", "Api/Startup.cs", "using Core; public class Startup { public void Configure(IEndpointRouteBuilder app) { app.MapGroup(\"/x\").MapA(); app.MapB(); } }"));
+
+        Assert.Equal(["GET /x/a"], RoutesOf(report));
+    }
+
     /// <summary>PAM's library also maps its endpoints for the offline OpenAPI generator: that's no host when an executable maps them.</summary>
     [Fact]
     public async Task MinimalApiRoute_MappedInALibraryAndInAnExecutable_IsTheExecutables()

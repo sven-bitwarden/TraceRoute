@@ -606,7 +606,9 @@ binaries' `main`, `untraced`, `ignored`).
   goes on past an action: most labels list the mapper too (46 of 63). A mapper reached any other way (it changed, or
   code it runs while mapping did: `WithPamDefaults`' endpoint filters, #8118) selects every route it maps
   (`MinimalApi.RoutesMappedByAsync`: its `MapGet`/... calls, whatever the handler, and those of the solution's mapping
-  methods it calls, 8 deep); each route's prefixes come from all its builder's origins, not only this mapper's, so a
+  methods it calls, 8 deep; a mapper that maps nothing and returns its `RouteGroupBuilder`, like
+  `MapOrganizationScopedGroup`, is a group factory: the routes are those its calling mappers map, #9087's 6 silent
+  misses); each route's prefixes come from all its builder's origins, not only this mapper's, so a
   filter on one group selects its sibling groups' routes too (`Hit.OnlyThroughHandlers` tells the two apart). Its template is the call's, after the `MapGroup` prefixes of the
   builder it's called on, followed back through locals, calls that return their receiver (`.WithPamDefaults()`), and
   the callers of a method that takes the builder as a parameter (`IInvocationOperation` puts an extension's receiver
