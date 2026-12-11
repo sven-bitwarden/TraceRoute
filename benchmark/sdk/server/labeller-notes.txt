@@ -1,0 +1,128 @@
+# labeller a, SDK commit ebe0a0590
+# access_requests_api.rs: called only from bitwarden-pam (wasm_export clients; no uniffi wrappers for PAM)
+# cipher_lease_api.rs
+# access_rules_api.rs (set_enabled calls update)
+# leases_api.rs
+# ciphers_api.rs: CiphersClient (bitwarden-vault, wasm_export) has same-named UniFFI wrappers in bitwarden-uniffi/src/vault/ciphers.rs; CipherAdminClient, AttachmentAdminClient: wasm only
+# CipherAdminClient (wasm)
+# Attachments: create_attachment's shared helper rolls back with delete_attachment (non-admin) or delete_attachment_admin (admin), chosen by a literal flag per caller; I list only the branch each caller can take
+# upgrade_attachment calls get_attachment_download_url(None), create_attachment, delete_attachment
+# hand-written (not the generated post_file_for_existing_attachment): upgrade.rs upload_reencrypted, Direct upload type, format!("{}/ciphers/{}/attachment/{}") POST
+# PAM LeasesClient.leased_cipher -> ciphers_api().get_details
+# user-crypto-management: is_user_key_valid_from_api <- internal_should_regenerate_public_key_encryption_key_pair <- two wasm-only exports (the _with_ciphers variant used by key rotation does not fetch ciphers)
+# config_api.rs: FlagsClient::fetch <- Client::load_from_state <- PasswordManagerClient::load_from_state <- bw CLI main only (no export)
+# folders_api.rs: FoldersClient (bitwarden-vault, wasm) + UniFFI wrapper FoldersClient
+# auth_requests_api.rs: send_new_auth_request / complete_auth_request <- AuthClient::login_device / login_device_complete (not exported) <- bw CLI only
+# devices_api.rs: legacy_post_keys_for_tde_registration (flag invite_link_auto_confirm off) <- RegistrationClient.post_keys_for_tde_registration (bitwarden-auth wasm; bitwarden-uniffi RegistrationClient wrapper)
+# import_ciphers_api.rs: pipeline::submit_import (personal or organization by options) <- import_kdbx / import_onepassword / import_onepassword_sso
+# organization_domain_api.rs
+# organization_keys_api.rs
+# organization_users_keys_api.rs: AccountRecoveryAdministratorClient.upgrade_pending_account_recovery_keys (wasm), also run by the
+# encrypted migrator (AccountRecoveryV2UpgradeMigration::run, behind force_upgrade_v2_encryption flag) which is triggered by
+# CryptoSyncHandlerClient.on_sync (cfg wasm) and by EncryptedMigratorUnlockHandler (dyn UnlockHandler, registered only in wasm builds
+# by PasswordManagerClient::new_with_client_tokens) <- on_unlock_handler(Some(method)) <- core initialize_user_crypto
+# <- CryptoClient.initialize_user_crypto, UnlockClient.unlock. UniFFI exports of those two are left out: the handler is never registered there.
+# emergency_access_api.rs: EmergencyAccessClient (bitwarden-emergency-access, wasm only)
+# get_attachment_data: AttachmentsClient::get_emergency_access_attachment_download_url <- get_attachment_download_url(Some(id)); upgrade_attachment passes None so it can't reach it
+# organization_invite_links_api.rs: InviteLinkAdminClient / InviteLinkUserClient (wasm only)
+# organization_users_api.rs
+# put_reset_password_enrollment: AccountRecoveryMemberClient (wasm); RegistrationClient TDE (legacy branch) and JIT password (both branches, enroll_in_account_recovery helper) in bitwarden-auth (wasm) + bitwarden-uniffi RegistrationClient wrappers
+# invite link acceptance: InviteLinkUserClient.accept_and_optionally_confirm (wasm)
+# accounts_api.rs (prelogin / register-finish calls go to the identity crate's AccountsApi: labeller b)
+# api_key: core get_user_api_key <- PlatformClient::get_user_api_key, not exported by either binding
+# get_account_revision_date: SyncClient::needs_sync <- SyncClient::sync; SyncClient is not a wasm/uniffi object, used by bw CLI only
+# post_keys: legacy (flag off) TDE registration
+# post_set_password: legacy (flag off) JIT password registration
+# get_keys: check_key_pair <- both internal_should_regenerate variants; the _with_ciphers one <- key rotation exports
+# accounts_key_management_api.rs
+# get_key_rotation_data: key_rotation::sync::get_key_rotation_data <- three wasm exports in key_rotation/mod.rs, and sync_current_account_data <- both rotation exports
+# regenerate_keys: internal_regenerate_public_key_encryption_key_pair <- regenerate_..._if_needed and the crate-private _with_ciphers variant <- rotation exports
+# Labeller b. SDK commit ebe0a0590. Files: /tmp/label-sdkmap/b/files.txt, plus bitwarden-api-identity and hand-written server requests.
+# APIs in my files with no non-generated reference at all (accessor, trait, module path): plans, policies, provider_*, providers, push,
+# reports, request_sm_access, secret_versions, secrets_manager_events, secrets_manager_porting, security_task, self_hosted_*, service_accounts,
+# settings, slack_integration, sso_cookie_vendor, stripe, teams_integration, trash, user_subscriptions, users. Skipped per brief.
+#
+# == organizations_api
+# OrganizationsApi::get_public_key <- AccountRecoveryMemberClient::fetch_organization_public_key <- get_organization_public_key_fingerprint, enroll_in_account_recovery
+# OrganizationsApi::get_public_key <- InviteLinkUserClient::accept_and_optionally_confirm
+# OrganizationsApi::get_private_key <- InviteLinkAdminClient::make_invite <- create, refresh
+# OrganizationsApi::get_private_key <- AccountRecoveryAdministratorClient::download_wrapped_organization_private_key <- get_or_download_organization_private_key
+#   <- upgrade_page <- upgrade_pending_account_recovery_keys (export) <- AccountRecoveryV2UpgradeMigration::run (EncryptedMigration, wasm-only crate)
+#   <- runner::run_migrations <- Scheduler::spawn_delayed_run <- scheduler::trigger <- EncryptedMigratorClient::trigger_background_migrations
+#   <- EncryptedMigratorUnlockHandler::on_unlock (dyn UnlockHandler, only when method is Some) <- on_unlock_handler <- initialize_user_crypto
+#      <- CryptoClient.initialize_user_crypto, UnlockClient.unlock (reinit_user_crypto passes None: no run, so not listed)
+#   <- CryptoSyncHandlerClient.on_sync (cfg wasm)
+# bitwarden-encrypted-migrator is only a dependency of the wasm build (bitwarden-pm feature "wasm"), so uniffi wrappers of these don't reach it.
+#
+# == pam_access_connector_rotation_attempts_api, pam_access_connector_rotation_jobs_api
+# Only called from bitwarden_license/bitwarden-access-connector (AccessConnectorClient: poll_jobs, claim, get_cipher, put_cipher,
+# report_success, report_failure), which is the access connector binary (bwac): no wasm/uniffi export reaches it.
+#
+# == pam_access_connector_rotation_configs_api (bitwarden-pam rotation/configs.rs, RotationConfigsClient is #[wasm_export])
+# get <- RotationConfigsClient::get, and update (calls self.get first)
+#
+# == pam_access_connector_rotation_target_systems_api (rotation/target_systems.rs TargetSystemsClient; configs.rs verified_target)
+# get_all <- TargetSystemsClient::list, ::existing <- update; RotationConfigsClient::verified_target <- create, update
+# post <- TargetSystemsClient::register <- create
+# put <- put_sealed <- seal_and_finish <- create; update
+#
+# == pam_access_connectors_api (rotation/connectors.rs AccessConnectorsClient)
+#
+# == projects_api, secrets_api: only bitwarden_license/bitwarden-sm calls them (projects/*.rs, secrets/*.rs). No workspace crate
+# depends on bitwarden-sm and it has no wasm/uniffi exports (its consumers are outside this repo), so no export reaches them.
+#
+# == sends_api (bitwarden-send; SendClient and SendReceiveClient are #[wasm_export]; bitwarden-uniffi's SendClient only wraps
+# encrypt/decrypt, so no uniffi export reaches these; bw CLI callers are not exports)
+# access_using_auth <- access::access_send <- SendClient::access_send (deprecated), SendReceiveClient::access_send
+# get_send_file_download_data_using_auth <- access::get_file_download_data <- SendClient/SendReceiveClient::get_file_download_data
+# post <- create::create_send <- SendClient::create
+# renew_file_upload <- SendClient::renew_file_upload_url (export) <- upload_send_file_azure <- upload_send_file (export)
+# delete <- delete::delete_send <- SendClient::delete; delete::retry_pending_deletions <- SendClient::retry_pending_deletions
+# Hand-written (not through SendsApi::post_file_for_existing_send): create_file_send.rs upload_send_file_direct formats
+# "{api base}/sends/{id}/file/{fileId}" and POSTs multipart <- SendClient::upload_send_file (FileUploadType::Direct)
+#
+# == sso_jit_provision_finish_api (bitwarden-auth registration; bitwarden-uniffi RegistrationClient wraps each)
+# finish_jit_provision_for_key_connector <- internal_post_keys_for_key_connector_registration (flag invite_link_auto_confirm branch)
+# finish_jit_provision_for_password <- sso_jit_provision_finish_password <- internal_post_keys_for_jit_password_registration
+# finish_trusted_device <- sso_jit_provision_finish_trusted_device <- internal_post_keys_for_tde_registration
+#
+# == sync_api
+# SyncApi::get <- bitwarden-sync SyncClient::perform_sync <- SyncClient::sync: not exported; reached only through bitwarden-pm's
+#   PasswordManagerClient::sync (not a binding) and the bw CLI. bitwarden-sync is not in the wasm or uniffi bindings.
+# SyncApi::get <- key_rotation::sync::sync_current_account_data <- UserCryptoManagementClient::rotate_user_keys,
+#   ::password_change_and_rotate_user_keys (both #[wasm_export]; no uniffi wrapper)
+#
+# == two_factor_api
+# TwoFactorApi::send_email_login <- core auth::login::send_two_factor_email <- AuthClient::send_two_factor_email (core AuthClient is
+#   not exported; only bw's login_password calls it)
+#
+# == web_authn_api (bitwarden-fido DeviceAuthKeyAuthenticator; wrapped by bitwarden-uniffi ClientDeviceAuthKeyAuthenticator, no wasm export)
+# attestation_options, post <- DeviceAuthKeyAuthenticator::create_device_auth_key
+# delete <- DeviceAuthKeyAuthenticator::unregister_device_auth_key. The uniffi wrapper is a non-pub `async fn` inside a
+# #[uniffi::export] impl: UniFFI exports it anyway (it exports every fn of the impl), so listed.
+#
+# ===== bitwarden-api-identity =====
+# accounts_api: only post_password_prelogin and post_register_finish are called (the identity client's accounts_api()/info_api()
+# accessors share names with bitwarden-api-api's; checked by receiver: no other identity method is called anywhere).
+# info_api (GET /alive) and sso_api: no reference outside the generated crate. GlobalClient::make_identity_client has no caller.
+# post_password_prelogin <- bitwarden-auth LoginClient::get_password_prelogin (export; bitwarden-uniffi LoginClient wraps it)
+# post_password_prelogin <- core auth::login::prelogin <- core AuthClient::prelogin <- core login_password, send_two_factor_email:
+#   core AuthClient isn't exported and these only reach the bw CLI.
+# post_register_finish <- internal_post_keys_for_user_password_registration <- RegistrationClient::post_keys_for_user_password_registration
+#
+# ===== Hand-written requests to the Bitwarden server =====
+# POST {identity}/connect/token:
+#   bitwarden-auth login::api::send_login_request <- LoginClient::login_via_password (export; uniffi LoginClient wraps it)
+#   bitwarden-auth SendAccessClient::request_send_access_token (export) <- SendReceiveClient::request_send_access_token (export)
+#   bitwarden-core auth::api::request::send_identity_connect_request <- Password/ApiToken/AccessToken/AuthRequestToken/RenewToken
+#     requests <- core login_password, login_api_key, login_access_token, complete_auth_request (core AuthClient, not exported:
+#     bw CLI / Secrets Manager only) and renew_pm/sm_token_sdk_managed <- PasswordManagerTokenHandler/SecretsManagerTokenHandler
+#     ::renew_token (token middleware). The bindings build their clients with ClientManagedTokenHandler
+#     (PasswordManagerClient::new_with_client_tokens[_and_certificate]), which never renews, so no export reaches renewal.
+#   bitwarden-access-connector auth::identity::IdentityClient::authenticate: bwac binary only.
+# POST {api}/ciphers/{id}/attachment/{attachmentId} multipart (AttachmentFileUploadType::Direct):
+#   bitwarden-vault attachment_client/upgrade.rs AttachmentsClient::upload_reencrypted <- upgrade_attachment (export; uniffi wraps it)
+# POST {api}/sends/{id}/file/{fileId}: listed in the sends_api section above (SendClient.upload_send_file).
+# Not Bitwarden-server requests, skipped: Azure blob PUTs (send and attachment uploads), PasswordManagerClient.http_get /
+#   Client.http_get (caller-supplied URL), HIBP, username forwarders, 1Password importer, key connector (bitwarden-api-key-connector,
+#   a separate service), Entra/AD integrations of the access connector.
