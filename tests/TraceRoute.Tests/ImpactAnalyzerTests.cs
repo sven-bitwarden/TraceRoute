@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using TraceRoute.Analysis;
 using TraceRoute.Changes;
 using TraceRoute.Endpoints;
@@ -1750,6 +1751,62 @@ public class ImpactAnalyzerTests
             """));
 
         Assert.Equal(routes, string.Join(", ", RoutesOf(report)));
+        Assert.Empty(report.Impacts.SelectMany(i => i.EntryPoints));
+    }
+
+    /// <summary>#8802: a registered <c>AuthorizationHandler&lt;TRequirement&gt;</c> runs where its requirement is used, not on all of Api.</summary>
+    [Fact]
+    public async Task RegisteredAuthorizationHandler_ReachesWhereItsRequirementIsUsed()
+    {
+        var authorization = CSharpCompilation.Create("Microsoft.AspNetCore.Authorization", [CSharpSyntaxTree.ParseText("""
+            using System.Threading.Tasks;
+            namespace Microsoft.AspNetCore.Authorization;
+            public interface IAuthorizationRequirement { }
+            public interface IAuthorizationHandler { Task HandleAsync(object context); }
+            public abstract class AuthorizationHandler<TRequirement> : IAuthorizationHandler where TRequirement : IAuthorizationRequirement
+            {
+                public virtual Task HandleAsync(object context) => Task.CompletedTask;
+                protected abstract Task HandleRequirementAsync(object context, TRequirement requirement);
+            }
+            public interface IAuthorizationService { Task<bool> AuthorizeAsync(object user, IAuthorizationRequirement requirement); }
+            """, cancellationToken: TestContext.Current.CancellationToken)], TestSolution.FrameworkReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        Assert.True(authorization.Emit(image, cancellationToken: TestContext.Current.CancellationToken).Success);
+        const string path = "Core/Changed.cs";
+        const string before = """
+            using System.Threading.Tasks;
+            using Microsoft.AspNetCore.Authorization;
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Core;
+            public class TaskRequirement : IAuthorizationRequirement { }
+            public static class TaskOperations { public static readonly TaskRequirement Create = new(); }
+            public class TaskHandler : AuthorizationHandler<TaskRequirement>
+            {
+                protected override Task HandleRequirementAsync(object context, TaskRequirement requirement) => Task.CompletedTask;
+            }
+            public class CreateTaskCommand(IAuthorizationService auth) { public Task Run() => auth.AuthorizeAsync(null!, TaskOperations.Create); }
+            public static class CoreServices
+            {
+                public static void AddCore(this IServiceCollection services) => services.AddScoped<IAuthorizationHandler, TaskHandler>();
+            }
+            """;
+        var after = before.Replace("=> Task.CompletedTask;\n}", "=> Task.Delay(1);\n}");
+        var solution = TestSolution.Create(("Core", path, before), Host[0], Host[1], ("Core", "Core/Mvc.cs", TestSolution.MvcStubs), ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class TasksController(CreateTaskCommand command) : ControllerBase
+            {
+                [HttpPost("tasks")] public System.Threading.Tasks.Task Create() => command.Run();
+                [HttpGet("other")] public void Other() { }
+            }
+            """));
+        solution = solution.ProjectIds.Aggregate(solution, (s, id) => s.AddMetadataReference(id, MetadataReference.CreateFromImage(image.ToArray())));
+        var analyzer = new ImpactAnalyzer(solution, SolutionLoader.Apply(solution, TestSolution.Root, [new FileVersion(path, after)]), TestSolution.Root, _ => false, maxDepth: 64);
+
+        var report = await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("TaskHandler.HandleRequirementAsync", Assert.Single(report.Impacts).Change.Display);
+        Assert.Equal(["POST /tasks"], RoutesOf(report));
         Assert.Empty(report.Impacts.SelectMany(i => i.EntryPoints));
     }
 

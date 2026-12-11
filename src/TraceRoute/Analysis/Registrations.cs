@@ -100,6 +100,9 @@ public static partial class Registrations
         Around(code, model) is { } service && code.Ancestors()
             .TakeWhile(a => a is not InvocationExpressionSyntax call || ServiceOf(call, model) is null).Any(a => a is LambdaExpressionSyntax) ? service : null;
 
+    /// <summary>Whether a node is in a DI registration call, of any service.</summary>
+    public static bool IsIn(SyntaxNode node, SemanticModel model) => node.Ancestors().OfType<InvocationExpressionSyntax>().Any(call => ServiceOf(call, model) is not null);
+
     /// <summary>The solution's service registered by the nearest registration call around a node.</summary>
     static INamedTypeSymbol? Around(SyntaxNode node, SemanticModel model) =>
         node.Ancestors().OfType<InvocationExpressionSyntax>().Select(call => ServiceOf(call, model)).FirstOrDefault(s => s is not null) is INamedTypeSymbol service

@@ -203,6 +203,15 @@ Order of work:
        know which container a registration fills, so a private one (the Seeder's `services.AddSingleton(_ =>
        deps.LicensingService())`) reaches every caller of the service (#8451: 14 false routes), and reading
        `GlobalSettings` in its factory reaches every reader of it (#7898: 510, in hosts selected whole anyway).
+       An authorization handler's registration (`AddScoped<IAuthorizationHandler, X>()`, `AuthorizationHandlerSite`,
+       2026-12-11) reaches where its requirement type comes from when `X : AuthorizationHandler<TRequirement[, R]>` with
+       a requirement of the solution's: ASP.NET runs every handler on every check, but this one only acts on
+       requirements of its type (`context.Requirements.OfType<TRequirement>()`), so it runs where one is built or read
+       (`SecurityTaskOperations.Create` passed to `AuthorizeAsync`, an `[Authorize<TRequirement>]`), not on every request
+       of its host (#8802). A policy built in startup (`AddPolicy(..., new TRequirement())`) still leads there. A handler
+       implementing `IAuthorizationHandler` itself, or keyed on a framework requirement (`OperationAuthorizationRequirement`),
+       keeps its registration. Only authorization: other framework generic bases aren't dispatched on their type argument
+       (`UserStore : IUserStore<User>` is called by `UserManager`, not where a `User` comes from).
      - Likewise a type found by scanning (`ScanningStep`) for an interface of the solution's with members
        (`IScene`) reaches what calls the interface, not the scanning code in startup. A marker interface, a base
        class or a framework type still leads to the scanning code. (The relabellers read the DI-registration rule this
@@ -432,7 +441,7 @@ binaries' `main`, `untraced`, `ignored`).
   dependency (2026-12-10: the old "runs after" dependencies on seeds and sites only restated the list).
   `Tracing/Methodologies` lists them all (adding one is a class and a line there), orders steps in tiers by their
   dependencies, rejects cycles and cross-kind dependencies, and gives each its `Index`, which is also its bit in
-  `Rules` (64 at most; 55 with the SDK's).
+  `Rules` (64 at most; 56 with the SDK's).
   - **Seeds** (`ImpactAnalyzer.SeedAsync`): per change, in order; the first whose `RunAsync` returns a `SeedResult`
     (starts, ignored, or not traced) decides. The C# ones (`MemberSeed`) form one precedence chain:
     `ConstructorDependencies` → `EfConfiguration` → `ServiceRegistration` → `ControllerDeclaration` →
