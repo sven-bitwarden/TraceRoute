@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using TraceRoute.Analysis;
+using TraceRoute.Endpoints;
 
 namespace TraceRoute.Tracing.Seeds;
 
@@ -15,10 +16,10 @@ public sealed class ServiceRegistrationSeed : MemberSeed
     protected override bool Applies(ChangeContext change) => change.Declared is IMethodSymbol;
 
     public override Task<SeedResult?> RunAsync(ChangeContext change, CancellationToken ct) =>
-        Task.FromResult(RegisteredServices(change.Change, change.Model!) switch
+        Task.FromResult(RegisteredServices(change.Change, change.Model!, out var jobs) switch
         {
             null => null,
-            [] => Ignored("only removes registrations of services that are gone"),
+            [] => Ignored(jobs ? "only registers Quartz jobs or removes services that are gone: no endpoint runs a job" : "only removes registrations of services that are gone"),
             var services => Starts(services.SelectMany(Symbols.CalledOn)),
         });
 
@@ -29,9 +30,11 @@ public sealed class ServiceRegistrationSeed : MemberSeed
     /// implementation of a framework one: #7985's removed authorization handler) adds nothing: the code that called the
     /// service changed too. A changed authorization handler registration stays host-wide, as `LABELLING.md`'s DI rule
     /// says for a service the framework resolves (#7389, #8472), though the handler's code reaches its requirement's routes.
+    /// A Quartz job's registration adds nothing either (<paramref name="jobs"/>): no endpoint runs a job.
     /// </summary>
-    static List<INamedTypeSymbol>? RegisteredServices(MemberChange change, SemanticModel model)
+    static List<INamedTypeSymbol>? RegisteredServices(MemberChange change, SemanticModel model, out bool jobs)
     {
+        jobs = false;
         var statements = change is { OldNode: null } or { NewNode: null } // a whole helper added or removed
             ? (change.OldNode ?? change.NewNode) is MethodDeclarationSyntax { Body: { } body }
                 ? [.. body.Statements.Where(s => s is not ReturnStatementSyntax { Expression: IdentifierNameSyntax }).Select(s => (s, model))]
@@ -50,7 +53,11 @@ public sealed class ServiceRegistrationSeed : MemberSeed
             }
             foreach (var (service, implementation) in registered)
             {
-                if (service is INamedTypeSymbol named && Registrations.IsSolutions(named))
+                if (service is INamedTypeSymbol job && EntryPoint.IsQuartzJob(job))
+                {
+                    jobs = true;
+                }
+                else if (service is INamedTypeSymbol named && Registrations.IsSolutions(named))
                 {
                     services.Add(named);
                 }

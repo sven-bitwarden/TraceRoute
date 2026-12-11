@@ -64,7 +64,7 @@ public static class Methodologies
         ]);
         Narrowings = Ordered<NarrowingMethodology>(
         [
-            new ClosedWorldNarrowing(), new ThisNarrowing(), new TypeParameterNarrowing(), new ReceiverNarrowing(), new ParameterNarrowing(),
+            new ClosedWorldNarrowing(), new ThisNarrowing(), new TypeParameterNarrowing(), new ReceiverNarrowing(), new ParameterNarrowing(), new QuartzJobNarrowing(),
         ]);
         // The SDK's (sdk-internal's Rust): seeds by precedence, as above; steps all run, each on its own.
         RustSeeds = Ordered<RustSeedMethodology>(

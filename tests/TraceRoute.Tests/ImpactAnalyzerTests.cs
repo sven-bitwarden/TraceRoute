@@ -1881,6 +1881,7 @@ public class ImpactAnalyzerTests
                 public static IServiceCollection TryAddScoped<TService, TImplementation>(this IServiceCollection services) where TImplementation : TService => services;
                 public static IServiceCollection AddSingleton<TService, TImplementation>(this IServiceCollection services) where TImplementation : TService => services;
                 public static IServiceCollection AddTransient(this IServiceCollection services, System.Type service, System.Type implementation) => services;
+                public static IServiceCollection AddTransient<TService>(this IServiceCollection services) => services;
                 public static void TryAddEnumerable(this IServiceCollection services, System.Collections.Generic.IEnumerable<ServiceDescriptor> descriptors) { }
             }
             public class ServiceDescriptor { public static ServiceDescriptor Scoped<TService, TImplementation>() where TImplementation : TService => new(); }
@@ -1955,6 +1956,58 @@ public class ImpactAnalyzerTests
         var report = await AnalyzeChangeAsync(before, Services, Host);
 
         Assert.Equal("only removes registrations of services that are gone", Reached(report));
+    }
+
+    /// <summary>The user's decision (2026-12-11): no endpoint runs a Quartz job, so neither its registration nor its code selects tests.</summary>
+    [Theory]
+    [InlineData("services.AddTransient<NightlyJob>();", "only registers Quartz jobs or removes services that are gone: no endpoint runs a job")]
+    [InlineData("services.AddTransient<NightlyJob>(); services.TryAddScoped<IBarCommand, BarCommand>();", "GET /bar, NightlyJob.Execute [Quartz job]")] // the job calls the service
+    public async Task QuartzJobRegistrations_ReachNothing(string added, string reached)
+    {
+        var after = Services.Replace("services.AddScoped<IFooCommand, FooCommand>();", $"services.AddScoped<IFooCommand, FooCommand>(); {added}");
+
+        var report = await AnalyzeWithQuartzAsync(Services + Job, after + Job);
+
+        Assert.Equal(reached, Reached(report));
+    }
+
+    /// <summary>Quartz resolves the job through its registration, so without the rule it reached the startup that registers it.</summary>
+    [Fact]
+    public async Task ChangedQuartzJobType_DoesntReachTheStartupThatRegistersIt()
+    {
+        var before = Services.Replace("services.AddScoped<IFooCommand, FooCommand>();", "services.AddScoped<IFooCommand, FooCommand>(); services.AddTransient<NightlyJob>();") + Job;
+        var after = before.Replace("public void Execute()", "public int Retries { get; set; } public void Execute()"); // reflection reads it: its caller is the job type
+
+        var report = await AnalyzeWithQuartzAsync(before, after);
+        var withoutTheNarrowing = await AnalyzeWithQuartzAsync(before, after, Rules.Of([Methodologies.Get<QuartzJobNarrowing>()]));
+
+        static IEnumerable<string> Entries(ImpactReport report) => Assert.Single(report.Impacts).EntryPoints.Select(e => $"{e.Entry} [{e.Kind}]").Distinct().Order();
+        Assert.Empty(report.Impacts.SelectMany(i => i.Routes));
+        Assert.Empty(Entries(report));
+        Assert.Equal(["a Quartz job: no endpoint runs it: NightlyJob"], report.Impacts.SelectMany(i => i.Ignored).Select(f => f.ToString()));
+        Assert.Empty(report.Impacts.SelectMany(i => i.Untraced));
+        Assert.Equal(["Startup.ConfigureServices [startup]"], Entries(withoutTheNarrowing));
+    }
+
+    const string Job = "\npublic class NightlyJob(IBarCommand bar) : Quartz.IJob { public void Execute() => bar.Run(); }";
+
+    /// <summary>Quartz's <c>IJob</c> comes from a package, as on the server, so the framework resolves the job.</summary>
+    static readonly Lazy<MetadataReference> Quartz = new(() =>
+    {
+        var quartz = CSharpCompilation.Create("Quartz", [CSharpSyntaxTree.ParseText("namespace Quartz; public interface IJob { void Execute(); }")],
+            TestSolution.FrameworkReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        Assert.True(quartz.Emit(image).Success);
+        return MetadataReference.CreateFromImage(image.ToArray());
+    });
+
+    static async Task<ImpactReport> AnalyzeWithQuartzAsync(string before, string after, Rules without = default)
+    {
+        const string path = "Core/Changed.cs";
+        var solution = TestSolution.Create([("Core", path, before), .. Host, ("Core", "Core/Mvc.cs", TestSolution.MvcStubs)]);
+        solution = solution.ProjectIds.Aggregate(solution, (s, id) => s.AddMetadataReference(id, Quartz.Value));
+        var analyzer = new ImpactAnalyzer(solution, SolutionLoader.Apply(solution, TestSolution.Root, [new FileVersion(path, after)]), TestSolution.Root, _ => false, 64, without);
+        return await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
     }
 
     [Fact]

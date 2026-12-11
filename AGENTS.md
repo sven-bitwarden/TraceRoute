@@ -488,6 +488,12 @@ binaries' `main`, `untraced`, `ignored`).
   (generic calls constrained to what the framework runs the type as) found 1 and added 12 false. Entry points don't
   step to their type (`StepContext.OwnerOfMember` is null for them), so nothing else reaches it.
 
+- **Quartz jobs reach nothing** (the user's decision, 2026-12-11, `LABELLING.md`): no endpoint runs a job, so a job's
+  code and its registration select no tests. `QuartzJobNarrowing` drops every step from a job type to its callers (its
+  registration, since Quartz resolves it, and so the registering startup, host-wide), and the type becomes an `ignored`
+  dead end ("a Quartz job: no endpoint runs it"). A walk only gets there without passing the job's `Execute` entry (a
+  property only reflection reads); otherwise the entry hid the startup already. `ServiceRegistrationSeed` skips a job's registration (`AddTransient<AliveJob>()`), so a change
+  that only registers jobs is `ignored`. The job's own `Quartz job` entry is still reported; `score.py` doesn't score it.
 - **Every route records the methodologies that found it** (2026-12-10, `Tracing/Rules`). Each step of the walk is
   tagged with the methodology that made it (`Call`, `Dispatch`, `Serializer`, `Registration`...), and each change's
   start with its seed (`ChangedMember`, `Sql`, `ProjectFile`...). The walk keeps every step, not just the first parent,
@@ -503,7 +509,7 @@ binaries' `main`, `untraced`, `ignored`).
   dependency (2026-12-10: the old "runs after" dependencies on seeds and sites only restated the list).
   `Tracing/Methodologies` lists them all (adding one is a class and a line there), orders steps in tiers by their
   dependencies, rejects cycles and cross-kind dependencies, and gives each its `Index`, which is also its bit in
-  `Rules` (64 at most; 61 with the SDK's).
+  `Rules` (64 at most; 62 with the SDK's).
   - **Seeds** (`ImpactAnalyzer.SeedAsync`): per change, in order; the first whose `RunAsync` returns a `SeedResult`
     (starts, ignored, or not traced) decides. The C# ones (`MemberSeed`) form one precedence chain:
     `ConstructorDependencies` → `EfConfiguration` → `ServiceRegistration` → `ControllerDeclaration` →

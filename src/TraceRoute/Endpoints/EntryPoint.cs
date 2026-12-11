@@ -48,13 +48,16 @@ public static class EntryPoint
             return null; // a helper: traced on to whatever calls it
         }
         var interfaces = type.AllInterfaces;
-        return interfaces.Any(i => i.Name == "IJob") ? "Quartz job"
+        return IsQuartzJob(type) ? "Quartz job"
             // the host only calls what a hosted service implements: a public helper is traced on (#8640: ProcessQueueMessageAsync hid StartAsync)
             : interfaces.Any(i => i.Name == "IHostedService") ? (Symbols.Contracts(method).Any() ? "hosted service" : null)
             : interfaces.Any(i => i.ContainingNamespace.ToDisplayString().StartsWith("Duende.IdentityServer", StringComparison.Ordinal)) ? "IdentityServer"
             : Symbols.SelfAndBases(type).Any(t => t.Name == "Hub") ? "SignalR hub"
             : null;
     }
+
+    /// <summary>A Quartz job: it implements <c>IJob</c>, matched by name like the other entry kinds.</summary>
+    public static bool IsQuartzJob(INamedTypeSymbol type) => type.AllInterfaces.Any(i => i.Name == "IJob");
 
     static bool MapsEndpoints(ISymbol member) =>
         member.DeclaringSyntaxReferences

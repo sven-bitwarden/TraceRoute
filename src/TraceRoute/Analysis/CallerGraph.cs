@@ -123,6 +123,10 @@ public sealed class CallerGraph(
                 {
                     deadEnds.Add(DeadEndOf(node.Symbol));
                 }
+                else if (toCallers.Count == 0 && node.Symbol is INamedTypeSymbol type && EntryPoint.IsQuartzJob(type)) // QuartzJobNarrowing
+                {
+                    deadEnds.Add(new(node.Symbol, "a Quartz job: no endpoint runs it", Ignored: true));
+                }
                 foreach (var step in toCallers)
                 {
                     (CollectionsMarshal.GetValueRefOrAddDefault(steps, step.Node, out _) ??= []).Add((node, step));
