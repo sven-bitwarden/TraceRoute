@@ -68,6 +68,8 @@ public sealed class CallerGraph(
 
     public Serializers Serializers => field ??= new(References);
 
+    public AutoMapperMaps AutoMapperMaps => field ??= new(solution, References);
+
     public MethodologyTimings Timings { get; } = timings ?? new();
 
     /// <summary>
@@ -338,6 +340,7 @@ public sealed class CallerGraph(
         INamedTypeSymbol type when !Discoverable(type) => new(symbol, "nothing names its type, and reflection has nothing to find it by", Ignored: true),
         INamedTypeSymbol => new(symbol, "nothing in code names its type (created by reflection?)", Ignored: false),
         IMethodSymbol { MethodKind: MethodKind.Constructor } when Symbols.IsAttribute(symbol.ContainingType) => new(symbol, "nothing applies the attribute", Ignored: true),
+        IMethodSymbol when AutoMapperMaps.IsProfileConstructor(symbol) => new(symbol, "nothing maps the AutoMapper profile's types", Ignored: true),
         IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation } => References.ViewsNaming(symbol.Name).Any()
             ? new(symbol, "named in a Razor view", Ignored: false)
             : new(symbol, "nothing calls it", Ignored: true),

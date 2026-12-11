@@ -280,6 +280,13 @@ Order of work:
      `System`'s own, like `IEquatable<T>`, nor a marker like `IAuthorizationRequirement`). Unused requests, responses
      and requirements are dead code (#8108, #8124, #8507, #8630, #8647). Otherwise it, and a constructor or event with
      no callers, is `untraced`.
+   - **AutoMapper profiles** (`AutoMapperStep`, `Analysis/AutoMapperMaps`, 2026-12-11): a `Profile`'s constructor runs
+     where code maps a type of its `CreateMap<TSource, TDestination>` calls (`IMapper.Map`, `ProjectTo`; type arguments,
+     generic arguments and the source argument's type), not where `AddAutoMapper` scans for it. A map on a generic class's
+     own type parameter (`Repository<T, TEntity, TId>.CreateAsync`'s `Map<TEntity>`) is the member as the subclasses that
+     pass a mapped type see it. A profile whose types nothing maps is `ignored`. Before, every profile constructor was an
+     `untraced` dead end: 6 of 400 tuning PRs widened on new or moved EF entities (#8002, #8411, #8427, #8584, #8637, #7644),
+     and a new EF navigation property, which only its profile names, stopped there too.
    - **Scanning**: a type nothing names whose base or interface from the solution is named in `typeof` or a generic
      method's type argument is found by scanning there (SeederApi's `typeof(IScene<>)`), so the code at those sites is
      its caller (`ScanningStep`), usually startup, so the host's entry. A scene change used to widen
@@ -469,7 +476,7 @@ binaries' `main`, `untraced`, `ignored`).
   dependency (2026-12-10: the old "runs after" dependencies on seeds and sites only restated the list).
   `Tracing/Methodologies` lists them all (adding one is a class and a line there), orders steps in tiers by their
   dependencies, rejects cycles and cross-kind dependencies, and gives each its `Index`, which is also its bit in
-  `Rules` (64 at most; 59 with the SDK's).
+  `Rules` (64 at most; 60 with the SDK's).
   - **Seeds** (`ImpactAnalyzer.SeedAsync`): per change, in order; the first whose `RunAsync` returns a `SeedResult`
     (starts, ignored, or not traced) decides. The C# ones (`MemberSeed`) form one precedence chain:
     `ConstructorDependencies` → `EfConfiguration` → `ServiceRegistration` → `ControllerDeclaration` →

@@ -533,6 +533,48 @@ public class ImpactAnalyzerTests
         Assert.Equal(["GET /name", "POST /validate"], RoutesOf(report));
     }
 
+    [Theory]
+    [InlineData("ItemProfile() { CreateMap<Item, EfItem>(); }", "ItemProfile() { CreateMap<Item, EfItem>().ReverseMap(); }", new[] { "GET /items", "POST /items" }, null)]
+    [InlineData("UnusedProfile() { CreateMap<Unused, EfUnused>(); }", "UnusedProfile() { CreateMap<Unused, EfUnused>().ReverseMap(); }", new string[0], "nothing maps the AutoMapper profile's types")]
+    public async Task AutoMapperProfile_ReachesWhatMapsItsTypes_AGenericBaseAsTheSubclassesPassingThemSeeIt(string profile, string changed, string[] routes, string? ignored)
+    {
+        const string before = """
+            namespace AutoMapper
+            {
+                public interface IMappingExpression<TSource, TDestination> { IMappingExpression<TDestination, TSource> ReverseMap(); }
+                public class Profile { protected IMappingExpression<TSource, TDestination> CreateMap<TSource, TDestination>() => null!; }
+                public interface IMapper { TDestination Map<TDestination>(object source); }
+            }
+            namespace Core
+            {
+                using AutoMapper;
+                using System.Collections.Generic;
+                public class Item { } public class EfItem : Item { }
+                public class Other { } public class EfOther : Other { }
+                public class Unused { } public class EfUnused : Unused { }
+                public class ItemProfile : Profile { public ItemProfile() { CreateMap<Item, EfItem>(); } }
+                public class OtherProfile : Profile { public OtherProfile() { CreateMap<Other, EfOther>(); } }
+                public class UnusedProfile : Profile { public UnusedProfile() { CreateMap<Unused, EfUnused>(); } }
+                public abstract class Repository<T, TEntity>(IMapper mapper) { public TEntity Create(T obj) => mapper.Map<TEntity>(obj!); }
+                public class ItemRepository(IMapper mapper) : Repository<Item, EfItem>(mapper) { public List<Item> All() => mapper.Map<List<Item>>(new List<EfItem>()); }
+                public class OtherRepository(IMapper mapper) : Repository<Other, EfOther>(mapper) { }
+            }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace(profile, changed), ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class ItemsController(ItemRepository items, OtherRepository others) : ControllerBase
+            {
+                [HttpPost("items")] public void Create() => items.Create(new Item());
+                [HttpGet("items")] public object List() => items.All();
+                [HttpPost("others")] public void CreateOther() => others.Create(new Other());
+            }
+            """));
+
+        Assert.Equal(routes, RoutesOf(report));
+        Assert.Equal(ignored, report.Impacts.SelectMany(i => i.Ignored).SingleOrDefault()?.Reason);
+    }
+
     [Fact]
     public async Task SerializingWrapper_ReadsWhatItsCallersPass_ConstrainedOrConcrete_ButNotJsonIgnored()
     {
