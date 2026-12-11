@@ -36,6 +36,7 @@ public static class Methodologies
             // A changed file that isn't C#.
             new SqlSeed(),
             new MailTemplateSeed(),
+            new ProjectReferencesSeed(),
             new ProjectFileSeed(),
         ]);
         var steps = Ordered<StepMethodology>(

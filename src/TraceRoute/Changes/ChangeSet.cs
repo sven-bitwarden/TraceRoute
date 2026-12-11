@@ -3,8 +3,8 @@ using TraceRoute.Analysis;
 namespace TraceRoute.Changes;
 
 /// <summary>
-/// A changed file. Paths are repo-relative; a null path/text means the file doesn't exist on that side. Files that are
-/// neither C# nor SQL carry no text: only their path is traced.
+/// A changed file. Paths are repo-relative; a null path/text means the file doesn't exist on that side. Other files
+/// than C#, SQL, project and lock files carry no text: only their path is traced.
 /// </summary>
 public sealed record FileChange(string? OldPath, string? NewPath, string? OldText, string? NewText)
 {
@@ -14,10 +14,10 @@ public sealed record FileChange(string? OldPath, string? NewPath, string? OldTex
 /// <summary>The content a file must have for the loaded solution to represent one side of the change. Null text removes it.</summary>
 public sealed record FileVersion(string Path, string? Text);
 
-/// <param name="Files">Changed C# and SQL files with both sides' text.</param>
+/// <param name="Files">Changed C#, SQL, project and lock files with both sides' text.</param>
 /// <param name="BaseOverlay">Edits that turn the working tree's solution into the base side.</param>
 /// <param name="HeadOverlay">Edits that turn the working tree's solution into the head side.</param>
-/// <param name="Others">Changed files that are neither C# nor SQL, by path.</param>
+/// <param name="Others">Other changed files, by path.</param>
 /// <param name="Unreadable">Changed C# files whose two sides couldn't be reconstructed, so they aren't analyzed.</param>
 public sealed record ChangeSet(
     IReadOnlyList<FileChange> Files,
@@ -150,7 +150,11 @@ public sealed record ChangeSet(
 
     public static bool IsSql(string path) => path.EndsWith(".sql", StringComparison.OrdinalIgnoreCase);
 
-    static bool IsTraced(string path) => IsCSharp(path) || IsSql(path);
+    /// <summary>A project or NuGet lock file: read with its text, since what changed in it decides what it reaches.</summary>
+    public static bool IsBuildFile(string path) =>
+        path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || System.IO.Path.GetFileName(path).Equals("packages.lock.json", StringComparison.OrdinalIgnoreCase);
+
+    static bool IsTraced(string path) => IsCSharp(path) || IsSql(path) || IsBuildFile(path);
 
     /// <summary>
     /// Why a changed file that isn't code can't change what the server does: documentation, repository tooling (dot

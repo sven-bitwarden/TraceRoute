@@ -2176,6 +2176,45 @@ public class ImpactAnalyzerTests
                 .Order(StringComparer.Ordinal));
     }
 
+    const string Project = """
+        <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup><Nullable>enable</Nullable></PropertyGroup>
+          <ItemGroup>
+            <PackageReference Include="Azure.Storage.Blobs" Version="12.1.0" />
+          </ItemGroup>
+        </Project>
+        """;
+
+    const string Lock = """{ "version": 1, "dependencies": { "net10.0": { "Azure.Core": { "type": "Transitive", "resolved": "1.40.0" }, "Core": { "type": "Project" } } } }""";
+
+    /// <summary>
+    /// Rules of 2026-12-11: a project file that only adds or removes references, or a lock file that only adds or removes
+    /// packages, reaches nothing (#7853, #7976, #8969: half of every suite before); a lock file whose package resolves to
+    /// another version reaches its own executable, and a library's reaches nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("Core/Core.csproj", Project, "<ItemGroup>", "<ItemGroup>\n    <ProjectReference Include=\"..\\Data\\Data.csproj\" />\n    <!-- data access -->", "only adds or removes references: the code that uses them is traced")]
+    [InlineData("Core/Core.csproj", Project, "Version=\"12.1.0\"", "Version=\"12.2.0\"", "Program.Main")]
+    [InlineData("Core/Core.csproj", Project, "<Nullable>enable</Nullable>", "<Nullable>disable</Nullable>", "Program.Main")]
+    [InlineData("Api/packages.lock.json", Lock, "\"Core\":", "\"Azure.Identity\": { \"type\": \"Transitive\", \"resolved\": \"1.2.0\" }, \"Core\":", "only adds or removes packages: the code that uses them is traced")]
+    [InlineData("Api/packages.lock.json", Lock, "1.40.0", "1.41.0", "Program.Main")]
+    [InlineData("Core/packages.lock.json", Lock, "1.40.0", "1.41.0", "a library's lock file: each executable's own lock file lists the versions it runs")]
+    public async Task ProjectOrLockFileChange_ReachesItsExecutables_UnlessItOnlyAddsOrRemovesReferences(string path, string before, string change, string changed, string reached)
+    {
+        var solution = TestSolution.Create(
+            ("Core", "Core/Core.cs", "namespace Core; public static class C { }"),
+            ("Api", "Api/Program.cs", "public static class Program { public static void Main() { } }"));
+        var api = solution.Projects.Single(p => p.Name == "Api");
+        solution = solution.WithProjectCompilationOptions(api.Id, api.CompilationOptions!.WithOutputKind(OutputKind.ConsoleApplication));
+        var analyzer = new ImpactAnalyzer(solution, solution, TestSolution.Root, _ => false, maxDepth: 64);
+        Assert.Contains(change, before);
+
+        var report = await analyzer.AnalyzeAsync([new FileChange(path, path, before, before.Replace(change, changed))], TextWriter.Null, TestContext.Current.CancellationToken);
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal(reached, impact.EntryPoints.Count > 0 ? string.Join(", ", impact.EntryPoints.Select(e => e.Entry)) : impact.Ignored.Single().Reason);
+    }
+
     [Fact]
     public async Task MemberOnlyAViewNames_ReachesTheExecutablesThatRenderTheView()
     {

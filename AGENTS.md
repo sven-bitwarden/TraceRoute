@@ -483,7 +483,7 @@ binaries' `main`, `untraced`, `ignored`).
   dependency (2026-12-10: the old "runs after" dependencies on seeds and sites only restated the list).
   `Tracing/Methodologies` lists them all (adding one is a class and a line there), orders steps in tiers by their
   dependencies, rejects cycles and cross-kind dependencies, and gives each its `Index`, which is also its bit in
-  `Rules` (64 at most; 60 with the SDK's).
+  `Rules` (64 at most; 61 with the SDK's).
   - **Seeds** (`ImpactAnalyzer.SeedAsync`): per change, in order; the first whose `RunAsync` returns a `SeedResult`
     (starts, ignored, or not traced) decides. The C# ones (`MemberSeed`) form one precedence chain:
     `ConstructorDependencies` → `EfConfiguration` → `ServiceRegistration` → `ControllerDeclaration` →
@@ -588,7 +588,16 @@ binaries' `main`, `untraced`, `ignored`).
   convention); nothing naming it is `untraced`, since a computed name would be missed. Anything else in a loaded
   project (`.csproj`, `packages.lock.json`, `appsettings*.json`, `.cshtml`, fixtures) reaches the `Main` of every
   executable that is or includes the project (`Analysis/Hosts`): a startup entry, so `hosts`-wide. None of them
-  includes it: `ignored`. Outside every project (`Directory.Build.props`, `global.json`): `untraced`. The server
+  includes it: `ignored`. Outside every project (`Directory.Build.props`, `global.json`): `untraced`.
+  Project and lock files come with their text (`ChangeSet.IsBuildFile`) for `ProjectReferencesSeed` (2026-12-11, the
+  user's decision, `LABELLING.md`): a `.csproj` change that only adds or removes `ProjectReference`, `PackageReference`,
+  `FrameworkReference` or `InternalsVisibleTo` items, or comments, is `ignored` (a reference only loads code when
+  something calls it, and that code is traced); a `packages.lock.json` reaches its own executable only when a package it
+  had resolves to another version (the same rule as `Cargo.lock`'s), and a library's lock file is `ignored`, since each
+  executable's lock file lists what it runs. Anything else (a version, a property, the `Sdk`) stays host-wide. Before,
+  13 tuning PRs selected about half of every suite for a new library reference (#7853, #7976, #7983, #8066, #8969).
+  Not handled: a package added with code that runs uncalled (a source generator's `[ModuleInitializer]`, a hosting
+  startup assembly, MSBuild targets); the server has none. The server
   pins package versions in each `.csproj`, so a Renovate bump is a project file change; there's no
   `Directory.Packages.props` to map package by package.
 - **The JSON never drops a gap** (`Output/JsonReport`). `untraced` gets: non-C# files outside any project, C# files whose sides
