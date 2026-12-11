@@ -415,8 +415,8 @@ binaries' `main`, `untraced`, `ignored`).
   routes, plus every operation of a host it selects whole (a startup entry: `hosts`), plus `POST /connect/token` for an
   IdentityServer entry of Identity (validators, grant validators, the profile service all run in the token
   request). Before, only `endpoints` went through, so a whole-host selection selected no SDK export: on the 250 tuning
-  PRs, 2,955 of 3,372 missed exports (labels in `benchmark/sdk/server`). Minimal-API routes aren't built (see Open), so a
-  PAM change reaches the SDK only through a whole host.
+  PRs, 2,955 of 3,372 missed exports (labels in `benchmark/sdk/server`). PAM's clients
+  reach the server through minimal-API routes (see Pipeline), which the tool builds since the same day.
 - **Non-Rust files**: `Cargo.toml`/`Cargo.lock` (`Cargo`): a dependency's version or features reach every item of the
   crates using it. In the lock file, a workspace crate is reached when a package in its closure is *replaced* (a
   version or source gone and a new one of that name). New packages, extra versions pulled in beside the old one, and
