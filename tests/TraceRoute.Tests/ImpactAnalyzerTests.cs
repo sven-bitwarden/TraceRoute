@@ -1865,6 +1865,7 @@ public class ImpactAnalyzerTests
     [Theory]
     [InlineData("=> Task.CompletedTask;\n}", "=> Task.Delay(1);\n}", "TaskHandler.HandleRequirementAsync")]
     [InlineData("services.AddScoped<IAuthorizationHandler, TaskHandler>();", "services.TryAddEnumerable([ServiceDescriptor.Scoped<IAuthorizationHandler, TaskHandler>()]);", "CoreServices.AddCore")]
+    [InlineData(" services.TryAddEnumerable([ServiceDescriptor.Scoped<IAuthorizationHandler, GoneHandler>()]); }\n}\npublic class GoneHandler : TaskHandler { protected override Task HandleRequirementAsync(object context, TaskRequirement requirement) => Task.Delay(2); }", " }\n}", "GoneHandler.HandleRequirementAsync")] // a removed handler, not its registration's removal, reaches the requirement
     public async Task RegisteredAuthorizationHandler_ReachesWhereItsRequirementIsUsed(string change, string changed, string member)
     {
         var authorization = CSharpCompilation.Create("Microsoft.AspNetCore.Authorization", [CSharpSyntaxTree.ParseText("""
@@ -1896,8 +1897,9 @@ public class ImpactAnalyzerTests
             public class CreateTaskCommand(IAuthorizationService auth) { public Task Run() => auth.AuthorizeAsync(null!, TaskOperations.Create); }
             public static class CoreServices
             {
-                public static void AddCore(this IServiceCollection services) { services.AddScoped<IAuthorizationHandler, TaskHandler>(); }
+                public static void AddCore(this IServiceCollection services) { services.AddScoped<IAuthorizationHandler, TaskHandler>(); services.TryAddEnumerable([ServiceDescriptor.Scoped<IAuthorizationHandler, GoneHandler>()]); }
             }
+            public class GoneHandler : TaskHandler { protected override Task HandleRequirementAsync(object context, TaskRequirement requirement) => Task.Delay(2); }
             """;
         var after = before.Replace(change, changed);
         var solution = TestSolution.Create(("Core", path, before), Host[0], Host[1], ("Core", "Core/Mvc.cs", TestSolution.MvcStubs), ("Api", "Api/C.cs", """
@@ -1914,7 +1916,7 @@ public class ImpactAnalyzerTests
 
         var report = await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
 
-        Assert.Equal(member, Assert.Single(report.Impacts).Change.Display);
+        Assert.Contains(member, report.Impacts.Select(i => i.Change.Display));
         Assert.Equal(["POST /tasks"], RoutesOf(report));
         Assert.Empty(report.Impacts.SelectMany(i => i.EntryPoints));
     }

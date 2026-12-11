@@ -25,8 +25,9 @@ public sealed class ServiceRegistrationSeed : MemberSeed
     /// <summary>
     /// The services a method's changed statements register (all of them, for a method added or removed whole), when each
     /// statement it adds or removes is a DI registration, or a call to a helper that only registers, of a service of the solution's: what calls those services is what the change affects, not every request to the
-    /// hosts that run the method. Null otherwise. A removed registration of a type that's gone adds nothing: the code
-    /// that called the service changed too. An authorization handler's registration starts from its requirement type
+    /// hosts that run the method. Null otherwise. A removed registration of a type that's gone (the service, or the
+    /// implementation of a framework one: #7985's removed authorization handler) adds nothing: the code that called the
+    /// service changed too. An authorization handler's registration starts from its requirement type
     /// (see <c>AuthorizationHandlerSite</c>).
     /// </summary>
     static List<INamedTypeSymbol>? RegisteredServices(MemberChange change, SemanticModel model)
@@ -57,7 +58,7 @@ public sealed class ServiceRegistrationSeed : MemberSeed
                 {
                     services.Add(requirement);
                 }
-                else if (service is not { TypeKind: TypeKind.Error } || !statementModel.IsSpeculativeSemanticModel)
+                else if (service is not { TypeKind: TypeKind.Error } && implementation is not { TypeKind: TypeKind.Error } || !statementModel.IsSpeculativeSemanticModel)
                 {
                     return null;
                 }
