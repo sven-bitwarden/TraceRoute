@@ -245,8 +245,7 @@ Order of work:
      A changed authorization handler registration (`IAuthorizationHandler`) stays host-wide, as `LABELLING.md`'s rule for
      a service the framework resolves says: #7389 and #8472 label `Startup.ConfigureServices`. A cut that started it from
      the handler's requirement type, as `AuthorizationHandlerSite` does for the handler's code, lost those two entries and
-     was reverted (2026-12-11). #7985 and #8343's labels list no startup for the same kind of change, so the labels
-     disagree; the user decides which convention holds.
+     was reverted (2026-12-11). #7985's and #8343's labels, which left startup out, were changed to the rule.
      On the tuning set this was the largest single cause of host-wide selections (174 of 449 host-wide entries;
      #9025's two `TryAddScoped` lines selected six hosts' whole suites for one new action).
      - A type with none of those origins and no implicit callers (no framework generic base) comes from wherever
