@@ -147,7 +147,7 @@ public class ImpactAnalyzerTests
     static async Task<ImpactReport> AnalyzeChangeAsync(int maxDepth, Rules without, string before, string after, params (string Project, string Path, string Source)[] others)
     {
         const string path = "Core/Changed.cs";
-        var baseSolution = TestSolution.Create([("Core", path, before), .. others, ("Api", "Api/Mvc.cs", TestSolution.MvcStubs)]);
+        var baseSolution = TestSolution.Create([("Core", path, before), .. others, ("Core", "Core/Mvc.cs", TestSolution.MvcStubs)]); // Core sees ASP.NET, as in a real server
         var headSolution = SolutionLoader.Apply(baseSolution, TestSolution.Root, [new FileVersion(path, after)]);
         var analyzer = new ImpactAnalyzer(baseSolution, headSolution, TestSolution.Root, _ => false, maxDepth, without);
         return await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);

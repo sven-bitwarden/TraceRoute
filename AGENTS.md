@@ -602,3 +602,10 @@ Open, most costly first:
   branch's real base. The first litmus attempt traced 626 files by mistake.
 - In tests, the head solution must be overlaid (`SolutionLoader.Apply`). The analyzer reads each side from its
   solution's documents and only falls back to the `FileChange` text for files outside the solution.
+- **A project's types can reach another project as retargeting symbols.** When tests run in parallel and share one
+  set of framework references, Roslyn sometimes gives Api's compilation a `RetargetingAssemblySymbol` for Core. Its
+  locations stay in source, but its attributes lose `ApplicationSyntaxReference`, so `Controllers.Template`'s
+  syntax fallback for an attribute whose type didn't bind finds nothing. `BaseControllerDeclarationChange_...` lost
+  its `[Route("billing")]` prefix in about half of full-suite runs because Core couldn't see the MVC stubs. The test
+  helper now puts the stubs in Core, as in a real server. Bound attributes keep their arguments through retargeting.
+  Don't compare a symbol from one project's compilation with `==` against one from another's.
