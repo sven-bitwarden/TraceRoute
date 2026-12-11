@@ -1,4 +1,5 @@
 # confidence: high — response-model change (Data now raw JSON string via RawJsonConverter); every construction/return of the three models enumerated by grep at a12937ce9f
+# changed 2026-12-11: Swagger generation reaches the Swagger document, not startup (the user's decision, Swagger rule of 2026-12-11); prompted by TraceRoute's output: no
 # Changed members: Api PolicyResponseModel (ctor, Data type + [JsonConverter]), PolicyStatusResponseModel (ctor, Data), Public PolicyResponseModel (ctor, new Data),
 #   RawJsonConverter (new; used only through the [JsonConverter] attributes above, i.e. on serialization), RawJsonSchemaFilter (new) + SwaggerGenOptionsExt.InitializeSwaggerFilters.
 
@@ -27,5 +28,5 @@ GET /sync  [Api]
 
 # --- Swagger schema filter registration (InitializeSwaggerFilters -> SchemaFilter<RawJsonSchemaFilter>) ---
 # Api: Startup.ConfigureServices -> AddSwaggerGen (Api/Utilities/ServiceCollectionExtensions) -> InitializeSwaggerFilters; Identity: Startup.ConfigureServices -> InitializeSwaggerFilters
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Identity]
+entry GET /specs/{documentName}/swagger.json  [Swagger document, Api]
+entry GET /swagger/{documentName}/swagger.json  [Swagger document, Identity]

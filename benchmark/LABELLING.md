@@ -60,6 +60,12 @@ if *some* request to it can execute the changed code. Follow:
   options, authentication or MVC setup, a call to another registration helper (`services.AddPolicyServices()`), a
   statement that isn't a registration, or a service only the framework resolves (its service type is the framework's:
   `IHostedService`, `IStartupFilter`, `IConfigureOptions<T>`, Identity's and IdentityServer's interfaces, Quartz jobs).
+- **Swagger generation** (rule since 2026-12-11, the user's decision): code that only `AddSwaggerGen`'s configure lambda
+  runs (`SwaggerGenOptions` setup: filters it registers, `InitializeSwaggerFilters`, servers, operation ids) runs when the
+  host builds its OpenAPI document, so it reaches that host's Swagger document entry, **not** its startup:
+  `entry GET /specs/{documentName}/swagger.json  [Swagger document, Api]`, `entry GET /swagger/{documentName}/swagger.json
+  [Swagger document, Identity]` (the template is the host's `UseSwagger` `RouteTemplate`, default
+  `swagger/{documentName}/swagger.json`). A test can fetch it to check the document still builds.
 - **SQL**: a changed stored procedure/function/view/table in `src/Sql` reaches routes through the Dapper repository
   method that names it (string literal `"[dbo].[Name]"`), and on to that method's callers. Mark these `# via SQL`.
   A Migrator script (`util/Migrator/DbScripts*`) or EF migration that only mirrors a `src/Sql` change adds nothing.

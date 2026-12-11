@@ -1,11 +1,12 @@
 # confidence: high — one Swashbuckle schema filter (framework callback) changed; it only runs during OpenAPI document generation
+# changed 2026-12-11: Swagger generation reaches the Swagger document, not startup (the user's decision, Swagger rule of 2026-12-11); prompted by TraceRoute's output: no
 # Changed members: Base64UrlSchemaFilter.Apply (type-keyed table, more Fido2 types/properties marked x-base64url), _base64UrlProperties (new static table)
 # Base64UrlSchemaFilter is registered only by SwaggerGenOptionsExt.InitializeSwaggerFilters (config.SchemaFilter<Base64UrlSchemaFilter>()), a SwaggerGen options callback.
 # Its service type is the framework's (ISchemaFilter inside SwaggerGenOptions), so per the brief it reaches the hosts' startup, as for earlier Swagger filter labels.
 
 # Api: Startup.ConfigureServices -> Bit.Api.Utilities.ServiceCollectionExtensions.AddSwaggerGen -> InitializeSwaggerFilters
-entry Startup.ConfigureServices  [startup, Api]
+entry GET /specs/{documentName}/swagger.json  [Swagger document, Api]
 # Identity: Startup.ConfigureServices -> services.AddSwaggerGen(config => config.InitializeSwaggerFilters(Environment))
-entry Startup.ConfigureServices  [startup, Identity]
+entry GET /swagger/{documentName}/swagger.json  [Swagger document, Identity]
 
 # No controller routes: the filter changes the swagger.json schema only (served by Swashbuckle middleware), not request handling.

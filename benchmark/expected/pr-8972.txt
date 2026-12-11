@@ -1,12 +1,13 @@
 # confidence: high — 3 SharedWeb Swagger files; new attribute is applied to no action at this SHA, so only the swagger-gen setup path is reached
+# changed 2026-12-11: Swagger generation reaches the Swagger document, not startup (the user's decision, Swagger rule of 2026-12-11); prompted by TraceRoute's output: no
 # Changed members: MultipartFileUploadAttribute (new: ctor, TextFields, FileField), MultipartFileUploadOperationFilter.Apply (new),
 # SwaggerGenOptionsExt.InitializeSwaggerFilters (registers the new operation filter).
 
 # Startup: InitializeSwaggerFilters is a DI/options registration method that runs inside AddSwaggerGen's configure lambda
 # Api: Startup.ConfigureServices -> Bit.Api.Utilities.ServiceCollectionExtensions.AddSwaggerGen -> InitializeSwaggerFilters
-entry Startup.ConfigureServices  [startup, Api]
+entry GET /specs/{documentName}/swagger.json  [Swagger document, Api]
 # Identity: Startup.ConfigureServices -> services.AddSwaggerGen(config => config.InitializeSwaggerFilters(Environment))
-entry Startup.ConfigureServices  [startup, Identity]
+entry GET /swagger/{documentName}/swagger.json  [Swagger document, Identity]
 
 # No controller routes: [MultipartFileUpload] is not applied to any action in src/ or bitwarden_license/src at this commit,
 #   so no action's route is reached via attribute/filter.

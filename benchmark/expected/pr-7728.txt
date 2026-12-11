@@ -1,4 +1,5 @@
 # confidence: medium — the constants and swagger change are short chains; the fan-out is HandlebarsMailService.GetCloudVaultSubscriptionUrl, used by four
+# changed 2026-12-11: Swagger generation reaches the Swagger document, not startup (the user's decision, Swagger rule of 2026-12-11); prompted by TraceRoute's output: no
 #   seat-limit/autoscale mails whose callers (OrganizationService seat adjustment, invites, SM subscription updates, restores, sponsorships) were enumerated by grep at SHA
 # Changed members: CloudRegionConfig (new: ctor, All, FindByDomain, FindByRegion); Constants.BitwardenCloudDomains and Constants.BitwardenMobileSsoCallbackUris
 #   (static field initializers now built from CloudRegionConfig.All); HandlebarsMailService.GetCloudVaultSubscriptionUrl (private -> public, region lookup);
@@ -6,7 +7,7 @@
 # Dead: Constants.BitwardenCloudDomains is only read by DuoUniversalTokenService.IsBitwardenCloudHost, whose only call site is commented out.
 
 # --- Startup: Api Startup.ConfigureServices -> AddSwaggerGen (SwaggerGen options callback; swagger.json servers)
-entry Startup.ConfigureServices  [startup, Api]
+entry GET /specs/{documentName}/swagger.json  [Swagger document, Api]
 
 # --- Identity: Constants.BitwardenMobileSsoCallbackUris <- ApiClient ctor (RedirectUris) <- StaticClientStore ctor <- DynamicClientStore.FindClientByIdAsync
 entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]
