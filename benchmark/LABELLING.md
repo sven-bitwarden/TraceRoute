@@ -59,7 +59,12 @@ if *some* request to it can execute the changed code. Follow:
   the change can't be pinned to a service of the solution: `Startup`/`Program` themselves, the middleware pipeline,
   options, authentication or MVC setup, a call to another registration helper (`services.AddPolicyServices()`), a
   statement that isn't a registration, or a service only the framework resolves (its service type is the framework's:
-  `IHostedService`, `IStartupFilter`, `IConfigureOptions<T>`, Identity's and IdentityServer's interfaces, Quartz jobs).
+  `IHostedService`, `IStartupFilter`, `IConfigureOptions<T>`, Identity's and IdentityServer's interfaces).
+- **Quartz jobs** (rule since 2026-12-11, the user's decision): no API endpoint runs a Quartz job, so e2e tests can't
+  cover one. Don't list `Quartz job` entries, and a job's registration (`services.AddTransient<SomeJob>()`) or schedule
+  (the jobs a `JobsHostedService` adds) reaches nothing, in particular not the host's startup. Code a job shares with
+  routes is still traced through those routes. Older labels keep their `Quartz job` lines; they aren't scored.
+- **Aspire app hosts** (`AppHost`) only orchestrate local development: don't list them.
 - **Swagger generation** (rule since 2026-12-11, the user's decision): code that only `AddSwaggerGen`'s configure lambda
   runs (`SwaggerGenOptions` setup: filters it registers, `InitializeSwaggerFilters`, servers, operation ids) runs when the
   host builds its OpenAPI document, so it reaches that host's Swagger document entry, **not** its startup:
@@ -100,8 +105,8 @@ Follow the existing expected files exactly (look at a few first, e.g. pr-8808.tx
   at all: conventional `/{Controller}/{Action}`. One line per (verb, template); an action with `[HttpPut]` and
   `[HttpPost]` gives two lines. Derived controllers expose their abstract base's actions under their own routes.
 - `minimal-api VERB /template  [Host]` for minimal-API routes (`MapGet`/`MapPost`...).
-- `entry Class.Member  [kind]` or `entry Class.Member  [kind, Host]` for non-HTTP entry points. Kinds: `Quartz job`
-  (the job's `ExecuteJobAsync`/`Execute`), `hosted service` (`StartAsync`/`ExecuteAsync`), `IdentityServer` (the
+- `entry Class.Member  [kind]` or `entry Class.Member  [kind, Host]` for non-HTTP entry points. Kinds:
+  `hosted service` (`StartAsync`/`ExecuteAsync`), `IdentityServer` (the
   framework-called method, e.g. `ValidateAsync`), `SignalR hub`, `startup` (`Startup.ConfigureServices`/`Configure`,
   name the host), `middleware` (`X.Invoke`/`InvokeAsync`; one entry, never all the host's routes), `CLI`,
   `minimal API` (the mapping method), `event handler`/`queue processor` if relevant.

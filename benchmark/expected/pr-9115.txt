@@ -1,4 +1,5 @@
 # confidence: high — dev-only tooling: the changed Seeder pipeline (steps, EntityRegistry, RecipeExecutor, result records) runs only through the SeederUtility CLI's recipes; AppHost is a standalone dev program (git grep at SHA)
+# changed 2026-12-11: removed the AppHost entry, Aspire app host rule of 2026-12-11 (local-development orchestration); prompted by TraceRoute's output: yes
 # Changed members: Seeder: SeedCredentials / SeededUserCredentials / OrganizationApiCredentials (new); OrganizationSeedResult, UserSeedResult, PipelineExecutionResult (+Credentials, From copies it);
 #   EntityRegistry.UserCredentials (new) + Clear; RecipeExecutor.ExecuteAsync (builds SeedCredentials); CreateIndividualUserStep / CreateOwnerStep / CreateRosterStep / CreateUsersStep .Execute (record credentials).
 #   SeederUtility: PresetCommand (RunOrganizationPresetAsync / RunIndividualPresetAsync, new PrintOrganizationSummary / PrintUserSummary), PresetArgs.Output (description only),
@@ -14,4 +15,3 @@ entry OrganizationCommand.ExecuteAsync  [CLI]
 entry PresetCommand.ExecuteAsync  [CLI]
 
 # --- AppHost (dev-only Aspire orchestrator): top-level statements -> ConfigureSeederApi, WarnWhenConfiguredPathsMissing
-entry Program.Main  [startup, AppHost]  # dev-only

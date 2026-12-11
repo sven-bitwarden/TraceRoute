@@ -11,12 +11,15 @@ results/ and compare.py.
 Routes are compared exactly ("VERB /template  [Host]"). For the SDK suites (benchmark/sdk), the "routes" are exports
 ("Type.method  [wasm|uniffi]"), and "*  [binding]" is every export of a binding: when the tool says so, every
 expected export of that binding counts as found, and the "*" itself isn't a false one. Entry points, host-wide ones included, are compared as
-"Class.Member  [kind, Host]", or as "Class.Member  [kind]" when the expected line names no host.
+"Class.Member  [kind, Host]", or as "Class.Member  [kind]" when the expected line names no host. A startup entry stands for
+its host's whole suite, so any startup entry of the same host matches it, whatever the member. Quartz jobs aren't scored:
+no endpoint runs one (LABELLING.md, 2026-12-11).
 Minimal-API routes ("minimal-api VERB /template  [Host]") are routes like the others (since 2026-12-11, when the tool
 started building them from handler lambdas); the "minimal API" column shows how many of them were found.
 "untraced" counts what the tool couldn't account for; a PR with any would make CI widen its test selection.
 "Silent misses" are missed routes CI would confidently skip: the PR doesn't widen and the route's host isn't host-wide
-(in "hosts", which runs the host's whole suite). They must stay at 0.
+(in "hosts", which runs the host's whole suite), plus each expected startup entry's host the tool doesn't run whole. They
+must stay at 0.
 "Suite" is the share of the server's routes (routes.txt, every route at one recent commit, from `trace-route
 --all-routes`) that CI would run: the routes listed plus every route of a host-wide host, or all of them when the PR
 widens. Next to it, the share the expected file selects (its routes plus its startup entries' hosts). It's what the tool
@@ -52,7 +55,8 @@ def expected(path):
             minimal.add(route(line[len("minimal-api "):]))
             routes.add(route(line[len("minimal-api "):]))
         elif line.startswith("entry "):
-            entries.add(line[len("entry "):])
+            if not QUARTZ.search(line):
+                entries.add(line[len("entry "):])
         else:
             routes.add(route(line))
     return routes, minimal, entries
@@ -66,7 +70,7 @@ def actual(path):
         needs = {f"{e['name']}  [{e['binding']}]": e.get("needs", []) for e in result["exports"]}
         return routes, entries, result["untraced"], result.get("ignored", []), set(result["hosts"]), needs, {}
     routes = {route(f"{e['verb']} {e['template']}  [{e['host']}]") for e in result["endpoints"]}
-    entries = {f"{e['name']}  [{e['kind']}, {e['host']}]" for e in result["hosts"] + result["entryPoints"]}
+    entries = {f"{e['name']}  [{e['kind']}, {e['host']}]" for e in result["hosts"] + result["entryPoints"] if e["kind"] != "Quartz job"}
     needs = {route(f"{e['verb']} {e['template']}  [{e['host']}]"): e.get("needs", []) for e in result["endpoints"]}
     cut = {route(f"{e['verb']} {e['template']}  [{e['host']}]"): e["filteredOutBy"] for e in (result.get("filteredOut") or {}).get("endpoints", [])}
     return routes, entries, result["untraced"], result.get("ignored", []), {e["host"] for e in result["hosts"]}, needs, cut
@@ -90,7 +94,14 @@ def share(routes, hosts, widens, universe):
     return min(1.0, (len(others) + sum(by_host[h] for h in hosts)) / total)
 
 
+STARTUP = re.compile(r"\[startup(?:, (\w+))?\]$")
+QUARTZ = re.compile(r"\[Quartz job[,\]]")
+
+
 def same_entry(expected, actual):
+    """The same entry; for startup, the same host (any member: each runs the host's whole suite)."""
+    if (e := STARTUP.search(expected)) and (a := STARTUP.search(actual)):
+        return e[1] is None or e[1] == a[1]
     return expected == actual or ("," not in expected and expected == re.sub(r", [^\]]+\]$", "]", actual))
 
 
@@ -141,7 +152,8 @@ def main():
         shown = f"{suite[0]:.0%} ({suite[1]:.0%})" if suite else "-"
         show(f"{pr:>5}  {f'{len(ok)}/{len(missed)}/{len(false)}':>22}  {ratio(len(ok), len(ok) + len(false)):>9}  "
               f"{ratio(len(ok), len(exp_routes)):>6}  {f'{len(e_ok)}/{len(e_missed)}/{len(e_extra)}':>23}  {minimal:>14}  {len(untraced):>8}  {len(ignored):>7}  {shown:>11}  {seconds:>4}s")
-        silent = 0 if untraced else sum(not r.endswith(tuple(f"[{h}]" for h in host_wide)) for r in missed)
+        silent = 0 if untraced else (sum(not r.endswith(tuple(f"[{h}]" for h in host_wide)) for r in missed)
+                                     + len({m[1] or "" for e in e_missed if (m := STARTUP.search(e))}))
         rows.append([pr, groups[-1][0], len(ok), len(missed), len(false), len(e_ok), len(e_missed), len(e_extra), silent,
                      len(untraced), len(ignored), len(host_wide), seconds,
                      *((f"{suite[0]:.3f}", f"{suite[1]:.3f}") if suite else ("-", "-"))])

@@ -1,4 +1,5 @@
 # confidence: high — part 1 of a new feature: almost everything is new and uncalled; the only live path is the new Admin cleanup job, scheduled by JobsHostedService
+# changed 2026-12-11: removed the startup entry that rested only on a Quartz job's registration, Quartz job rule of 2026-12-11 (no endpoint runs a job); prompted by TraceRoute's output: no
 # Changed members (all new unless noted): TwoFactorRememberToken entity; TwoFactorRememberTokenable (+ factory, interface); ITwoFactorRememberTokenRepository + Dapper/EF TwoFactorRememberTokenRepository
 #   (+ EF model, entity configuration, DatabaseContext.TwoFactorRememberTokens DbSet); IIssueTwoFactorRememberTokenCommand / IValidateTwoFactorRememberTokenQuery / IRevokeTwoFactorRememberTokensCommand + implementations;
 #   their DI registrations (UserServiceCollectionExtensions, Dapper/EF registrations, SharedWeb token factory + ITwoFactorRememberTokenableFactory);
@@ -11,5 +12,3 @@
 entry DeleteExpiredTwoFactorRememberTokensJob.ExecuteJobAsync  [Quartz job]
 # JobsHostedService.StartAsync schedules the new job with a new trigger
 entry JobsHostedService.StartAsync  [hosted service]
-# AddJobsServices registers the job (a Quartz job is resolved only by the framework) <- Admin Startup.ConfigureServices
-entry Startup.ConfigureServices  [startup, Admin]

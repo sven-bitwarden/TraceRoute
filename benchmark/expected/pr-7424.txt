@@ -1,4 +1,5 @@
 # confidence: high — pure removal: one Quartz job, the Billing controller that ran it ad hoc, its scheduling/registration and its two feature flags (git grep at SHA^)
+# changed 2026-12-11: removed the startup entry that rested only on a Quartz job's registration, Quartz job rule of 2026-12-11 (no endpoint runs a job); prompted by TraceRoute's output: yes
 # Changed members: ReconcileAdditionalStorageJob (deleted), Billing JobsController (deleted: RunJobAsync, StopJobAsync), JobsHostedService.StartAsync (job no longer scheduled),
 #   JobsHostedService.AddJobsServices (AddTransient<ReconcileAdditionalStorageJob> removed), FeatureFlagKeys.PM28265_EnableReconcileAdditionalStorageJob /
 #   PM28265_ReconcileAdditionalStorageJobEnableLiveMode (removed; read only by the deleted job).
@@ -10,8 +11,6 @@ POST /jobs/stop/{jobName}  [Billing]
 # --- Removed job and its scheduling ---
 entry ReconcileAdditionalStorageJob.ExecuteJobAsync  [Quartz job]
 entry JobsHostedService.StartAsync  [hosted service]
-# AddJobsServices (static registration helper, called from Billing Startup.ConfigureServices) drops a Quartz job's registration: a framework-resolved service, so the startup entry
-entry Startup.ConfigureServices  [startup, Billing]
 
 # feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
 GET /config  [Api]

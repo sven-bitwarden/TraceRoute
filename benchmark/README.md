@@ -58,10 +58,9 @@ so only the base side is overlaid. Only TraceRoute's run is timed, not the check
   in CI, since a widened selection is the full run the tool exists to avoid.
 - `expected/pr-<n>.txt`: one item per line, and `#` starts a comment. Each file's first line gives its confidence.
   - `VERB /template  [Host]`: a controller route, in TraceRoute's header format.
-  - `minimal-api VERB /template  [Host]`: a minimal-API route. TraceRoute can't produce these yet. It's credited when
-    it flags the method that maps them as a `minimal API` entry point.
-  - `entry Class.Member  [kind]` or `entry Class.Member  [kind, Host]`: a non-HTTP entry point (Quartz job, hosted
-    service, IdentityServer, startup, CLI, minimal API, middleware). Name the host when the same member exists in several hosts
+  - `minimal-api VERB /template  [Host]`: a minimal-API route, scored like a controller route (since 2026-12-11).
+  - `entry Class.Member  [kind]` or `entry Class.Member  [kind, Host]`: a non-HTTP entry point (hosted service,
+    IdentityServer, startup, CLI, minimal API, middleware; `Quartz job` lines in older labels aren't scored). Name the host when the same member exists in several hosts
     (`Startup.ConfigureServices`).
 
 ## Caveats
