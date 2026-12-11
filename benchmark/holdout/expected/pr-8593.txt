@@ -1,0 +1,6 @@
+# confidence: high — the PR only adds a new service that no production code calls yet (git grep at 8ee574d3cf)
+# Changed members: IJoinOrganizationPolicyValidationService / JoinOrganizationPolicyValidationService (new, all members),
+#   AccountRecoveryPolicyValidationResult and AutomaticUserConfirmationPolicyValidationResult (new records),
+#   PolicyServiceCollectionExtensions.AddPolicyServices: one new AddScoped<IJoinOrganizationPolicyValidationService, ...> registration.
+# Nothing outside the new files (and tests) names IJoinOrganizationPolicyValidationService, so the new service is dead code at this commit,
+#   and a registration added for a new service reaches only the code that calls it (none). No routes or entry points.

@@ -1,0 +1,48 @@
+# confidence: high — one private method of StripePaymentService; its only caller is GetSubscriptionAsync(ISubscriber), whose callers were all enumerated with git grep at SHA
+# Changed members: StripePaymentService.ApplySchedulePhase2DataAsync (private: expand coupon.applies_to, second pass matching phase-2 items across products).
+#   .vscode launch/tasks files are tooling. Test project changes ignored.
+# ApplySchedulePhase2DataAsync <- StripePaymentService.GetSubscriptionAsync(ISubscriber) <- IStripePaymentService.GetSubscriptionAsync callers:
+#   Billing AccountsController.GetSubscriptionAsync, Billing OrganizationsController.GetSubscription / AdjustOrganizationSeatsForSmTrialAsync,
+#   InviteUsersPasswordManagerValidator.ValidateAsync, OrganizationService.CanScaleAsync, GetCloudOrganizationLicenseQuery.GetSubscriptionAsync, UserService.GenerateLicenseAsync
+
+# --- direct ---
+GET /accounts/subscription  [Api]
+GET /organizations/{id:guid}/subscription  [Api]
+# PostSmSubscription -> AdjustOrganizationSeatsForSmTrialAsync
+POST /organizations/{id}/sm-subscription  [Api]
+
+# --- licenses: GetCloudOrganizationLicenseQuery.GetLicenseAsync / UserService.GenerateLicenseAsync (also GetUserLicenseQuery.Run) ---
+GET /organizations/{id:guid}/license  [Api]
+GET /licenses/organization/{id}  [Api]
+GET /licenses/user/{id}  [Api]
+GET /account/billing/vnext/license  [Api]
+# Admin ToolsController.GenerateLicense(LicenseModel) (org license query and user GenerateLicenseAsync); conventional route
+POST /Tools/GenerateLicense  [Admin]
+
+# --- OrganizationService.CanScaleAsync <- InviteUsersAsync / AutoAddSeatsAsync (and CreateSponsorshipCommand directly) ---
+# InviteUsersAsync <- OrganizationUsersController.Invite, ProviderService.CreateOrganizationAsync, ImportOrganizationUsersAndGroupsCommand.AddNewUsers, InviteUserAsync
+POST /organizations/{orgId}/users/invite  [Api]
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+POST /public/organization/import  [Api]
+# public MembersController.Post -> InviteUserAsync, or PostInviteUserAsync_vNext -> InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> InviteOrganizationUsersValidator -> InviteUsersPasswordManagerValidator
+POST /public/members  [Api]
+# AutoAddSeatsAsync <- RestoreOrganizationUserCommand (v1) RestoreUserAsync / RestoreUsersAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+# [Obsolete] PATCH aliases call RestoreAsync / BulkRestoreAsync
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+# CreateSponsorshipCommand.CreateSponsorshipAsync -> CanScaleAsync / AutoAddSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+
+# --- Scim: PostUserCommand.PostUserAsync -> InviteUserAsync or InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync (validator); Put / Patch -> RestoreUserAsync -> AutoAddSeatsAsync ---
+POST /v2/{organizationId}/users  [Scim]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# --- Sso: AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> AutoAddSeatsAsync ---
+GET /Account/ExternalCallback  [Sso]

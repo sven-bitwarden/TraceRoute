@@ -1,0 +1,22 @@
+# confidence: medium — a mostly mechanical move of SSRF code from Core into src/Libraries/SsrfProtection (same namespace Bit.Core.Utilities); the only body change is in AddSsrfProtection,
+#   whose named-HttpClient registrations reach host startups by the DI-registration rule; Icons loses its delegating IPAddressExtension
+# Changed members:
+#   HttpClientBuilderSsrfExtensions.AddSsrfProtection (moved; ConfigurePrimaryHttpMessageHandler switch reordered and gains a default case with Debug.Fail, a no-op in Release builds);
+#   SsrfProtectionHandler (moved, public -> internal, bodies identical), SsrfProtectionException (moved to its own file, identical), IPAddressExtensions (moved, identical): no behaviour change;
+#   Icons IPAddressExtension.IsInternal (removed; it only delegated to Core's IPAddressExtensions.IsInternal), IconUri.cs (using Bit.Core.Utilities added, so _ip.IsInternal() binds to the Core method directly);
+#   Core.csproj (+ProjectReference), Libraries/Directory.Build.props, .slnx, packages.lock.json: build only.
+
+# --- AddSsrfProtection: its lambdas run when IHttpClientFactory builds the named client; callers are named-HttpClient registrations (not a solution service), so startup entries ---
+# Admin Startup.ConfigureServices: AddHttpClient(HomeController.ExternalHttpClientName).AddSsrfProtection()
+entry Startup.ConfigureServices  [startup, Admin]
+# Api Startup.ConfigureServices: AddSlackService / AddTeamsService -> AddHttpClient(...).AddSsrfProtection()
+entry Startup.ConfigureServices  [startup, Api]
+# Events Startup.ConfigureServices: AddRabbitMqListeners -> AddEventIntegrationServices -> Slack/Teams/Webhook/Datadog named clients
+entry Startup.ConfigureServices  [startup, Events]
+# EventsProcessor Startup.ConfigureServices: AddAzureServiceBusListeners -> AddEventIntegrationServices -> same named clients
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+# Icons Startup.ConfigureServices: ConfigureHttpClients -> "Icons" (followRedirects: false) and "ChangePasswordUri" clients
+entry Startup.ConfigureServices  [startup, Icons]
+
+# --- Icons: removed IPAddressExtension.IsInternal (as of SHA^) <- IconUri.IsValid <- IconHttpRequest.FetchAsync <- IconLink / DomainIcons / IconFetchingService <- IconsController.Get ---
+GET /{hostname}/icon.png  [Icons]

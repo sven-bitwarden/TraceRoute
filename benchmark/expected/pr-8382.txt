@@ -1,0 +1,23 @@
+# confidence: medium — the FoldersController routes are certain; left out Api's startup entry for the new AddCurrentUser() call (reasoning below)
+# Changed members: FoldersController actions Get, GetAll, Post, Put, Delete, DeleteMany, DeleteAll (userId now from ICurrentUserContext.UserId);
+#   FoldersController ctor (dependency swap IUserService -> ICurrentUserContext only: reaches nothing by itself);
+#   new library Bit.CurrentUser: ICurrentUserContext, HttpCurrentUserContext.UserId / TryGetUserId, CurrentUserServiceCollectionExtensions.AddCurrentUser;
+#   Api Startup.ConfigureServices: + services.AddCurrentUser(); Api.csproj project reference, lock files, slnx, CODEOWNERS.
+# ICurrentUserContext's only consumer at SHA is FoldersController (git grep), so HttpCurrentUserContext reaches only the folder routes.
+# Startup: AddCurrentUser is a new helper that only registers the new ICurrentUserContext (TryAddScoped) and calls AddHttpContextAccessor, which is a
+#   TryAdd no-op here (Startup already TryAddSingleton<IHttpContextAccessor, HttpContextAccessor> on the line before). The change pins to the new service,
+#   whose callers are below, so no `entry Startup.ConfigureServices  [startup, Api]` (the DI-registration rule: a new service's registration reaches only
+#   the new code that calls it).
+
+# --- FoldersController [Route("folders")] ---
+GET /folders/{id}  [Api]
+GET /folders  [Api]
+POST /folders  [Api]
+PUT /folders/{id}  [Api]
+# obsolete alias -> Put
+POST /folders/{id}  [Api]
+DELETE /folders/{id}  [Api]
+# obsolete alias -> Delete
+POST /folders/{id}/delete  [Api]
+DELETE /folders  [Api]
+DELETE /folders/all  [Api]

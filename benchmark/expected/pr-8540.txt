@@ -1,0 +1,192 @@
+# confidence: medium — the PlanAdapter constructor (logic) and the pricing Plan DTO (deserialized by PricingClient) run inside every IPricingClient.GetPlan/GetPlanOrThrow/ListPlans call; ~100 call sites were walked back by grep at 4f51a9d374, but the fan-out (OrganizationService, StripePaymentService.GetSubscriptionAsync, ProviderBillingService, UpdateOrganizationSubscriptionCommand, PriceIncreaseScheduler, webhooks) is wide enough that an indirect caller could be missed
+# Changed members: StaticStore Plan.PrivilegedControls / SupportsPrivilegedControls / PrivilegedControlsPlanFeatures (new; nothing reads them yet); pricing DTO Plan.PrivilegedControls + PrivilegedControlsPurchasables (new, deserialized by
+#   PricingClient.GetPlan/ListPlans via ReadFromJsonAsync); PlanAdapter ctor (maps PrivilegedControls) + ToPrivilegedControlsPlanFeatures (new). PlanAdapter is built only in PricingClient.GetPlan (GetPlanOrThrow calls it) and ListPlans.
+# Left out as type-guarded (only User subscribers, which never reach the pricing call): StripePaymentService.GetSubscriptionAsync(user) via GetUserLicenseQuery / UserService.GenerateLicenseAsync
+#   (ApplySchedulePhase2DataAsync only prices `subscriber is Organization`), GetSubscriptionPreviewQuery.Run(user) (`case User` returns first): GET /account/billing/vnext/license, GET /licenses/user/..., minimal-api GET /account/billing/subscription/preview.
+# StripePaymentService.RemoveOrganizationSponsorshipAsync has no callers (dead).
+
+# ===== Api: AdminConsole OrganizationsController [organizations] =====
+# Get -> GetPlan; Put -> GetPlan; PutCollectionManagement -> GetPlan
+GET /organizations/{id}  [Api]
+PUT /organizations/{organizationId:guid}  [Api]
+PUT /organizations/{id}/collection-management  [Api]
+# Post / CreateWithoutPaymentAsync -> GetPlanOrThrow; CloudOrganizationSignUpCommand.SignUpOrganizationAsync -> GetPlanOrThrow, OrganizationBillingService.Finalize -> CreateSubscriptionAsync -> GetPlanOrThrow
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# PostStorage -> OrganizationService.AdjustStorageAsync -> GetPlanOrThrow (+ BillingHelpers.AdjustStorageAsync -> UpdateOrganizationSubscriptionCommand.Run -> ResolveAnnualUpgradePhasePlansAsync)
+POST /organizations/{id}/storage  [Api]
+# Delete / PostDeleteRecoverToken -> ProviderBillingService.ScaleSeats -> GetAssignedSeatTotalAsync -> GetPlanOrThrow
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+
+# ===== Api: OrganizationUsersController [organizations/{orgId}/users] =====
+# BulkEnableSecretsManagerAsync -> GetPlanOrThrow; UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> UpdateOrganizationSubscriptionCommand.Run
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# Invite -> OrganizationService.InviteUsersAsync -> GetPlanOrThrow, CanScaleAsync -> StripePaymentService.GetSubscriptionAsync, AutoAddSeatsAsync -> AdjustSeatsAsync
+POST /organizations/{orgId}/users/invite  [Api]
+# SendInviteToStagedUsers -> InviteStagedOrganizationUsersCommand.RunAsync -> AdjustSecretsManagerSeatsAsync / ReleaseSecretsManagerSeatsAsync -> GetPlanOrThrow; ReserveSeatsAsync -> AutoAddSeatsAsync
+POST /organizations/{orgId}/users/send-invite  [Api]
+# Put -> v2 UpdateOrganizationUserCommand.UpdateUserAsync -> TryEnablingSecretsManagerAsync -> GetPlanOrThrow
+PUT /organizations/{orgId}/users/{id}  [Api]
+# RestoreAsync / RestoreAsync_vNext / BulkRestoreAsync -> v1 RestoreOrganizationUserCommand -> OrganizationService.AutoAddSeatsAsync -> AdjustSeatsAsync -> GetPlanOrThrow
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+# AcceptInviteLink -> AcceptOrganizationInviteLinkCommand -> ReserveSeatAsync -> AutoAddSeatsAsync
+POST /organizations/users/invite-link/accept  [Api]
+# ConfirmInviteLink -> ConfirmOrganizationInviteLinkCommand.ConfirmAsync -> ConfirmOrganizationInviteLinkValidator.ValidatePasswordManagerSeatsAsync -> GetPlan; ReserveSeatAsync -> AutoAddSeatsAsync
+POST /organizations/users/invite-link/confirm  [Api]
+
+# ===== Api: Public API =====
+# MembersController.Post -> InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> GetPlan; InviteOrganizationUsersValidator -> InviteUsersPasswordManagerValidator -> GetSubscriptionAsync
+POST /public/members  [Api]
+# MembersController.Put -> v2 UpdateOrganizationUserCommand.UpdateUserAsync
+PUT /public/members/{id}  [Api]
+# MembersController.Restore -> v1 RestoreOrganizationUserCommand.RestoreUserAsync -> AutoAddSeatsAsync
+POST /public/members/{id}/restore  [Api]
+# OrganizationController.Import -> ImportOrganizationUsersAndGroupsCommand.ImportAsync -> OrganizationService.InviteUsersAsync
+POST /public/organization/import  [Api]
+# Billing Public OrganizationController.PostSubscriptionAsync -> GetPlanOrThrow (SM), OrganizationService.UpdateSubscription / AdjustStorageAsync
+PUT /public/organization/subscription  [Api]
+
+# ===== Api: Billing OrganizationsController [organizations] =====
+# GetSubscription -> GetPlanOrThrow, StripePaymentService.GetSubscriptionAsync -> ApplySchedulePhase2DataAsync, GetPendingAnnualUpgradeQuery.Run -> GetPlanOrThrow
+GET /organizations/{id:guid}/subscription  [Api]
+# GetLicense -> GetCloudOrganizationLicenseQuery.GetLicenseAsync -> StripePaymentService.GetSubscriptionAsync(organization)
+GET /organizations/{id:guid}/license  [Api]
+# PostUpgrade -> UpgradeOrganizationPlanCommand.UpgradePlanAsync -> GetPlanOrThrow, UpgradeOrganizationPlanVNextCommand.Run, StripePaymentService.AdjustSubscription, OrganizationBillingService.Finalize, ScaleSeats
+POST /organizations/{id:guid}/upgrade  [Api]
+# PostSmSubscription -> GetPlanOrThrow; AdjustOrganizationSeatsForSmTrialAsync -> GetSubscriptionAsync / OrganizationService.UpdateSubscription
+POST /organizations/{id}/sm-subscription  [Api]
+# PostSubscription -> OrganizationService.UpdateSubscription -> AdjustSeatsAsync / UpdateAutoscalingAsync -> GetPlanOrThrow
+POST /organizations/{id:guid}/subscription  [Api]
+# PostSubscribeSecretsManagerAsync -> AddSecretsManagerSubscriptionCommand.RunAsync -> GetPlanOrThrow
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# PostSeat -> OrganizationService.AdjustSeatsAsync -> GetPlanOrThrow
+POST /organizations/{id:guid}/seat  [Api]
+# PostReinstate -> ReinstateSubscriptionCommand.Run -> PriceIncreaseScheduler.ScheduleForSubscription -> ResolvePhase2ForFamilies/BusinessAsync -> GetPlanOrThrow
+POST /organizations/{id:guid}/reinstate  [Api]
+
+# ===== Api: other Billing controllers =====
+# PlansController.Get -> ListPlans
+GET /plans  [Api]
+# ProviderBillingController.GetSubscriptionAsync -> GetPlanOrThrow
+GET /providers/{providerId:guid}/billing/subscription  [Api]
+# OrganizationBillingController.SetupBusinessUnitAsync -> BusinessUnitConverter.FinalizeConversion -> GetPlanOrThrow
+POST /organizations/{organizationId:guid}/billing/setup-business-unit  [Api]
+# OrganizationBillingController.ChangePlanSubscriptionFrequencyAsync -> OrganizationBillingService.UpdateSubscriptionPlanFrequency -> GetPlanOrThrow
+POST /organizations/{organizationId:guid}/billing/change-frequency  [Api]
+# OrganizationBillingVNextController: RestartSubscriptionAsync -> RestartSubscriptionCommand -> RestartOrganizationSubscriptionAsync -> GetPlanOrThrow
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+# GetMetadataAsync -> GetOrganizationMetadataQuery.Run -> IsOnSecretsManagerStandalone -> GetPlanOrThrow
+GET /organizations/{organizationId:guid}/billing/vnext/metadata  [Api]
+# GetWarningsAsync -> GetOrganizationWarningsQuery.Run -> scheduled-price-increase warning -> GetPlanOrThrow
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]
+# GetAnnualUpgradeOfferAsync -> GetAnnualUpgradeOfferQuery.Run; RedeemAnnualUpgradeOfferAsync -> RedeemAnnualUpgradeOfferCommand.Run (both GetPlanOrThrow)
+GET /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]
+# SelfHostedOrganizationBillingVNextController.GetMetadataAsync -> GetOrganizationMetadataQuery.Run
+GET /organizations/{organizationId:guid}/billing/vnext/self-host/metadata  [Api]
+# PreviewInvoiceController: PreviewOrganizationTaxCommand.Run (three overloads) -> GetPlanOrThrow; PreviewPremiumUpgradeProrationCommand.Run -> GetPlanOrThrow
+POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]
+POST /billing/preview-invoice/premium/subscriptions/upgrade  [Api]
+# AccountBillingVNextController: UpgradePremiumToOrganizationAsync -> UpgradePremiumToOrganizationCommand.Run -> GetPlanOrThrow
+POST /account/billing/vnext/upgrade  [Api]
+# ReinstateSubscriptionAsync -> ReinstateSubscriptionCommand.Run -> ScheduleForSubscription (dispatch on subscription metadata, statically reaches the Families/Business phase-2 pricing)
+POST /account/billing/vnext/subscription/reinstate  [Api]
+# LicensesController.OrganizationSync -> GetCloudOrganizationLicenseQuery.GetLicenseAsync -> GetSubscriptionAsync(organization)
+GET /licenses/organization/{id}  [Api]
+# OrganizationSponsorshipsController.RedeemSponsorship -> SetUpSponsorshipCommand.SetUpSponsorshipAsync -> GetPlanOrThrow, StripePaymentService.SponsorOrganizationAsync -> ChangeOrganizationSponsorship
+POST /organization/sponsorship/redeem  [Api]
+# CreateSponsorship (cloud and self-hosted controllers) -> CreateSponsorshipCommand -> OrganizationService.CanScaleAsync / AutoAddSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+
+# ===== Api: Providers =====
+# ProviderClientsController.CreateAsync -> ProviderService.CreateOrganizationAsync -> ProviderClientOrganizationSignUpCommand (GetPlanOrThrow) + InviteUsersAsync; ScaleSeats
+POST /providers/{providerId:guid}/clients  [Api]
+# UpdateAsync -> SeatAdjustmentResultsInPurchase / ScaleSeats -> GetAssignedSeatTotalAsync
+PUT /providers/{providerId:guid}/clients/{providerOrganizationId:guid}  [Api]
+# GetAddableOrganizationsAsync -> ProviderBillingService.GetAddableOrganizations -> GetPlanOrThrow
+GET /providers/{providerId:guid}/clients/addable  [Api]
+# AddExistingOrganizationAsync -> ProviderBillingService.AddExistingOrganization -> GetPlanOrThrow, ScaleSeats
+POST /providers/{providerId:guid}/clients/existing  [Api]
+# ProviderOrganizationsController.Add -> ProviderService.AddOrganization -> ApplyProviderPriceRateAsync -> GetPlanOrThrow
+POST /providers/{providerId:guid}/organizations/add  [Api]
+# Post -> ProviderService.CreateOrganizationAsync
+POST /providers/{providerId:guid}/organizations  [Api]
+# Delete -> RemoveOrganizationFromProviderCommand -> ResetOrganizationBillingAsync -> GetPlanOrThrow / ScaleSeats
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+# ProvidersController.Setup -> ProviderService.CompleteSetupAsync -> ProviderBillingService.SetupSubscription -> GetPlanOrThrow
+POST /providers/{providerId:guid}/setup  [Api]
+
+# ===== Api: Secrets Manager =====
+# ServiceAccountsController.CreateAsync -> GetPlanOrThrow, UpdateSecretsManagerSubscriptionCommand
+POST /organizations/{organizationId}/service-accounts  [Api]
+# ProjectsController.CreateAsync / SecretsManagerPortingController.Import -> MaxProjectsQuery.GetByOrgIdAsync -> GetPlan
+POST /organizations/{organizationId}/projects  [Api]
+POST /sm/{organizationId}/import  [Api]
+
+# ===== Api: minimal APIs (Startup maps the groups) =====
+# GetOrganizationSubscriptionPreviewHandler -> GetSubscriptionPreviewQuery.Run(organization) -> ResolveTierAndCadenceAsync -> GetPlanOrThrow
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
+# PreviewOrganizationPlanChangeHandler -> PreviewOrganizationPlanChangeCommand.Run -> GetPlanOrThrow
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/plan-change/preview  [Api]
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+# PreviewOrganizationSubscriptionPurchaseHandler -> PreviewOrganizationSubscriptionPurchaseQuery -> GetPlan
+minimal-api POST /organizations/billing/subscription/purchase/preview  [Api]
+entry OrganizationSubscriptionPurchaseEndpointsExtensions.MapOrganizationSubscriptionPurchaseEndpoints  [minimal API]
+# GetAccountSubscriptionUpgradePreviewHandler -> GetSubscriptionUpgradePreviewQuery.Run -> GetPlanOrThrow
+minimal-api GET /account/billing/subscription/upgrade/preview  [Api]
+entry UserSubscriptionEndpointsExtensions.MapUserSubscriptionEndpoints  [minimal API]
+
+# ===== Api job =====
+# OrganizationSubscriptionUpdateJob -> GetOrganizationSubscriptionsToUpdateQuery -> ListPlans; BulkUpdateOrganizationSubscriptionsCommand -> UpdateOrganizationSubscriptionCommand.Run
+entry OrganizationSubscriptionUpdateJob.ExecuteJobAsync  [Quartz job]
+
+# ===== Admin (conventional routing unless attribute-routed) =====
+# OrganizationsController.Edit (GET) -> ListPlans
+ANY /Organizations/Edit  [Admin]
+# Edit (POST) -> GetPlanOrThrow, SubscriberService.ResumeFromUnpaidCancellationAsync -> ScheduleForSubscription, HandlePotentialProviderSeatScalingAsync -> ScaleSeats
+POST /Organizations/Edit  [Admin]
+# Delete -> ScaleSeats
+POST /Organizations/Delete  [Admin]
+# UnlinkOrganizationFromProviderAsync -> RemoveOrganizationFromProviderCommand
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+# ProviderOrganizationsController.DeleteAsync -> RemoveOrganizationFromProviderCommand
+POST /ProviderOrganizations/Delete  [Admin]
+# ProvidersController.CreateOrganization (GET) -> ListPlans; (POST) -> ProviderService.AddOrganization -> ApplyProviderPriceRateAsync
+GET /Providers/CreateOrganization  [Admin]
+POST /Providers/CreateOrganization  [Admin]
+# ProvidersController.Edit (POST) -> ProviderBillingService.ChangePlan -> GetPlanOrThrow; ResumeFromUnpaidCancellationAsync(provider) -> ScheduleForSubscription (static)
+POST /Providers/Edit  [Admin]
+# UsersController.Edit (POST) -> ResumeFromUnpaidCancellationAsync(user) -> ScheduleForSubscription -> SchedulePersonalPriceIncrease -> ResolvePhase2ForFamiliesAsync (static; dispatch is on subscription metadata)
+POST /Users/Edit  [Admin]
+# BusinessUnitConversionController.InitiateAsync -> BusinessUnitConverter.InitiateConversion -> GetPlanOrThrow
+POST /organizations/billing/{organizationId:guid}/business-unit  [Admin]
+# ToolsController.GenerateLicense (POST) -> GetCloudOrganizationLicenseQuery.GetLicenseAsync -> GetSubscriptionAsync(organization)
+POST /Tools/GenerateLicense  [Admin]
+
+# ===== Billing =====
+# StripeController.PostWebhook -> StripeEventProcessor -> PaymentSucceededHandler, SubscriptionUpdatedHandler, UpcomingInvoiceHandler, InvoiceCreated/InvoiceFinalizedHandler -> ProviderEventService.TryRecordInvoiceLineItems (all call the pricing client, directly or via ScaleSeats / PriceIncreaseScheduler / BusinessPlanMigrationCoordinator)
+POST /stripe/webhook  [Billing]
+# SendInvoicePriceMigrationJob -> BusinessPlanMigrationCoordinator.ExecuteAsync -> ScheduleBusinessPriceIncrease, BusinessPlanRenewalNotificationService.SendRenewalEmailAsync (GetPlanOrThrow)
+entry SendInvoicePriceMigrationJob.ExecuteJobAsync  [Quartz job]
+
+# ===== Scim =====
+# PostUserCommand -> OrganizationService.InviteUserAsync -> InviteUsersAsync, or InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync -> GetPlan
+POST /v2/{organizationId}/users  [Scim]
+# UsersController.Put / PatchUserCommand -> v1 RestoreOrganizationUserCommand.RestoreUserAsync -> AutoAddSeatsAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# ===== Sso =====
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> EnsureSeatAvailableAsync -> OrganizationService.AutoAddSeatsAsync
+GET /Account/ExternalCallback  [Sso]
+
+# ===== SeederUtility CLI (dev-only) =====
+# --stripe-billing: RecipeBuilder.WithStripeBilling -> FinalizeOrganizationBillingStep -> StripeBillingInitializer.InitializeOrganizationAsync -> GetPlanOrThrow, OrganizationBillingService.Finalize
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]

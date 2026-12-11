@@ -1,0 +1,25 @@
+# confidence: high — two metadata model types; every request model that binds them, every response model that serializes them, and every deserialization of SendItemData were enumerated by git grep at SHA
+# Changed members: SendItemMetadataModel (Api): ctor(SendItemMetadata) copies five new properties, new properties FolderName/CollectionNames/OrganizationName/CreationDate/RevisionDate,
+#   ToSendItemMetadata (copies them); SendItemMetadata (Core): the same five new properties (serialized into Send.Data as part of SendItemData).
+# Paths: SendRequestModel.Data (SendDataModel.Metadata: SendItemMetadataModel, model binding) -> ToSendItemData -> ToSendItemMetadata;
+#   SendResponseModel / SendAccessResponseModel -> new SendDataModel(itemData) -> new SendItemMetadataModel(metadata) (serialization);
+#   NonAnonymousSendCommand.SaveSendAsync -> SendValidationService.ValidateUserCanSaveAsync -> ValidateItemSendAsync -> ItemIdOf deserializes SendItemData.
+
+# --- bind SendRequestModel and return SendResponseModel ---
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+PUT /sends/{id}  [Api]
+# --- return SendResponseModel (serialization), SaveSendAsync deserializes SendItemData ---
+PUT /sends/{id}/remove-auth  [Api]
+PUT /sends/{id}/remove-password  [Api]
+GET /sends/{id}  [Api]
+GET /sends  [Api]
+# RenewFileUpload: SendFileUploadDataResponseModel nests SendResponseModel
+GET /sends/{id}/file/{fileId}  [Api]
+# AccessUsingAuth returns SendAccessResponseModel
+POST /sends/access/  [Api]
+# SyncResponseModel.Sends (SendResponseModel)
+GET /sync  [Api]
+# --- deserialization only: ConfirmFileSize -> SaveSendAsync -> ValidateUserCanSaveAsync -> ItemIdOf ---
+POST /sends/file/validate/azure  [Api]
+POST /sends/{id}/file/{fileId}  [Api]

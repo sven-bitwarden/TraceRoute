@@ -1,0 +1,8 @@
+# confidence: high — a request model gains two bound properties and the new validation attribute is used only there; the model is bound by two actions
+# Changed members: OrganizationUserUpdateRequestModel.Email / .Name (new, [StrictEmailAddressNullable], [StringLength]); StrictEmailAddressNullableAttribute (new class, IsValid)
+# No code reads Email/Name yet; they are reached via model binding and validation only.
+
+# model binding: OrganizationUsersController.Put binds OrganizationUserUpdateRequestModel ([StrictEmailAddressNullable].IsValid runs in validation)
+PUT /organizations/{orgId}/users/{id}  [Api]
+# model binding: OrganizationUsersController.PostPut (obsolete alias) binds the same model
+POST /organizations/{orgId}/users/{id}  [Api]

@@ -1,0 +1,32 @@
+# confidence: high — three command methods and one validator, each with a short caller list enumerated by git grep at SHA; the EventSystemUser overloads (Scim, public API restore) are unchanged
+# Changed members: RestoreOrganizationUserCommand (v1).RestoreUserAsync(OrganizationUser, Guid?, string) and RestoreUsersAsync (custom users can't restore admins),
+#   RevokeOrganizationUserCommand (v1).RevokeUserAsync(OrganizationUser, Guid?, RevocationReason), RevokeOrganizationUsersValidator (v2).ValidateAsync
+#   (+ ICurrentContext dependency, custom-user check), Errors.CustomUsersCannotRevokeAdmins (new record).
+# Not reached: RestoreUserAsync(OrganizationUser, EventSystemUser) and RevokeUserAsync(OrganizationUser, EventSystemUser, ...) are unchanged
+#   (callers: Scim UsersController.Put restore branch, Scim PatchUserCommand, public MembersController.Restore).
+
+# --- v1 RevokeUserAsync(Guid?) <- OrganizationUsersController.RevokeAsync (via RestoreOrRevokeUserAsync lambda) ---
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+# [Obsolete] PatchRevokeAsync -> RevokeAsync
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+
+# --- v1 RestoreUserAsync(Guid?) ---
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+# [Obsolete] PatchRestoreAsync -> RestoreAsync
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+
+# --- v1 RestoreUsersAsync <- BulkRestoreAsync (RestoreOrRevokeUsersAsync) ---
+PUT /organizations/{orgId}/users/restore  [Api]
+# [Obsolete] PatchBulkRestoreAsync -> BulkRestoreAsync
+PATCH /organizations/{orgId}/users/restore  [Api]
+
+# --- v2 RevokeOrganizationUsersValidator.ValidateAsync <- v2 RevokeOrganizationUserCommand.RevokeUsersAsync ---
+# OrganizationUsersController.BulkRevokeAsync
+PUT /organizations/{orgId}/users/revoke  [Api]
+# [Obsolete] PatchBulkRevokeAsync -> BulkRevokeAsync
+PATCH /organizations/{orgId}/users/revoke  [Api]
+# public MembersController.Revoke
+POST /public/members/{id}/revoke  [Api]
+# Scim UsersController.Put (active=false branch) -> RevokeUsersAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]

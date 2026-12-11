@@ -1,0 +1,6 @@
+# confidence: high — one file, private members of AcceptOrganizationInviteLinkCommand; its only entry is IAcceptOrganizationInviteLinkCommand.AcceptAsync, called by one action
+# Changed members: AcceptOrganizationInviteLinkCommand.AcceptAsync (calls renamed helper), AcceptExistingOrgUserAsync (renamed from AcceptExistingInviteAsync, seat reservation for Staged users),
+#   CreateNewMembershipAsync, ReserveSeatAsync (new), TryExpandSeatsAsync (doc comment only)
+
+# OrganizationUsersController.AcceptInviteLink -> IAcceptOrganizationInviteLinkCommand.AcceptAsync -> AcceptExistingOrgUserAsync / CreateNewMembershipAsync -> ReserveSeatAsync
+POST /organizations/users/invite-link/accept  [Api]

@@ -1,0 +1,6 @@
+# confidence: high — one new keyed IClientProvider; its only caller is DynamicClientStore.FindClientByIdAsync, which IdentityServer calls (IClientStore)
+# Changed members: PamAccessConnectorClientProvider (new, keyed "access-connector") + its registration in Identity ServiceCollectionExtensions (AddClientProvider -> AddKeyedTransient<IClientProvider, T>);
+#   Identity.csproj gains a ProjectReference to Pam.Domain (no behaviour on its own); packages.lock.json files only.
+# The registration reaches what calls IClientProvider.GetAsync: DynamicClientStore.FindClientByIdAsync resolves the keyed provider by the client id's prefix (client_credentials for "access-connector.<apiKeyId>").
+
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]

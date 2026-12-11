@@ -1,0 +1,84 @@
+# confidence: medium — every caller of PolicyQuery.RunAsync, IVNextSavePolicyCommand.SaveAsync and SendValidationService.ValidateUserCanSaveAsync enumerated by grep at 7e02832672; fan-out through SendOrganizationInvitesCommand is wide; the PolicyType enum binding lines are a judgement call
+# Changed members: PoliciesController.GetAll (Api; now string orgId, PolicyQuery.GetAllAsync, PolicyStatusResponseModel);
+#   PolicyType.SendControls (new enum value) + PolicyTypeExtensions.GetName (new arm); SendControlsPolicyData (new);
+#   IPolicyQuery/PolicyQuery.GetAllAsync (new), PolicyQuery.RunAsync (modified: synthesizes SendControls), SynthesizeSendControlsStatusAsync (new);
+#   SendControlsPolicyRequirement + SendControlsPolicyRequirementFactory (new) and its registration;
+#   DisableSendSyncPolicyEvent, SendOptionsSyncPolicyEvent, SendControlsSyncPolicyEvent (new) and their IPolicyUpdateEvent registrations;
+#   SendValidationService.ValidateUserCanSaveAsync (modified).
+# SendControlsPolicyRequirementFactory: PolicyRequirementQuery/OrganizationPolicyValidator pick factories with OfType<IPolicyRequirementFactory<T>>,
+#   and no caller asks for T = SendControlsPolicyRequirement (the SendValidationService line is commented out): reaches nothing.
+
+# --- PoliciesController.GetAll -> IPolicyQuery.GetAllAsync (new) -> SynthesizeSendControlsStatusAsync
+GET /organizations/{orgId}/policies  [Api]
+
+# --- PolicyQuery.RunAsync (modified; the new check runs on every call)
+# PoliciesController.Get
+GET /organizations/{orgId}/policies/{type}  [Api]
+# OrganizationsController.GetAutoEnrollStatus
+GET /organizations/{identifier}/auto-enroll-status  [Api]
+# OrganizationUsersController.Accept -> ShouldHandleResetPasswordAsync, and -> OrganizationService.UpdateUserResetPasswordEnrollmentAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# OrganizationUsersController.PutResetPasswordEnrollment -> OrganizationService.UpdateUserResetPasswordEnrollmentAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# OrganizationUsersController.PutRecoverAccount -> AdminRecoverAccountCommand.RecoverAccountAsync / v2 AdminRecoverAccountCommand -> AdminRecoverAccountValidator.ValidateAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# PutResetPassword: backward-compat alias calling PutRecoverAccount
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]
+# AutomaticallyConfirmOrganizationUserCommand -> AutomaticallyConfirmOrganizationUsersValidator.OrganizationHasAutomaticallyConfirmUsersPolicyEnabledAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+# OrganizationSponsorshipsController: CreateSponsorship, ResendSponsorshipOffer, PreValidateSponsorshipToken, RedeemSponsorship
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
+POST /organization/sponsorship/validate-token  [Api]
+POST /organization/sponsorship/redeem  [Api]
+# Billing OrganizationsController.PostUpgrade -> UpgradeOrganizationPlanCommand.UpgradePlanAsync
+POST /organizations/{id:guid}/upgrade  [Api]
+# Identity AccountsController.PostRegisterFinish -> RegisterUserCommand.RegisterUserViaOrganizationInviteToken -> SetUserEmail2FaIfOrgPolicyEnabledAsync
+POST /accounts/register/finish  [Identity]
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync
+GET /Account/ExternalCallback  [Sso]
+# SendOrganizationInvitesCommand.SendInvitesAsync -> BuildOrganizationInvitesInfoAsync -> RunAsync(RequireSso); callers of SendInvitesAsync:
+#   OrganizationService.InviteUsersAsync (OrganizationUsersController.Invite, ImportOrganizationUsersAndGroupsCommand, ProviderService.CreateOrganizationAsync, InviteUserAsync <- MembersController.Post, Scim PostUserCommand)
+POST /organizations/{orgId}/users/invite  [Api]
+POST /public/organization/import  [Api]
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+#   BulkResendOrganizationInvitesCommand
+POST /organizations/{orgId}/users/reinvite  [Api]
+#   ResendOrganizationInviteCommand
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /public/members/{id}/reinvite  [Api]
+POST /Organizations/ResendOwnerInvite  [Admin]
+#   InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync (MembersController.PostInviteUserAsync_vNext) and OrganizationService.InviteUserAsync
+POST /public/members  [Api]
+#   InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync / OrganizationService.InviteUserAsync <- PostUserCommand
+POST /v2/{organizationId}/users  [Scim]
+#   ResellerClientOrganizationSignUpCommand.CreateAndInviteOwnerAsync
+POST /Providers/CreateOrganization  [Admin]
+# SsoConfigService.SaveAsync -> VerifyDependenciesAsync -> RunAsync; and -> IVNextSavePolicyCommand.SaveAsync (below)
+POST /organizations/{id:guid}/sso  [Api]
+# Dead: UserService.AdminResetPasswordAsync (no callers), OrganizationService.SendInviteAsync (no callers).
+
+# --- New IPolicyUpdateEvent registrations: every IVNextSavePolicyCommand.SaveAsync reads the new events' Type
+#     (PolicyEventHandlerHandlerFactory.GetHandler over all IOnPolicyPostUpdateEvent) and runs ExecutePostUpsertSideEffectAsync
+#     for DisableSend/SendOptions/SendControls saves; PolicyTypeExtensions.GetName is called from VNextSavePolicyCommand validation.
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /organizations/{orgId}/policies/{type}/vnext  [Api]
+PUT /public/policies/{type}  [Api]
+# VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> EnableSingleOrganizationPolicyAsync -> SaveAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# SystemVerifyOrganizationDomainAsync <- OrganizationDomainService.ValidateOrganizationsDomainAsync
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+
+# --- PolicyType gains SendControls: actions binding PolicyType from the route now accept "SendControls" (model binding)
+GET /public/policies/{type}  [Api]
+
+# --- SendValidationService.ValidateUserCanSaveAsync <- NonAnonymousSendCommand.SaveSendAsync (also via SaveFileSendAsync, ConfirmFileSize, UploadFileToExistingSendAsync)
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+POST /sends/file/validate/azure  [Api]
+POST /sends/{id}/file/{fileId}  [Api]
+PUT /sends/{id}  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+# PutRemovePassword calls PutRemoveAuth
+PUT /sends/{id}/remove-password  [Api]

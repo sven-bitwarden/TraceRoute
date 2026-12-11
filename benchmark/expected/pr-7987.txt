@@ -1,0 +1,16 @@
+# confidence: high — Seeder-only change; every caller of PlanFeatures.ApplyOrganizationOverrides and SingleOrganizationScene was enumerated by git grep at f07a3145b7
+# Changed members: PlanFeatures.ApplyOrganizationOverrides (applies 21 more override flags), OrganizationOverrides (21 new properties), OrganizationSeeder.ApplyBilling (new),
+#   SingleOrganizationScene.Request (Overrides, Gateway, GatewayCustomerId, GatewaySubscriptionId) + SeedAsync (calls ApplyOrganizationOverrides and ApplyBilling). README is docs.
+# Call paths at SHA:
+#   SingleOrganizationScene.SeedAsync <- SeederApi SceneExecutor (keyed IScene)
+#   ApplyOrganizationOverrides <- CreateOrganizationStep.Execute <- RecipeBuilderExtensions.UseOrganization / CreateOrganization
+#     <- RecipeOrchestrator.Execute (OrganizationRecipe.Seed(options)) <- SeederUtility OrganizationCommand
+#     <- PresetLoader (UseOrganization / CreateOrganization with ToOverrides) <- OrganizationRecipe.Seed(preset) <- SeederUtility PresetCommand
+#   IndividualCommand builds no organization (IndividualUserRecipe), so it is not reached.
+
+# --- SeederApi (dev-only): SeedController.SeedAsync -> SceneExecutor -> SingleOrganizationScene.SeedAsync (request JSON binds the new Request properties)
+POST /seed  [SeederApi]  # dev-only
+
+# --- SeederUtility CLI
+entry OrganizationCommand.Execute  [CLI]
+entry PresetCommand.Execute  [CLI]

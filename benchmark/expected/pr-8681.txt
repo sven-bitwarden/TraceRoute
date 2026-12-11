@@ -1,0 +1,18 @@
+# confidence: high — five small guard additions, each with one or two direct callers found by git grep at 2cf6d8ebf5
+# Changed members: BusinessUnitConverter.ValidateInitiationAsync (private), ProviderBillingService.AddExistingOrganization,
+#   ProviderService.AddOrganization, ProviderService.AddOrganizationsToReseller, Admin ProvidersController.AddExistingOrganization (POST)
+#   and CreateOrganization (POST; feature-flag check dropped). The removed `using Bit.Core;` only served the dropped FeatureFlagKeys use.
+
+# BusinessUnitConverter.ValidateInitiationAsync <- InitiateConversion (IBusinessUnitConverter) <- Admin BusinessUnitConversionController.InitiateAsync
+POST /organizations/billing/{organizationId:guid}/business-unit  [Admin]
+
+# ProviderBillingService.AddExistingOrganization (IProviderBillingService) <- ProviderClientsController.AddExistingOrganizationAsync
+POST /providers/{providerId:guid}/clients/existing  [Api]
+
+# ProviderService.AddOrganization (IProviderService) <- ProviderOrganizationsController.Add
+POST /providers/{providerId:guid}/organizations/add  [Api]
+# ... and <- Admin ProvidersController.CreateOrganization (POST), itself changed (conventional route)
+POST /Providers/CreateOrganization  [Admin]
+
+# ProviderService.AddOrganizationsToReseller <- Admin ProvidersController.AddExistingOrganization (POST), itself changed (conventional route)
+POST /Providers/AddExistingOrganization  [Admin]

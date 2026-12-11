@@ -1,0 +1,678 @@
+# confidence: medium — the changed code runs on nearly every read and write of a User (Dapper UserRepository Protect/Unprotect, EF DataProtectionConverter on the User entity).
+#   Routes were enumerated with a name- and receiver-type-based reverse call graph over the source at SHA (git archive), spot-checked by hand, then hand-added
+#   entries and model-binding routes. Bounded: calls that go through ASP.NET Identity's UserManager IL into UserStore are covered only where solution code
+#   calls a UserStore/UserManager method by name. Precision is probably lower on EF-only paths (UserBump*AccountRevisionDate* helpers materialize User entities),
+#   but those paths are real in EF-backed self-host.
+# Changed members: new DatabaseFieldProtectionHelper.Protect/Unprotect (Protect now re-protects any value, unprotecting a valid "P|" value first; Unprotect wraps
+#   CryptographicException); Dapper UserRepository.ProtectData / UnprotectData / ProtectValue (used by GetByIdAsync, GetByEmailAsync, GetManyByEmailsAsync,
+#   GetBySsoUserAsync, GetByGatewayCustomerIdAsync, GetByGatewaySubscriptionIdAsync, SearchAsync, GetManyByPremiumAsync, GetManyAsync, GetManyWithCalculatedPremiumAsync,
+#   GetCalculatedPremiumAsync, CreateAsync, ReplaceAsync, UpdateUserKeyAndEncryptedDataV2Async, ...); EF DataProtectionConverter (User.Key / User.MasterPassword,
+#   applied in DatabaseContext.OnModelCreating: runs wherever EF materializes or saves a User: EF UserRepository, BaseEntityFrameworkRepository.UserUpdateKeys,
+#   UserAsymmetricKeysRepository, DatabaseContextExtensions.UserBump*AccountRevisionDate*, called by most EF write repositories);
+#   [EncryptedString] added to OrganizationUserResetPasswordRequestModel.Key, SetInitialPasswordRequestModel.Key, SetKeyConnectorKeyRequestModel.Key (model binding;
+#   those three routes are also reached by calls: PUT /organizations/{orgId}/users/{id}/recover-account, POST /accounts/set-password, POST /accounts/set-key-connector-key).
+
+# --- Non-HTTP entry points
+# IdentityServer grant validators: UserStore/UserRepository GetByEmailAsync, UserService.CheckPasswordAsync, BaseRequestValidator failed-auth ReplaceAsync, ...
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# ProfileService -> UserService.GetUserByPrincipalAsync -> IUserRepository.GetByIdAsync
+entry ProfileService.GetProfileDataAsync  [IdentityServer]
+entry ProfileService.IsActiveAsync  [IdentityServer]
+# LicensingService.ValidateUsersAsync -> IUserRepository.GetManyByPremiumAsync
+entry ValidateUsersJob.ExecuteJobAsync  [Quartz job]
+# SeederApi: DestroySceneCommand -> EF ProviderRepository.DeleteAsync -> UserBumpAccountRevisionDateByProviderIdAsync
+entry DeleteOldPlayDataJob.ExecuteJobAsync  [Quartz job]
+# minimal API: subscription preview handlers -> UserService.GetUserByPrincipalAsync; PAM access-rule writes -> EF UserBumpAccountRevisionDateByOrganizationIdAsync
+entry Startup.MapSubscriptionEndpoints  [minimal API]
+entry UserSubscriptionEndpointsExtensions.MapUserSubscriptionEndpoints  [minimal API]
+entry OrganizationSubscriptionPurchaseEndpointsExtensions.MapOrganizationSubscriptionPurchaseEndpoints  [minimal API]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+minimal-api GET /account/billing/subscription/upgrade/preview  [Api]
+minimal-api GET /account/billing/subscription/preview  [Api]
+minimal-api GET /account/billing/subscription/purchase/preview  [Api]
+minimal-api POST /organizations/billing/subscription/purchase/preview  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+
+# --- Controller routes (one representative path each, seed first)
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- OrganizationUserRepository.ReplaceAsync <- ToolsController.PromoteAdmin
+POST /Tools/PromoteAdmin  [Admin]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- OrganizationRepository.DeleteInternalAsync <- OrganizationRepository.DeleteAndCreateDeleteTasksAsync <- OrganizationsController.Delete
+POST /Organizations/Delete  [Admin]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- OrganizationRepository.DeleteInternalAsync <- OrganizationRepository.DeleteAsync <- ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync <- ProvidersController.CreateOrganization
+POST /Providers/CreateOrganization  [Admin]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByProviderIdAsync <- ProviderRepository.DeleteAsync <- ProviderService.DeleteAsync <- ProvidersController.Delete
+POST /Providers/Delete  [Admin]
+# UserRepository.GetByEmailAsync <- BusinessUnitConverter.IfConversionInProgressAsync <- BusinessUnitConverter.ResendConversionInvite <- BusinessUnitConversionController.ResendInviteAsync
+POST /organizations/billing/{organizationId:guid}/business-unit/resend-invite  [Admin]
+# UserRepository.GetByEmailAsync <- BusinessUnitConverter.IfConversionInProgressAsync <- BusinessUnitConverter.ResetConversion <- BusinessUnitConversionController.ResetAsync
+POST /organizations/billing/{organizationId:guid}/business-unit/reset  [Admin]
+# UserRepository.GetByEmailAsync <- BusinessUnitConverter.InitiateConversion <- BusinessUnitConversionController.InitiateAsync
+POST /organizations/billing/{organizationId:guid}/business-unit  [Admin]
+# UserRepository.GetByEmailAsync <- CreateProviderCommand.CreateProviderAsync <- CreateProviderCommand.CreateBusinessUnitAsync <- ProvidersController.CreateBusinessUnit
+POST /providers/create/business-unit  [Admin]
+# UserRepository.GetByEmailAsync <- CreateProviderCommand.CreateProviderAsync <- CreateProviderCommand.CreateMspAsync <- ProvidersController.CreateMsp
+POST /providers/create/msp  [Admin]
+# UserRepository.GetByEmailAsync <- OrganizationInitiateDeleteCommand.InitiateDeleteAsync <- OrganizationsController.DeleteInitiation
+POST /Organizations/DeleteInitiation  [Admin]
+# UserRepository.GetByEmailAsync <- ProviderService.InitiateDeleteAsync <- ProvidersController.DeleteInitiation
+POST /Providers/DeleteInitiation  [Admin]
+# UserRepository.GetByEmailAsync <- SendSalesAssistedTrialInvitationCommand.HandleAsync <- SalesAssistedTrialController.Index
+POST /sales-assisted-trial  [Admin]
+# UserRepository.GetByIdAsync <- ProviderService.ResendProviderSetupInviteEmailAsync <- ProvidersController.ResendInvite
+ANY /Providers/ResendInvite  [Admin]
+# UserRepository.GetByIdAsync <- SendOrganizationInvitesCommand.GetInviterEmailAsync <- ... <- ResendOrganizationInviteCommand.SendInviteAsync <- ResendOrganizationInviteCommand.ResendInviteAsync <- OrganizationsController.ResendOwnerInvite
+POST /Organizations/ResendOwnerInvite  [Admin]
+# UserRepository.GetByIdAsync <- UsersController.Delete
+POST /Users/Delete  [Admin]
+# UserRepository.GetByIdAsync <- UsersController.Edit
+ANY /Users/Edit  [Admin]
+# UserRepository.GetByIdAsync <- UsersController.Edit
+POST /Users/Edit  [Admin]
+# UserRepository.GetByIdAsync <- UsersController.ToggleNewDeviceVerification
+POST /Users/ToggleNewDeviceVerification  [Admin]
+# UserRepository.GetByIdAsync <- UsersController.View
+ANY /Users/View  [Admin]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- ToolsController.GenerateLicense
+POST /Tools/GenerateLicense  [Admin]
+# UserRepository.SearchAsync <- UsersController.Index
+ANY /Users/Index  [Admin]
+# UserStore.FindByEmailAsync <- PasswordlessSignInManager.PasswordlessSignInAsync <- LoginController.Confirm
+ANY /Login/Confirm  [Admin]
+# UserStore.FindByEmailAsync <- PasswordlessSignInManager.PasswordlessSignInAsync <- LoginController.Index
+POST /Login/Index  [Admin]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.CreateAsync <- ImportCiphersCommand.ImportIntoIndividualVaultAsync <- ImportCiphersController.PostImport
+POST /ciphers/import  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.CreateAsync <- ImportCiphersCommand.ImportIntoOrganizationalVaultAsync <- ImportCiphersController.PostImportOrganization
+POST /ciphers/import-organization  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.DeleteAsync <- CipherService.DeleteAsync <- CiphersController.Delete
+DELETE /ciphers/{id}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.DeleteAsync <- CipherService.DeleteAsync <- CiphersController.Delete <- CiphersController.PostDelete
+POST /ciphers/{id}/delete  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.DeleteAsync <- CipherService.DeleteAsync <- CiphersController.DeleteAdmin
+DELETE /ciphers/{id}/admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.DeleteAsync <- CipherService.DeleteAsync <- CiphersController.DeleteAdmin <- CiphersController.PostDeleteAdmin
+POST /ciphers/{id}/delete-admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.DeleteAsync <- CipherService.DeleteManyAsync <- CiphersController.DeleteMany
+DELETE /ciphers  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.DeleteAsync <- CipherService.DeleteManyAsync <- CiphersController.DeleteMany <- CiphersController.PostDeleteMany
+POST /ciphers/delete  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.DeleteAsync <- CipherService.DeleteManyAsync <- CiphersController.DeleteManyAdmin
+DELETE /ciphers/admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.DeleteAsync <- CipherService.DeleteManyAsync <- CiphersController.DeleteManyAdmin <- CiphersController.PostDeleteManyAdmin
+POST /ciphers/delete-admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.DeleteByUserIdAsync <- CiphersController.PostPurge
+POST /ciphers/purge  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.MoveAsync <- CipherService.MoveManyAsync <- CiphersController.MoveMany
+PUT /ciphers/move  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.MoveAsync <- CipherService.MoveManyAsync <- CiphersController.MoveMany <- CiphersController.PostMoveMany
+POST /ciphers/move  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.ReplaceAsync <- CipherService.CreateAttachmentAsync <- CiphersController.PostAttachmentAdmin
+POST /ciphers/{id}/attachment-admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.ReplaceAsync <- CipherService.DeleteAttachmentAsync <- CiphersController.DeleteAttachment
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.ReplaceAsync <- CipherService.DeleteAttachmentAsync <- CiphersController.DeleteAttachment <- CiphersController.PostDeleteAttachment
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.ReplaceAsync <- CipherService.DeleteAttachmentAsync <- CiphersController.DeleteAttachmentAdmin
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.ReplaceAsync <- CipherService.DeleteAttachmentAsync <- CiphersController.DeleteAttachmentAdmin <- CiphersController.PostDeleteAttachmentAdmin
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.ReplaceAsync <- CipherService.SaveAsync <- CiphersController.PostAdmin
+POST /ciphers/admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.ReplaceAsync <- CipherService.SaveAsync <- CiphersController.PutAdmin
+PUT /ciphers/{id}/admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.ReplaceAsync <- CipherService.SaveAsync <- CiphersController.PutAdmin <- CiphersController.PostPutAdmin
+POST /ciphers/{id}/admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.UpdateAttachmentAsync <- CipherService.CreateAttachmentShareAsync <- CiphersController.PostAttachmentShare
+POST /ciphers/{id}/attachment/{attachmentId}/share  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.UpdateAttachmentAsync <- CipherService.ValidateCipherAttachmentFile <- CiphersController.AzureValidateFile
+POST /ciphers/attachment/validate/azure  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.UpdateCiphersAsync <- CipherService.ShareManyAsync <- CiphersController.PutShareMany
+PUT /ciphers/share  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.UpdateCiphersAsync <- CipherService.ShareManyAsync <- CiphersController.PutShareMany <- CiphersController.PostShareMany
+POST /ciphers/share  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.UpdatePartialAsync <- CiphersController.PutPartial
+PUT /ciphers/{id}/partial  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- CipherRepository.UpdatePartialAsync <- CiphersController.PutPartial <- CiphersController.PostPartial
+POST /ciphers/{id}/partial  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- FolderRepository.DeleteManyAsync <- DeleteManyFoldersCommand.DeleteManyAsync <- FoldersController.DeleteMany
+DELETE /folders  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- FolderRepository.DeleteManyAsync <- FolderRepository.DeleteAsync <- CipherService.DeleteFolderAsync <- FoldersController.Delete
+DELETE /folders/{id}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- FolderRepository.DeleteManyAsync <- ... <- CipherService.DeleteFolderAsync <- FoldersController.Delete <- FoldersController.PostDelete
+POST /folders/{id}/delete  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- FolderRepository.DeleteManyAsync <- FolderRepository.DeleteAsync <- CipherService.DeleteFolderAsync <- FoldersController.DeleteAll
+DELETE /folders/all  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- OrganizationUserRepository.ReplaceAsync <- OrganizationsController.TryGrantOwnerAccessToSecretsManagerAsync <- OrganizationsController.PostSubscribeSecretsManagerAsync
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- OrganizationUserRepository.ReplaceAsync <- OrganizationService.SaveUsersSendInvitesAsync <- OrganizationService.InviteUsersAsync <- OrganizationUsersController.Invite
+POST /organizations/{orgId}/users/invite  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- SendRepository.CreateAsync <- ... <- NonAnonymousSendCommand.ConfirmFileSize <- NonAnonymousSendCommand.UploadFileToExistingSendAsync <- SendsController.PostFileForExistingSend
+POST /sends/{id}/file/{fileId}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- SendRepository.CreateAsync <- NonAnonymousSendCommand.SaveSendAsync <- NonAnonymousSendCommand.ConfirmFileSize <- SendsController.AzureValidateFile
+POST /sends/file/validate/azure  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- SendRepository.CreateAsync <- NonAnonymousSendCommand.SaveSendAsync <- SendsController.Post
+POST /sends  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- SendRepository.CreateAsync <- NonAnonymousSendCommand.SaveSendAsync <- SendsController.Put
+PUT /sends/{id}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- SendRepository.CreateAsync <- NonAnonymousSendCommand.SaveSendAsync <- SendsController.PutRemoveAuth
+PUT /sends/{id}/remove-auth  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- SendRepository.CreateAsync <- NonAnonymousSendCommand.SaveSendAsync <- SendsController.PutRemoveAuth <- SendsController.PutRemovePassword
+PUT /sends/{id}/remove-password  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByCollectionIdAsync <- CollectionRepository.DeleteAsync <- CollectionsController.Delete
+DELETE /public/collections/{id}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByCollectionIdAsync <- CollectionRepository.DeleteAsync <- DeleteCollectionCommand.DeleteAsync <- CollectionsController.Delete
+DELETE /organizations/{orgId}/collections/{id}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByCollectionIdAsync <- CollectionRepository.ReplaceAsync <- UpdateCollectionCommand.UpdateAsync <- CollectionsController.Put
+PUT /organizations/{orgId}/collections/{id}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByCollectionIdAsync <- CollectionRepository.ReplaceAsync <- UpdateCollectionCommand.UpdateAsync <- CollectionsController.Put
+PUT /public/collections/{id}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByCollectionIdsAsync <- CollectionRepository.CreateOrUpdateAccessForManyAsync <- BulkAddCollectionAccessCommand.AddAccessAsync <- CollectionsController.PostBulkCollectionAccess
+POST /organizations/{orgId}/collections/bulk-access  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByEmergencyAccessGranteeIdAsync <- EmergencyAccessRepository.DeleteAsync <- EmergencyAccessService.DeleteAsync <- EmergencyAccessController.Delete
+DELETE /emergency-access/{id}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByEmergencyAccessGranteeIdAsync <- EmergencyAccessRepository.DeleteAsync <- EmergencyAccessService.DeleteAsync <- EmergencyAccessController.Delete <- EmergencyAccessController.PostDelete
+POST /emergency-access/{id}/delete  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- CipherRepository.RestoreByIdsOrganizationIdAsync <- CipherService.RestoreManyAsync <- CiphersController.PutRestoreMany
+PUT /ciphers/restore  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- CipherRepository.RestoreByIdsOrganizationIdAsync <- CipherService.RestoreManyAsync <- CiphersController.PutRestoreManyAdmin
+PUT /ciphers/restore-admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- CipherRepository.SoftDeleteByIdsOrganizationIdAsync <- CipherService.SoftDeleteManyAsync <- CiphersController.PutDeleteMany
+PUT /ciphers/delete  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- CipherRepository.SoftDeleteByIdsOrganizationIdAsync <- CipherService.SoftDeleteManyAsync <- CiphersController.PutDeleteManyAdmin
+PUT /ciphers/delete-admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- CollectionCipherRepository.AddCollectionsForManyCiphersAsync <- CiphersController.PostBulkCollections
+POST /ciphers/bulk-collections  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- CollectionCipherRepository.UpdateCollectionsAsync <- CipherService.SaveCollectionsAsync <- CiphersController.PutCollectionsAdmin
+PUT /ciphers/{id}/collections-admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- CollectionCipherRepository.UpdateCollectionsAsync <- CipherService.SaveCollectionsAsync <- CiphersController.PutCollectionsAdmin <- CiphersController.PostCollectionsAdmin
+POST /ciphers/{id}/collections-admin  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- CollectionRepository.CreateAsync <- CreateCollectionCommand.CreateAsync <- CollectionsController.Post
+POST /organizations/{orgId}/collections  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- CollectionRepository.DeleteManyAsync <- DeleteCollectionCommand.DeleteManyAsync <- CollectionsController.DeleteMany
+DELETE /organizations/{orgId}/collections  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- GroupRepository.DeleteManyAsync <- DeleteGroupCommand.DeleteManyAsync <- GroupsController.BulkDelete
+DELETE /organizations/{orgId}/groups  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- GroupRepository.ReplaceAsync <- UpdateGroupCommand.SaveGroupWithCollectionsAsync <- UpdateGroupCommand.UpdateGroupAsync <- GroupsController.Put
+PUT /organizations/{orgId}/groups/{id}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- GroupRepository.ReplaceAsync <- UpdateGroupCommand.SaveGroupWithCollectionsAsync <- UpdateGroupCommand.UpdateGroupAsync <- GroupsController.Put
+PUT /public/groups/{id}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- GroupRepository.UpdateUsersAsync <- CreateGroupCommand.GroupRepositoryUpdateUsersAsync <- CreateGroupCommand.CreateGroupAsync <- GroupsController.Post
+POST /organizations/{orgId}/groups  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- GroupRepository.UpdateUsersAsync <- CreateGroupCommand.GroupRepositoryUpdateUsersAsync <- CreateGroupCommand.CreateGroupAsync <- GroupsController.Post
+POST /public/groups  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- GroupRepository.UpdateUsersAsync <- GroupsController.PutMemberIds
+PUT /public/groups/{id}/member-ids  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- OrganizationRepository.DeleteInternalAsync <- OrganizationRepository.DeleteAndCreateDeleteTasksAsync <- OrganizationDeleteCommand.DeleteAsync <- OrganizationsController.PostDeleteRecoverToken
+POST /organizations/{id}/delete-recover-token  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationUserIdAsync <- GroupRepository.DeleteUserAsync <- GroupService.GroupRepositoryDeleteUserAsync <- GroupService.DeleteUserAsync <- GroupsController.DeleteUser
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationUserIdAsync <- OrganizationUserRepository.UpdateGroupsAsync <- UpdateOrganizationUserGroupsCommand.UpdateUserGroupsAsync <- MembersController.PutGroupIds
+PUT /public/members/{id}/group-ids  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationUserIdsAsync <- OrganizationUserRepository.DeleteManyOrganizationUsersAndRelatedDataAsync <- ... <- InviteOrganizationUsersCommand.InviteOrganizationUsersAsync <- InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync <- MembersController.Post
+POST /public/members  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationUserIdsAsync <- OrganizationUserRepository.DeleteManyOrganizationUsersAndRelatedDataAsync <- ... <- RemoveOrganizationUserCommand.RemoveUsersInternalAsync <- RemoveOrganizationUserCommand.RemoveUsersAsync <- OrganizationUsersController.BulkRemove
+DELETE /organizations/{orgId}/users  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationUserIdsAsync <- OrganizationUserRepository.RevokeManyAsync <- ... <- RevokeOrganizationUserCommand.RepositoryRevokeUserAsync <- RevokeOrganizationUserCommand.RevokeUserAsync <- OrganizationUsersController.RevokeAsync
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationUserIdsAsync <- OrganizationUserRepository.RevokeManyAsync <- OrganizationUserRepository.RevokeAsync <- SelfRevokeOrganizationUserCommand.SelfRevokeUserAsync <- OrganizationUsersController.RevokeSelfAsync
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationUserIdsAsync <- OrganizationUserRepository.RevokeManyAsync <- RevokeOrganizationUserCommand.RevokeValidUsersAsync <- RevokeOrganizationUserCommand.RevokeUsersAsync <- MembersController.Revoke
+POST /public/members/{id}/revoke  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationUserIdsAsync <- OrganizationUserRepository.RevokeManyAsync <- RevokeOrganizationUserCommand.RevokeValidUsersAsync <- RevokeOrganizationUserCommand.RevokeUsersAsync <- OrganizationUsersController.BulkRevokeAsync
+PUT /organizations/{orgId}/users/revoke  [Api]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByProviderIdAsync <- ProviderRepository.DeleteAsync <- ProviderService.DeleteAsync <- ProvidersController.PostDeleteRecoverToken
+POST /providers/{providerId}/delete-recover-token  [Api]
+# DatabaseContextExtensions.UserBumpManyAccountRevisionDatesAsync <- OrganizationUserRepository.ReplaceManyAsync <- InviteStagedOrganizationUsersCommand.InviteAsync <- InviteStagedOrganizationUsersCommand.RunAsync <- OrganizationUsersController.SendInviteToStagedUsers
+POST /organizations/{orgId}/users/send-invite  [Api]
+# DatabaseContextExtensions.UserBumpManyAccountRevisionDatesAsync <- OrganizationUserRepository.ReplaceManyAsync <- ... <- ImportOrganizationUsersAndGroupsCommand.UpdateExistingUsers <- ImportOrganizationUsersAndGroupsCommand.ImportAsync <- OrganizationController.Import
+POST /public/organization/import  [Api]
+# DatabaseContextExtensions.UserBumpManyAccountRevisionDatesAsync <- OrganizationUserRepository.ReplaceManyAsync <- OrganizationUsersController.BulkEnablePamAsync
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+# DatabaseContextExtensions.UserBumpManyAccountRevisionDatesAsync <- OrganizationUserRepository.ReplaceManyAsync <- OrganizationUsersController.BulkEnableSecretsManagerAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# UserAsymmetricKeysRepository.RegenerateUserAsymmetricKeysAsync <- RegenerateUserAsymmetricKeysCommand.RegenerateKeysAsync <- AccountsKeyManagementController.RegenerateKeysAsync
+POST /accounts/key-management/regenerate-keys  [Api]
+# UserRepository.GetByEmailAsync <- AccountsController.ResendNewDeviceOtpAsync
+POST /accounts/resend-new-device-otp  [Api]
+# UserRepository.GetByEmailAsync <- AuthRequestService.CreateAuthRequestAsync <- AuthRequestsController.Post
+POST /auth-requests  [Api]
+# UserRepository.GetByEmailAsync <- AuthRequestService.CreateAuthRequestAsync <- AuthRequestsController.PostAdminRequest
+POST /auth-requests/admin-request  [Api]
+# UserRepository.GetByEmailAsync <- DevicesController.GetByEmailAndIdentifier
+GET /devices/knowndevice/{email}/{identifier}  [Api]
+# UserRepository.GetByEmailAsync <- DevicesController.GetByEmailAndIdentifier <- DevicesController.GetByIdentifierQuery
+GET /devices/knowndevice  [Api]
+# UserRepository.GetByEmailAsync <- SendEventClassifier.BuildAccessContextAsync <- SendsController.GetSendFileDownloadDataUsingAuth
+POST /sends/access/file/{fileId}  [Api]
+# UserRepository.GetByEmailAsync <- SendSponsorshipOfferCommand.BulkSendSponsorshipOfferAsync <- OrganizationSponsorshipsController.Sync
+POST /organization/sponsorship/sync  [Api]
+# UserRepository.GetByEmailAsync <- SendSponsorshipOfferCommand.SendSponsorshipOfferAsync <- OrganizationSponsorshipsController.CreateSponsorship
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+# UserRepository.GetByEmailAsync <- SendSponsorshipOfferCommand.SendSponsorshipOfferAsync <- OrganizationSponsorshipsController.ResendSponsorshipOffer
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
+# UserRepository.GetByEmailAsync <- UserService.ChangeEmailAsync <- AccountsController.PostEmail
+POST /accounts/email  [Api]
+# UserRepository.GetByEmailAsync <- UserService.InitiateEmailChangeAsync <- AccountsController.PostEmailToken
+POST /accounts/email-token  [Api]
+# UserRepository.GetByEmailAsync <- UserService.SendDeleteConfirmationAsync <- AccountsController.PostDeleteRecover
+POST /accounts/delete-recover  [Api]
+# UserRepository.GetByEmailAsync <- UserService.SendMasterPasswordHintAsync <- AccountsController.PostPasswordHint
+POST /accounts/password-hint  [Api]
+# UserRepository.GetByIdAsync <- AdminRecoverAccountCommand.RecoverAccountAsync <- OrganizationUsersController.RecoverAccount
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# UserRepository.GetByIdAsync <- AssertWebAuthnLoginCredentialCommand.AssertWebAuthnLoginCredential <- WebAuthnController.UpdateCredential
+PUT /webauthn  [Api]
+# UserRepository.GetByIdAsync <- BusinessUnitConverter.FinalizeConversion <- OrganizationBillingController.SetupBusinessUnitAsync
+POST /organizations/{organizationId:guid}/billing/setup-business-unit  [Api]
+# UserRepository.GetByIdAsync <- CipherService.StorageBytesRemainingForCipherAsync <- CipherService.ValidateCipherEditForAttachmentAsync <- CiphersController.RenewFileUploadUrl
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]
+# UserRepository.GetByIdAsync <- CipherService.StorageBytesRemainingForCipherAsync <- CipherService.ValidateCipherEditForAttachmentAsync <- CipherService.UploadFileForExistingAttachmentAsync <- CiphersController.PostFileForExistingAttachment
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]
+# UserRepository.GetByIdAsync <- EmergencyAccessService.ApproveAsync <- EmergencyAccessController.Approve
+POST /emergency-access/{id}/approve  [Api]
+# UserRepository.GetByIdAsync <- EmergencyAccessService.ConfirmUserAsync <- EmergencyAccessController.Confirm
+POST /emergency-access/{id}/confirm  [Api]
+# UserRepository.GetByIdAsync <- EmergencyAccessService.FinishRecoveryTakeoverAsync <- EmergencyAccessController.Password
+POST /emergency-access/{id}/password  [Api]
+# UserRepository.GetByIdAsync <- EmergencyAccessService.GetPoliciesAsync <- EmergencyAccessController.Policies
+GET /emergency-access/{id}/policies  [Api]
+# UserRepository.GetByIdAsync <- EmergencyAccessService.InitiateAsync <- EmergencyAccessController.Initiate
+POST /emergency-access/{id}/initiate  [Api]
+# UserRepository.GetByIdAsync <- EmergencyAccessService.RejectAsync <- EmergencyAccessController.Reject
+POST /emergency-access/{id}/reject  [Api]
+# UserRepository.GetByIdAsync <- EmergencyAccessService.TakeoverAsync <- EmergencyAccessController.Takeover
+POST /emergency-access/{id}/takeover  [Api]
+# UserRepository.GetByIdAsync <- LicensesController.GetUser
+GET /licenses/user/{id}  [Api]
+# UserRepository.GetByIdAsync <- SendOrganizationInvitesCommand.GetInviterEmailAsync <- SendOrganizationInvitesCommand.SendInvitesAsync <- BulkResendOrganizationInvitesCommand.BulkResendInvitesAsync <- OrganizationUsersController.BulkReinvite
+POST /organizations/{orgId}/users/reinvite  [Api]
+# UserRepository.GetByIdAsync <- SendOrganizationInvitesCommand.GetInviterEmailAsync <- ... <- ResendOrganizationInviteCommand.SendInviteAsync <- ResendOrganizationInviteCommand.ResendInviteAsync <- MembersController.PostReinvite
+POST /public/members/{id}/reinvite  [Api]
+# UserRepository.GetByIdAsync <- SendOrganizationInvitesCommand.GetInviterEmailAsync <- ... <- ResendOrganizationInviteCommand.SendInviteAsync <- ResendOrganizationInviteCommand.ResendInviteAsync <- OrganizationUsersController.Reinvite
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+# UserRepository.GetByIdAsync <- SendValidationService.StorageRemainingForSendAsync <- NonAnonymousSendCommand.SaveFileSendAsync <- SendsController.PostFile
+POST /sends/file/v2  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- AccountsController.GetProfile
+GET /accounts/profile  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- AccountsController.PutAvatar
+PUT /accounts/avatar  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- AccountsController.PutAvatar <- AccountsController.PostAvatar
+POST /accounts/avatar  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- AccountsController.PutProfile
+PUT /accounts/profile  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- AccountsController.PutProfile <- AccountsController.PostProfile
+POST /accounts/profile  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- MemberAccessReportQuery.GetMemberAccessReportsAsync <- ReportsController.GetMemberAccessReport
+GET /reports/member-access/{orgId}  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- MembersController.Get
+GET /public/members/{id}  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- MembersController.List
+GET /public/members  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- MembersController.Put
+PUT /public/members/{id}  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- OrganizationUserUserDetailsQuery.Get <- OrganizationUsersController.GetAll
+GET /organizations/{orgId}/users  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- RestoreOrganizationUserCommand.RepositoryRestoreUserAsync <- RestoreOrganizationUserCommand.RestoreUserAsync <- MembersController.Restore
+POST /public/members/{id}/restore  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- RestoreOrganizationUserCommand.RepositoryRestoreUserAsync <- RestoreOrganizationUserCommand.RestoreUserAsync <- OrganizationUsersController.RestoreAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- RestoreOrganizationUserCommand.RepositoryRestoreUserAsync <- RestoreOrganizationUserCommand.RestoreUserAsync <- OrganizationUsersController.RestoreAsync_vNext
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- RestoreOrganizationUserCommand.RestoreUsersAsync <- OrganizationUsersController.BulkRestoreAsync
+PUT /organizations/{orgId}/users/restore  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- SyncController.Get
+GET /sync  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- UserService.DisableTwoFactorProviderAsync <- TwoFactorController.DeleteAuthenticator
+DELETE /two-factor/authenticator  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- UserService.DisableTwoFactorProviderAsync <- TwoFactorController.DeleteDuo
+DELETE /two-factor/duo  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- UserService.DisableTwoFactorProviderAsync <- TwoFactorController.DeleteEmail
+DELETE /two-factor/email  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- UserService.DisableTwoFactorProviderAsync <- TwoFactorController.DeleteWebAuthnAll
+DELETE /two-factor/webauthn/all  [Api]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- UserService.DisableTwoFactorProviderAsync <- TwoFactorController.DeleteYubiKey
+DELETE /two-factor/yubikey  [Api]
+# UserRepository.GetByIdAsync <- UpdateOrganizationAuthRequestCommand.UpdateAsync <- OrganizationAuthRequestsController.UpdateAuthRequest
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]
+# UserRepository.GetByIdAsync <- UpdateOrganizationAuthRequestCommand.UpdateAsync <- OrganizationAuthRequestsController.UpdateManyAuthRequests
+POST /organizations/{orgId}/auth-requests  [Api]
+# UserRepository.GetByIdAsync <- UpdateOrganizationUserCommand.LoadUserToUpdateAsync <- UpdateOrganizationUserCommand.UpdateUserAsync <- OrganizationUsersController.Put
+PUT /organizations/{orgId}/users/{id}  [Api]
+# UserRepository.GetByIdAsync <- UpgradeOrganizationPlanCommand.UpgradePlanAsync <- OrganizationsController.PostUpgrade
+POST /organizations/{id:guid}/upgrade  [Api]
+# UserRepository.GetByIdAsync <- UsersController.GetAccountKeysAsync
+GET /users/{id}/keys  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- AccountsController.PostDeleteRecoverToken
+POST /accounts/delete-recover-token  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- AccountsController.PostVerifyEmailToken
+POST /accounts/verify-email-token  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- CipherService.UserCanDeleteAsync <- CipherService.SoftDeleteAsync <- CiphersController.PutDelete
+PUT /ciphers/{id}/delete  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- CipherService.UserCanDeleteAsync <- CipherService.SoftDeleteAsync <- CiphersController.PutDeleteAdmin
+PUT /ciphers/{id}/delete-admin  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- CipherService.UserCanRestoreAsync <- CipherService.RestoreAsync <- CiphersController.PutRestoreAdmin
+PUT /ciphers/{id}/restore-admin  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- CreateSponsorshipCommand.CreateSponsorshipAsync <- SelfHostedOrganizationSponsorshipsController.CreateSponsorship
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- EmergencyAccessService.AcceptUserAsync <- EmergencyAccessController.Accept
+POST /emergency-access/{id}/accept  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- EmergencyAccessService.SaveAsync <- EmergencyAccessController.Put
+PUT /emergency-access/{id}  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- EmergencyAccessService.SaveAsync <- EmergencyAccessController.Put <- EmergencyAccessController.Post
+POST /emergency-access/{id}  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- OrganizationUsersController.GetResetPasswordDetails
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- ProviderService.CompleteSetupAsync <- ProvidersController.Setup
+POST /providers/{providerId:guid}/setup  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- SendsController.AccessUsingAuth
+POST /sends/access  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsBillingController.GetBillingHistoryAsync
+GET /accounts/billing/history  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsBillingController.GetInvoicesAsync
+GET /accounts/billing/invoices  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsBillingController.GetTransactionsAsync
+GET /accounts/billing/transactions  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.ApiKey
+POST /accounts/api-key  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.Delete
+DELETE /accounts  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.Delete <- AccountsController.PostDelete
+POST /accounts/delete  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.GetKeys
+GET /accounts/keys  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.GetSsoUserIdentifier
+GET /accounts/sso/user-identifier  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.GetSubscriptionAsync
+GET /accounts/subscription  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.PostCancelAsync
+POST /accounts/cancel  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.PostKdf
+POST /accounts/kdf  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.PostLicenseAsync
+POST /accounts/license  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.PostRequestOTP
+POST /accounts/request-otp  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.PostVerifyEmail
+POST /accounts/verify-email  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsController.VerifyOTP
+POST /accounts/verify-otp  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsKeyManagementController.GetKeyConnectorConfirmationDetailsAsync
+GET /accounts/key-connector/confirmation-details/{orgSsoIdentifier}  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- AccountsKeyManagementController.GetKeyRotationDataAsync
+GET /accounts/key-management/key-rotation-data  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.Get
+GET /ciphers/{id}  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.GetAll
+GET /ciphers  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.GetAssignedOrganizationCiphers
+GET /ciphers/organization-details/assigned  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.GetDetails
+GET /ciphers/{id}/details  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.GetDetails <- CiphersController.GetFullDetails
+GET /ciphers/{id}/full-details  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.Post
+POST /ciphers  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PostAttachment
+POST /ciphers/{id}/attachment/v2  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PostAttachmentV1
+POST /ciphers/{id}/attachment  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PostCreate
+POST /ciphers/create  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.Put
+PUT /ciphers/{id}  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.Put <- CiphersController.PostPut
+POST /ciphers/{id}  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutArchive
+PUT /ciphers/{id}/archive  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutArchiveMany
+PUT /ciphers/archive  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutCollections
+PUT /ciphers/{id}/collections  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutCollections <- CiphersController.PostCollections
+POST /ciphers/{id}/collections  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutCollections_vNext
+PUT /ciphers/{id}/collections_v2  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutCollections_vNext <- CiphersController.PostCollections_vNext
+POST /ciphers/{id}/collections_v2  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutRestore
+PUT /ciphers/{id}/restore  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutShare
+PUT /ciphers/{id}/share  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutShare <- CiphersController.PostShare
+POST /ciphers/{id}/share  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutUnarchive
+PUT /ciphers/{id}/unarchive  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- CiphersController.PutUnarchiveMany
+PUT /ciphers/unarchive  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- DevicesController.GetDeviceKeys
+POST /devices/{identifier}/retrieve-keys  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- DevicesController.PostUntrust
+POST /devices/untrust  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- DevicesController.PostUpdateTrust
+POST /devices/update-trust  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- EmergencyAccessController.GetAttachmentData
+GET /emergency-access/{id}/{cipherId}/attachment/{attachmentId}  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- EmergencyAccessController.Invite
+POST /emergency-access/invite  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- EmergencyAccessController.Reinvite
+POST /emergency-access/{id}/reinvite  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- EmergencyAccessController.ViewCiphers
+POST /emergency-access/{id}/view  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationsController.ApiKey
+POST /organizations/{id}/api-key  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationsController.CreateWithoutPaymentAsync
+POST /organizations/create-without-payment  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationsController.Delete
+DELETE /organizations/{id}  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationsController.GetAutoEnrollStatus
+GET /organizations/{identifier}/auto-enroll-status  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationsController.Leave
+POST /organizations/{id}/leave  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationsController.Post
+POST /organizations  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationsController.PostKeys
+POST /organizations/{id}/keys  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationsController.RotateApiKey
+POST /organizations/{id}/rotate-api-key  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationUsersController.AcceptInit
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationUsersController.AcceptInviteLink
+POST /organizations/users/invite-link/accept  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationUsersController.ConfirmInviteLink
+POST /organizations/users/invite-link/confirm  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationUsersController.GetInvite
+POST /organizations/users/invite-link/invite  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- OrganizationUsersController.PutResetPasswordEnrollment
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- ProviderClientsController.CreateAsync
+POST /providers/{providerId:guid}/clients  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- ProviderOrganizationsController.Post
+POST /providers/{providerId:guid}/organizations  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- ProvidersController.Delete
+DELETE /providers/{providerId}  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- ProviderUsersController.Accept
+POST /providers/{providerId:guid}/users/{id:guid}/accept  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- RequestSMAccessController.RequestSMAccessFromAdmins
+POST /request-access/request-sm-access  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- SelfHostedOrganizationLicensesController.CreateLicenseAsync
+POST /organizations/licenses/self-hosted  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- SettingsController.GetDomains
+GET /settings/domains  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.Get
+GET /two-factor  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.PutAuthenticator
+PUT /two-factor/authenticator  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.PutAuthenticator <- TwoFactorController.PostAuthenticator
+POST /two-factor/authenticator  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserBySecretAsync <- TwoFactorController.GetAuthenticator
+POST /two-factor/get-authenticator  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserBySecretAsync <- TwoFactorController.GetDuo
+POST /two-factor/get-duo  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserBySecretAsync <- TwoFactorController.GetEmail
+POST /two-factor/get-email  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserBySecretAsync <- TwoFactorController.GetOrganizationDuo
+POST /organizations/{id}/two-factor/get-duo  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserBySecretAsync <- TwoFactorController.GetRecover
+POST /two-factor/get-recover  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserBySecretAsync <- TwoFactorController.GetWebAuthn
+POST /two-factor/get-webauthn  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserBySecretAsync <- TwoFactorController.GetYubiKey
+POST /two-factor/get-yubikey  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserVerificationTokenAsync <- TwoFactorController.DeleteOrganizationDuo
+DELETE /organizations/{id}/two-factor/duo  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserVerificationTokenAsync <- TwoFactorController.DeleteWebAuthn
+DELETE /two-factor/webauthn  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserVerificationTokenAsync <- TwoFactorController.GetWebAuthnChallenge
+POST /two-factor/get-webauthn-challenge  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserVerificationTokenAsync <- TwoFactorController.PutOrganizationDuo
+PUT /organizations/{id}/two-factor/duo  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- ... <- TwoFactorController.ValidateUserVerificationTokenAsync <- TwoFactorController.PutOrganizationDuo <- TwoFactorController.PostOrganizationDuo
+POST /organizations/{id}/two-factor/duo  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserVerificationTokenAsync <- TwoFactorController.PutWebAuthn
+PUT /two-factor/webauthn  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- ... <- TwoFactorController.ValidateUserVerificationTokenAsync <- TwoFactorController.PutWebAuthn <- TwoFactorController.PostWebAuthn
+POST /two-factor/webauthn  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- TwoFactorController.ValidateUserVerificationTokenAsync <- TwoFactorController.SendEmailSetup
+POST /two-factor/send-email  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- WebAuthnController.GetUserAsync <- WebAuthnController.Get
+GET /webauthn  [Api]
+# UserRepository.GetByIdAsync <- UserService.GetUserByIdAsync <- UserService.GetUserByPrincipalAsync <- WebAuthnController.GetUserAsync <- WebAuthnController.Post
+POST /webauthn  [Api]
+# UserRepository.GetManyAsync <- BulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync <- OrganizationUsersController.AutomaticallyConfirmOrganizationUserAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+# UserRepository.GetManyAsync <- BulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync <- OrganizationUsersController.BulkAutomaticallyConfirmOrganizationUsersAsync
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+# UserRepository.GetManyAsync <- ConfirmOrganizationUserCommand.SaveChangesToDatabaseAsync <- ConfirmOrganizationUserCommand.ConfirmUserAsync <- OrganizationUsersController.Confirm
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+# UserRepository.GetManyAsync <- ConfirmOrganizationUserCommand.SaveChangesToDatabaseAsync <- ConfirmOrganizationUserCommand.ConfirmUsersAsync <- OrganizationUsersController.BulkConfirm
+POST /organizations/{orgId}/users/confirm  [Api]
+# UserRepository.GetManyAsync <- DeleteClaimedOrganizationUserAccountCommand.GetUsersAsync <- DeleteClaimedOrganizationUserAccountCommand.DeleteManyUsersAsync <- DeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync <- OrganizationUsersController.DeleteAccount
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+# UserRepository.GetManyAsync <- DeleteClaimedOrganizationUserAccountCommand.GetUsersAsync <- DeleteClaimedOrganizationUserAccountCommand.DeleteManyUsersAsync <- OrganizationUsersController.BulkDeleteAccount
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+# UserRepository.GetManyAsync <- ProviderService.ConfirmUsersAsync <- ProviderUsersController.BulkConfirm
+POST /providers/{providerId:guid}/users/confirm  [Api]
+# UserRepository.GetManyAsync <- ProviderService.ConfirmUsersAsync <- ProviderUsersController.Confirm
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+# UserRepository.GetManyAsync <- ProviderService.DeleteUsersAsync <- ProviderUsersController.BulkDelete
+DELETE /providers/{providerId:guid}/users  [Api]
+# UserRepository.GetManyAsync <- ProviderService.DeleteUsersAsync <- ProviderUsersController.Delete
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]
+# UserRepository.ReplaceAsync <- AcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync <- OrganizationUsersController.Accept
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# UserRepository.ReplaceAsync <- ConvertUserToKeyConnectorCommand.ConvertAsync <- AccountsKeyManagementController.PostConvertToKeyConnectorAsync
+POST /accounts/convert-to-key-connector  [Api]
+# UserRepository.ReplaceAsync <- ConvertUserToKeyConnectorCommand.ConvertAsync <- AccountsKeyManagementController.PostEnrollToKeyConnectorAsync
+POST /accounts/key-connector/enroll  [Api]
+# UserRepository.ReplaceAsync <- ReplaceAdminSetTemporaryPasswordCommand.ReplaceTemporaryPasswordAsync <- AccountsController.PutUpdateTempPasswordAsync
+PUT /accounts/update-temp-password  [Api]
+# UserRepository.ReplaceAsync <- RotateUserApiKeyCommand.RotateApiKeyAsync <- AccountsController.RotateApiKey
+POST /accounts/rotate-api-key  [Api]
+# UserRepository.ReplaceAsync <- SubscriberService.CreateStripeCustomer <- UpdateBillingAddressCommand.Run <- OrganizationBillingVNextController.UpdateBillingAddressAsync
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+# UserRepository.ReplaceAsync <- SubscriberService.CreateStripeCustomer <- UpdateBillingAddressCommand.Run <- ProviderBillingVNextController.UpdateBillingAddressAsync
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]
+# UserRepository.ReplaceAsync <- SubscriberService.CreateStripeCustomer <- UpdatePaymentMethodCommand.Run <- AccountBillingVNextController.UpdatePaymentMethodAsync
+PUT /account/billing/vnext/payment-method  [Api]
+# UserRepository.ReplaceAsync <- SubscriberService.CreateStripeCustomer <- UpdatePaymentMethodCommand.Run <- OrganizationBillingVNextController.RestartSubscriptionAsync
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+# UserRepository.ReplaceAsync <- SubscriberService.CreateStripeCustomer <- UpdatePaymentMethodCommand.Run <- OrganizationBillingVNextController.UpdatePaymentMethodAsync
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+# UserRepository.ReplaceAsync <- SubscriberService.CreateStripeCustomer <- UpdatePaymentMethodCommand.Run <- ProviderBillingVNextController.UpdatePaymentMethodAsync
+PUT /providers/{providerId:guid}/billing/vnext/payment-method  [Api]
+# UserRepository.ReplaceAsync <- TdeOffboardingPasswordCommand.UpdateTdeOffboardingPasswordAsync <- AccountsController.PutUpdateTdePasswordAsync
+PUT /accounts/update-tde-offboarding-password  [Api]
+# UserRepository.ReplaceAsync <- UserService.ChangePasswordAsync <- AccountsController.PostPassword
+POST /accounts/password  [Api]
+# UserRepository.ReplaceAsync <- UserService.CheckPasswordAsync <- AccountsController.PostVerifyPassword
+POST /accounts/verify-password  [Api]
+# UserRepository.ReplaceAsync <- UserService.CheckPasswordAsync <- UserService.VerifySecretAsync <- WebAuthnController.VerifyUserAsync <- WebAuthnController.AssertionOptions
+POST /webauthn/assertion-options  [Api]
+# UserRepository.ReplaceAsync <- UserService.CheckPasswordAsync <- UserService.VerifySecretAsync <- WebAuthnController.VerifyUserAsync <- WebAuthnController.AttestationOptions
+POST /webauthn/attestation-options  [Api]
+# UserRepository.ReplaceAsync <- UserService.CheckPasswordAsync <- UserService.VerifySecretAsync <- WebAuthnController.VerifyUserAsync <- WebAuthnController.Delete
+POST /webauthn/{id}/delete  [Api]
+# UserRepository.ReplaceAsync <- UserService.SaveUserAsync <- AccountsController.SetUserVerifyDevicesAsync
+PUT /accounts/verify-devices  [Api]
+# UserRepository.ReplaceAsync <- UserService.SaveUserAsync <- AccountsController.SetUserVerifyDevicesAsync <- AccountsController.PostSetUserVerifyDevicesAsync
+POST /accounts/verify-devices  [Api]
+# UserRepository.ReplaceAsync <- UserService.SaveUserAsync <- SettingsController.PutDomains
+PUT /settings/domains  [Api]
+# UserRepository.ReplaceAsync <- UserService.SaveUserAsync <- SettingsController.PutDomains <- SettingsController.PostDomains
+POST /settings/domains  [Api]
+# UserRepository.ReplaceAsync <- UserService.SaveUserAsync <- UserService.UpdateTwoFactorProviderAsync <- TwoFactorController.PutDuo
+PUT /two-factor/duo  [Api]
+# UserRepository.ReplaceAsync <- UserService.SaveUserAsync <- UserService.UpdateTwoFactorProviderAsync <- TwoFactorController.PutDuo <- TwoFactorController.PostDuo
+POST /two-factor/duo  [Api]
+# UserRepository.ReplaceAsync <- UserService.SaveUserAsync <- UserService.UpdateTwoFactorProviderAsync <- TwoFactorController.PutEmail
+PUT /two-factor/email  [Api]
+# UserRepository.ReplaceAsync <- UserService.SaveUserAsync <- UserService.UpdateTwoFactorProviderAsync <- TwoFactorController.PutEmail <- TwoFactorController.PostEmail
+POST /two-factor/email  [Api]
+# UserRepository.ReplaceAsync <- UserService.SaveUserAsync <- UserService.UpdateTwoFactorProviderAsync <- TwoFactorController.PutYubiKey
+PUT /two-factor/yubikey  [Api]
+# UserRepository.ReplaceAsync <- UserService.SaveUserAsync <- UserService.UpdateTwoFactorProviderAsync <- TwoFactorController.PutYubiKey <- TwoFactorController.PostYubiKey
+POST /two-factor/yubikey  [Api]
+# UserRepository.ReplaceAsync <- UserService.SetKeyConnectorKeyAsync <- AccountsKeyManagementController.PostSetKeyConnectorKeyAsync
+POST /accounts/set-key-connector-key  [Api]
+# UserRepository.SetV2AccountCryptographicStateAsync <- AccountsController.PostKeys
+POST /accounts/keys  [Api]
+# UserRepository.SetV2AccountCryptographicStateAsync <- FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync <- AccountsController.PostSetPasswordAsync
+POST /accounts/set-password  [Api]
+# UserRepository.UpdateUserDataAsync <- SetUserKeyIdCommand.SetUserKeyIdAsync <- AccountsKeyManagementController.PostUserKeyIdAsync
+POST /accounts/key-management/user-key-id  [Api]
+# UserRepository.UpdateUserKeyAndEncryptedDataV2Async <- RotateUserAccountKeysCommand.MasterPasswordRotateUserAccountKeysAsync <- AccountsKeyManagementController.RotateUserKeysAsync
+POST /accounts/key-management/rotate-user-keys  [Api]
+# UserRepository.UpdateUserKeyAndEncryptedDataV2Async <- RotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync <- AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# UserService.RefreshSecurityStampAsync <- AccountsController.PostSecurityStamp
+POST /accounts/security-stamp  [Api]
+# UserStore.FindByEmailAsync <- TwoFactorController.SendEmailLoginAsync
+POST /two-factor/send-email-login  [Api]
+# UserRepository.GetByIdAsync <- BitPayController.PostIpn
+POST /bitpay/ipn  [Billing]
+# UserRepository.GetByIdAsync <- CheckoutSessionCompletedHandler.HandleAsync <- StripeEventProcessor.ProcessEventAsync <- StripeController.PostWebhook
+POST /stripe/webhook  [Billing]
+# UserRepository.GetByIdAsync <- PayPalController.ApplyCreditAsync <- PayPalController.PostIpn
+POST /paypal/ipn  [Billing]
+# UserRepository.GetByEmailAsync <- AccountsController.PostRegisterVerificationEmailClicked
+POST /accounts/register/verification-email-clicked  [Identity]
+# UserRepository.GetByEmailAsync <- SendTrialInitiationEmailForRegistrationCommand.CheckUserExistsConstantTimeAsync <- SendTrialInitiationEmailForRegistrationCommand.Handle <- AccountsController.PostTrialInitiationSendVerificationEmailAsync
+POST /accounts/trial/send-verification-email  [Identity]
+# UserRepository.GetByEmailAsync <- SendVerificationEmailForRegistrationCommand.Run <- AccountsController.PostRegisterSendVerificationEmail
+POST /accounts/register/send-verification-email  [Identity]
+# UserRepository.GetByIdAsync <- SsoController.FindUserFromExternalProviderAsync <- SsoController.ExternalCallback
+GET /sso/ExternalCallback  [Identity]
+# UserRepository.GetByIdAsync <- SsoController.FindUserFromExternalProviderAsync <- SsoController.ExternalCallback <- SsoController.ExternalChallenge
+GET /sso/ExternalChallenge  [Identity]
+# UserRepository.GetByIdAsync <- SsoController.FindUserFromExternalProviderAsync <- SsoController.ExternalCallback <- SsoController.ExternalChallenge <- SsoController.Login
+GET /sso/Login  [Identity]
+# UserService.CreateUserAsync <- RegisterUserCommand.RegisterUserViaOrganizationSponsoredFreeFamilyPlanInviteToken <- AccountsController.PostRegisterFinish
+POST /accounts/register/finish  [Identity]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- OrganizationUserRepository.ReplaceAsync <- ... <- PostUserCommand.InviteScimOrganizationUserAsync <- PostUserCommand.PostUserAsync <- UsersController.Post
+POST /v2/{organizationId}/users  [Scim]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateAsync <- OrganizationUserRepository.ReplaceAsync <- PatchUserCommand.HandleExternalIdOperationAsync <- PatchUserCommand.PatchUserAsync <- UsersController.Patch
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- GroupRepository.UpdateUsersAsync <- PatchGroupCommand.HandleOperationAsync <- PatchGroupCommand.PatchGroupAsync <- GroupsController.Patch
+PATCH /v2/{organizationId}/groups/{id}  [Scim]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- GroupRepository.UpdateUsersAsync <- PostGroupCommand.UpdateGroupMembersAsync <- PostGroupCommand.PostGroupAsync <- GroupsController.Post
+POST /v2/{organizationId}/groups  [Scim]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByOrganizationIdAsync <- GroupRepository.UpdateUsersAsync <- PutGroupCommand.UpdateGroupMembersAsync <- PutGroupCommand.PutGroupAsync <- GroupsController.Put
+PUT /v2/{organizationId}/groups/{id}  [Scim]
+# UserRepository.GetByIdAsync <- TwoFactorIsEnabledQuery.TwoFactorIsEnabledAsync <- RestoreOrganizationUserCommand.RepositoryRestoreUserAsync <- RestoreOrganizationUserCommand.RestoreUserAsync <- UsersController.Put
+PUT /v2/{organizationId}/users/{id}  [Scim]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByProviderIdAsync <- ProviderRepository.DeleteAsync <- DestroySceneCommand.DestroyAsync <- DestroyBatchScenesCommand.DestroyAsync <- SeedController.DeleteAllAsync
+DELETE /seed  [SeederApi]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByProviderIdAsync <- ProviderRepository.DeleteAsync <- DestroySceneCommand.DestroyAsync <- DestroyBatchScenesCommand.DestroyAsync <- SeedController.DeleteBatchAsync
+DELETE /seed/batch  [SeederApi]
+# DatabaseContextExtensions.UserBumpAccountRevisionDateByProviderIdAsync <- ProviderRepository.DeleteAsync <- DestroySceneCommand.DestroyAsync <- SeedController.DeleteAsync
+DELETE /seed/{playId}  [SeederApi]
+# UserRepository.GetByEmailAsync <- AccountController.CreateUserAndOrgUserConditionallyAsync <- AccountController.ExternalCallback
+GET /Account/ExternalCallback  [Sso]
+# UserRepository.GetByEmailAsync <- AccountController.CreateUserAndOrgUserConditionallyAsync <- AccountController.ExternalCallback <- AccountController.ExternalChallenge
+GET /Account/ExternalChallenge  [Sso]
+# UserRepository.GetByEmailAsync <- AccountController.CreateUserAndOrgUserConditionallyAsync <- AccountController.ExternalCallback <- AccountController.ExternalChallenge <- AccountController.LoginAsync
+GET /Account/Login  [Sso]

@@ -1,0 +1,9 @@
+# confidence: high — the new requirement is applied to one minimal-API endpoint; its handler only acts on that requirement
+# Changed members: OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints (preview endpoint gains RequireAuthorization(AuthorizeAttribute<StandaloneOrganizationOwnerRequirement>));
+#   StandaloneOrganizationOwnerRequirement (new), StandaloneOrganizationOwnerRequirementHandler (new, HandleRequirementAsync);
+#   AddSubscriptionsOrganization... registration of the handler as IAuthorizationHandler (TryAddEnumerable): new handler, reaches where its requirement is used.
+# Mapped in Api Startup.MapSubscriptionEndpoints under MapGroup("/organizations/{organizationId:guid}/billing/subscription").
+
+# attribute/authorization: the preview endpoint requires StandaloneOrganizationOwnerRequirement -> StandaloneOrganizationOwnerRequirementHandler.HandleRequirementAsync
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]

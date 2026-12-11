@@ -1,0 +1,7 @@
+# confidence: high — one action's switch case changed, and the new command method and data model are only reached from it (git grep at 9865fc3ad2)
+# Changed members: AccountsKeyManagementController.RotateUserKeysAsync (Tde case now rotates instead of throwing),
+#   IRotateUserAccountKeysCommand/RotateUserAccountKeysCommand.TdeRotateUserAccountKeysAsync (new), TdeRotateUserAccountKeysData (new, ValidateForUser).
+#   Interface change otherwise doc comments only.
+
+# RotateUserKeysAsync -> TdeRotateUserAccountKeysAsync -> TdeRotateUserAccountKeysData.ValidateForUser
+POST /accounts/key-management/rotate-user-keys  [Api]

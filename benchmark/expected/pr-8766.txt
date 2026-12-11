@@ -1,0 +1,293 @@
+# confidence: medium — the change sits under every mail send (IMailDeliveryService implementations, their constructors, the MailMessage model, the DI wiring); routes enumerated with a receiver-typed, name-based caller walk over the source at 939a66c743 from all 68 HandlebarsMailService methods, IMailer.SendEmail (Mailer) and Saml2Rsa15DeprecationNoticeCommand, then false name collisions removed by hand (nameof links, Stripe UpdateSubscriptionAsync, overloads); wide fan-out, expect a few misses or extras
+# Changed members: AmazonSesMailDeliveryService, SendGridMailDeliveryService, MailKitSmtpMailDeliveryService, MultiServiceMailDeliveryService (moved to src/Libraries/MailDelivery;
+#   constructors with logic now read IOptions<MailDeliveryOptions>; SendEmailAsync bodies use PunyEncoding instead of CoreHelpers; made internal); NoopMailDeliveryService (doc only);
+#   IMailDeliveryService and MailMessage (moved; MailMessage gains property defaults and nullability); PunyEncoding (new); MailDeliveryOptions (new, options);
+#   MailDeliveryServiceCollectionExtensions.AddMailDelivery / ConfigureMailDeliveryOptionsFromGlobalSettings / ResolveMailDeliveryService (new, factory picks the provider);
+#   SharedWeb ServiceCollectionExtensions.AddDefaultServices (the inline provider registrations replaced by the two new helper calls).
+# Paths: every IMailDeliveryService.SendEmailAsync caller is HandlebarsMailService (every IMailService send, directly or through EnqueueMailAsync ->
+#   SendEnqueuedMailMessageAsync), Mailer.SendEmail (IMailer) or Saml2Rsa15DeprecationNoticeCommand; the delivery services are created only by DI (factory
+#   ResolveMailDeliveryService), so their constructors and the factory reach the same callers. MailMessage is built only in HandlebarsMailService.CreateDefaultMessage and Mailer.SendEmail.
+# AddDefaultServices: the changed statements are calls to registration helpers plus options binding (not a plain registration), so the startup of each host
+#   that calls AddDefaultServices is listed too (Api, Identity, Admin, Billing, Scim, Sso).
+# Not listed: project files and packages.lock.json changes (Core.csproj now references MailDelivery; lock files of every project re-list the same packages) only
+#   re-wire the move; the behaviour they carry is the code above.
+# Dead (no production callers): IUserService.AdminResetPasswordAsync, ISendInviteRemindersCommand.SendInviteRemindersAsync, IDeleteEmergencyAccessCommand.DeleteByIdAndUserIdAsync,
+#   IMailService.SendOrganizationConfirmedEmailAsync / SendOrganizationInviteEmailsAsync and a few other mail methods.
+# Removed after review (false name matches): GET /Account/ExternalChallenge and GET /Account/Login [Sso] (they only name ExternalCallback via nameof/Url.Action),
+#   GET /Login/Confirm and POST /Login/Logout [Admin] (Confirm calls the non-mailing PasswordlessSignInAsync overload; Logout only names Index),
+#   OrganizationSubscriptionUpdateJob and seat/storage routes reached only through Stripe's UpdateSubscriptionAsync name.
+
+# --- Api
+# ProviderOrganizationsController.Delete: RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider -> RemoveOrganizationFromProviderCommand.ResetOrganizationBillingAsync -> SendProviderUpdatePaymentMethod
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+# ProviderUsersController.BulkDelete: ProviderService.DeleteUsersAsync -> SendProviderUserRemoved
+DELETE /providers/{providerId:guid}/users  [Api]
+# ProviderUsersController.Delete: ProviderService.DeleteUsersAsync -> SendProviderUserRemoved
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]
+# TwoFactorController.DeleteAuthenticator: UserService.DisableTwoFactorProviderAsync -> UserService.CheckPoliciesOnTwoFactorRemovalAsync -> SendOrganizationUserRevokedForTwoFactorPolicyEmailAsync
+DELETE /two-factor/authenticator  [Api]
+# TwoFactorController.DeleteDuo: UserService.DisableTwoFactorProviderAsync -> UserService.CheckPoliciesOnTwoFactorRemovalAsync -> SendOrganizationUserRevokedForTwoFactorPolicyEmailAsync
+DELETE /two-factor/duo  [Api]
+# TwoFactorController.DeleteEmail: UserService.DisableTwoFactorProviderAsync -> UserService.CheckPoliciesOnTwoFactorRemovalAsync -> SendOrganizationUserRevokedForTwoFactorPolicyEmailAsync
+DELETE /two-factor/email  [Api]
+# TwoFactorController.DeleteWebAuthnAll: UserService.DisableTwoFactorProviderAsync -> UserService.CheckPoliciesOnTwoFactorRemovalAsync -> SendOrganizationUserRevokedForTwoFactorPolicyEmailAsync
+DELETE /two-factor/webauthn/all  [Api]
+# TwoFactorController.DeleteYubiKey: UserService.DisableTwoFactorProviderAsync -> UserService.CheckPoliciesOnTwoFactorRemovalAsync -> SendOrganizationUserRevokedForTwoFactorPolicyEmailAsync
+DELETE /two-factor/yubikey  [Api]
+# AccountBillingVNextController.CreateSubscriptionAsync: CreatePremiumCloudHostedSubscriptionCommand.Run -> ... -> BraintreeService.PayInvoice -> SendPaymentFailedAsync
+POST /account/billing/vnext/subscription  [Api]
+# AccountBillingVNextController.UpgradePremiumToOrganizationAsync: UpgradePremiumToOrganizationCommand.Run -> ... -> BraintreeService.PayInvoice -> SendPaymentFailedAsync
+POST /account/billing/vnext/upgrade  [Api]
+# AccountsController.PostDeleteRecover: UserService.SendDeleteConfirmationAsync -> SendCannotDeleteClaimedAccountEmailAsync
+POST /accounts/delete-recover  [Api]
+# AccountsController.PostEmailToken: SelfServiceChangeEmailCommand.InitiateChangeEmailAsync -> SendChangeEmailAlreadyExistsEmailAsync
+POST /accounts/email-token  [Api]
+# AccountsKeyManagementController.RegenerateKeysAsync: RegenerateUserAsymmetricKeysCommand.RegenerateKeysAsync -> SendEmergencyAccessAcceptedEmailAsync
+POST /accounts/key-management/regenerate-keys  [Api]
+# AccountsController.PostPasswordHint: UserService.SendMasterPasswordHintAsync -> SendMasterPasswordHintEmailAsync
+POST /accounts/password-hint  [Api]
+# AccountsController.PostRequestOTP: UserVerificationOtpCommand.SendOtpAsync -> SendOTPEmailAsync
+POST /accounts/request-otp  [Api]
+# AccountsController.ResendNewDeviceOtpAsync: TwoFactorEmailService.SendNewDeviceVerificationEmailAsync -> SendTwoFactorEmailAsync
+POST /accounts/resend-new-device-otp  [Api]
+# AccountsKeyManagementController.PostSetKeyConnectorKeyAsync: SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync -> ... -> AcceptOrgUserCommand.AcceptOrgUserAsync -> SendOrganizationAcceptedEmailAsync
+POST /accounts/set-key-connector-key  [Api]
+# AccountsController.PostSetPasswordAsync: FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync -> AcceptOrgUserCommand.AcceptOrgUserAsync -> SendOrganizationAcceptedEmailAsync
+POST /accounts/set-password  [Api]
+# AccountsController.PostVerifyEmail: UserService.SendEmailVerificationAsync -> SendVerifyEmailEmailAsync
+POST /accounts/verify-email  [Api]
+# AuthRequestsController.Post: AuthRequestService.CreateAuthRequestAsync -> AuthRequestService.NotifyAdminsOfDeviceApprovalRequestAsync -> SendDeviceApprovalRequestedNotificationEmailAsync
+POST /auth-requests  [Api]
+# AuthRequestsController.PostAdminRequest: AuthRequestService.CreateAuthRequestAsync -> AuthRequestService.NotifyAdminsOfDeviceApprovalRequestAsync -> SendDeviceApprovalRequestedNotificationEmailAsync
+POST /auth-requests/admin-request  [Api]
+# EmergencyAccessController.Invite: EmergencyAccessService.InviteAsync -> EmergencyAccessService.SendInviteAsync -> SendEmergencyAccessInviteEmailAsync
+POST /emergency-access/invite  [Api]
+# EmergencyAccessController.Accept: EmergencyAccessService.AcceptUserAsync -> SendEmergencyAccessAcceptedEmailAsync
+POST /emergency-access/{id}/accept  [Api]
+# EmergencyAccessController.Approve: EmergencyAccessService.ApproveAsync -> SendEmergencyAccessRecoveryApproved
+POST /emergency-access/{id}/approve  [Api]
+# EmergencyAccessController.Confirm: EmergencyAccessService.ConfirmUserAsync -> SendEmergencyAccessConfirmedEmailAsync
+POST /emergency-access/{id}/confirm  [Api]
+# EmergencyAccessController.Initiate: EmergencyAccessService.InitiateAsync -> SendEmergencyAccessRecoveryInitiated
+POST /emergency-access/{id}/initiate  [Api]
+# EmergencyAccessController.Reinvite: EmergencyAccessService.ResendInviteAsync -> EmergencyAccessService.SendInviteAsync -> SendEmergencyAccessInviteEmailAsync
+POST /emergency-access/{id}/reinvite  [Api]
+# EmergencyAccessController.Reject: EmergencyAccessService.RejectAsync -> SendEmergencyAccessRecoveryRejected
+POST /emergency-access/{id}/reject  [Api]
+# OrganizationSponsorshipsController.Sync: SendSponsorshipOfferCommand.BulkSendSponsorshipOfferAsync -> BulkSendFamiliesForEnterpriseOfferEmailAsync
+POST /organization/sponsorship/sync  [Api]
+# OrganizationSponsorshipsController.ResendSponsorshipOffer: SendSponsorshipOfferCommand.SendSponsorshipOfferAsync -> SendFamiliesForEnterpriseOfferEmailAsync
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
+# OrganizationSponsorshipsController.ResendOwnSponsorshipOffer: SendSponsorshipOfferCommand.SendSponsorshipOfferAsync -> SendFamiliesForEnterpriseOfferEmailAsync
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend-self  [Api]
+# OrganizationSponsorshipsController.CreateSponsorship: SendSponsorshipOfferCommand.SendSponsorshipOfferAsync -> SendFamiliesForEnterpriseOfferEmailAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+# OrganizationUsersController.AcceptInviteLink: AcceptOrganizationInviteLinkCommand.AcceptAsync -> AcceptOrganizationInviteLinkCommand.PerformPostAcceptSideEffectsAsync -> SendOrganizationAcceptedEmailAsync
+POST /organizations/users/invite-link/accept  [Api]
+# OrganizationsController.PostSso: SsoConfigService.SaveAsync -> ... -> FreeFamiliesForEnterprisePolicyEventHandler.NotifiesUserWithApplicablePoliciesAsync -> SendFamiliesForEnterpriseRemoveSponsorshipsEmailAsync
+POST /organizations/{id:guid}/sso  [Api]
+# OrganizationsController.PostSubscription: OrganizationService.UpdateSubscription -> OrganizationService.AdjustSeatsAsync -> SendOrganizationMaxSeatLimitReachedEmailAsync
+POST /organizations/{id:guid}/subscription  [Api]
+# OrganizationsController.PostSmSubscription: OrganizationsController.AdjustOrganizationSeatsForSmTrialAsync -> ... -> OrganizationService.AdjustSeatsAsync -> SendOrganizationMaxSeatLimitReachedEmailAsync
+POST /organizations/{id}/sm-subscription  [Api]
+# OrganizationAuthRequestsController.UpdateManyAuthRequests: UpdateOrganizationAuthRequestCommand.UpdateAsync -> SendTrustedDeviceAdminApprovalEmailAsync
+POST /organizations/{orgId}/auth-requests  [Api]
+# OrganizationAuthRequestsController.UpdateAuthRequest: UpdateOrganizationAuthRequestCommand.UpdateAsync -> SendTrustedDeviceAdminApprovalEmailAsync
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]
+# OrganizationDomainController.Verify: VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> ... -> VerifyOrganizationDomainCommand.SendVerifiedDomainUserEmailAsync -> SendClaimedDomainUserEmailAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# OrganizationUsersController.BulkAutomaticallyConfirmOrganizationUsersAsync: BulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync -> ... -> SendOrganizationConfirmationCommand.SendConfirmationAsync -> SendUpdatedOrganizationConfirmedEmailAsync
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+# OrganizationUsersController.BulkConfirm: ConfirmOrganizationUserCommand.ConfirmUsersAsync -> ... -> SendOrganizationConfirmationCommand.SendConfirmationAsync -> SendUpdatedOrganizationConfirmedEmailAsync
+POST /organizations/{orgId}/users/confirm  [Api]
+# OrganizationUsersController.Invite: OrganizationService.InviteUsersAsync -> StagedUserSnapshot.AutoAddSeatsAsync -> SendOrganizationAutoscaledEmailAsync
+POST /organizations/{orgId}/users/invite  [Api]
+# OrganizationUsersController.BulkReinvite: BulkResendOrganizationInvitesCommand.BulkResendInvitesAsync -> SendOrganizationInvitesCommand.SendInvitesAsync -> SendUpdatedOrganizationInviteEmailsAsync
+POST /organizations/{orgId}/users/reinvite  [Api]
+# OrganizationUsersController.SendInviteToStagedUsers: InviteStagedOrganizationUsersCommand.RunAsync -> ... -> SendOrganizationInvitesCommand.SendInvitesAsync -> SendUpdatedOrganizationInviteEmailsAsync
+POST /organizations/{orgId}/users/send-invite  [Api]
+# OrganizationUsersController.AutomaticallyConfirmOrganizationUserAsync: BulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync -> ... -> SendOrganizationConfirmationCommand.SendConfirmationAsync -> SendUpdatedOrganizationConfirmedEmailAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+# OrganizationUsersController.Confirm: ConfirmOrganizationUserCommand.ConfirmUserAsync -> ... -> SendOrganizationConfirmationCommand.SendConfirmationAsync -> SendUpdatedOrganizationConfirmedEmailAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+# OrganizationUsersController.Reinvite: ResendOrganizationInviteCommand.ResendInviteAsync -> ... -> SendOrganizationInvitesCommand.SendInvitesAsync -> SendUpdatedOrganizationInviteEmailsAsync
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+# OrganizationUsersController.Accept: AcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync -> AcceptOrgUserCommand.AcceptOrgUserAsync -> SendOrganizationAcceptedEmailAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# OrganizationUsersController.AcceptInit: InitPendingOrganizationCommand.InitPendingOrganizationAsync -> ... -> SendOrganizationConfirmationCommand.SendConfirmationAsync -> SendUpdatedOrganizationConfirmedEmailAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# OrganizationBillingVNextController.RestartSubscriptionAsync: UpdatePaymentMethodCommand.Run -> ... -> BraintreeService.PayInvoice -> SendPaymentFailedAsync
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+# ServiceAccountsController.CreateAsync: UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> ... -> UpdateSecretsManagerSubscriptionCommand.SendSeatLimitEmailAsync -> SendSecretsManagerMaxSeatLimitReachedEmailAsync
+POST /organizations/{organizationId}/service-accounts  [Api]
+# ProviderClientsController.CreateAsync: ProviderService.CreateOrganizationAsync -> ... -> StagedUserSnapshot.AutoAddSeatsAsync -> SendOrganizationAutoscaledEmailAsync
+POST /providers/{providerId:guid}/clients  [Api]
+# ProviderOrganizationsController.Post: ProviderService.CreateOrganizationAsync -> ... -> StagedUserSnapshot.AutoAddSeatsAsync -> SendOrganizationAutoscaledEmailAsync
+POST /providers/{providerId:guid}/organizations  [Api]
+# ProviderUsersController.BulkConfirm: ProviderService.ConfirmUsersAsync -> SendProviderConfirmedEmailAsync
+POST /providers/{providerId:guid}/users/confirm  [Api]
+# ProviderUsersController.Invite: ProviderService.InviteUserAsync -> ProviderService.SendInviteAsync -> SendProviderInviteEmailAsync
+POST /providers/{providerId:guid}/users/invite  [Api]
+# ProviderUsersController.BulkReinvite: ProviderService.ResendInvitesAsync -> ProviderService.SendInviteAsync -> SendProviderInviteEmailAsync
+POST /providers/{providerId:guid}/users/reinvite  [Api]
+# ProviderUsersController.Confirm: ProviderService.ConfirmUsersAsync -> SendProviderConfirmedEmailAsync
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+# ProviderUsersController.Reinvite: ProviderService.ResendInvitesAsync -> ProviderService.SendInviteAsync -> SendProviderInviteEmailAsync
+POST /providers/{providerId:guid}/users/{id:guid}/reinvite  [Api]
+# MembersController.Post: InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> ... -> InviteOrganizationUsersCommand.NotifyOwnersIfAutoscaleOccursAsync -> SendOrganizationAutoscaledEmailAsync
+POST /public/members  [Api]
+# MembersController.PostReinvite: ResendOrganizationInviteCommand.ResendInviteAsync -> ... -> SendOrganizationInvitesCommand.SendInvitesAsync -> SendUpdatedOrganizationInviteEmailsAsync
+POST /public/members/{id}/reinvite  [Api]
+# MembersController.Restore: RestoreOrganizationUserCommand.RestoreUserAsync -> ... -> DeleteEmergencyAccessCommand.SendGranteesRemovalNotificationToGrantorAsync -> SendEmail
+POST /public/members/{id}/restore  [Api]
+# OrganizationController.Import: ImportOrganizationUsersAndGroupsCommand.ImportAsync -> ... -> StagedUserSnapshot.AutoAddSeatsAsync -> SendOrganizationAutoscaledEmailAsync
+POST /public/organization/import  [Api]
+# RequestSMAccessController.RequestSMAccessFromAdmins: RequestSMAccessCommand.SendRequestAccessToSM -> SendRequestSMAccessToAdminEmailAsync
+POST /request-access/request-sm-access  [Api]
+# SsoJitProvisionFinishController.FinishJitProvisionForPasswordAsync: FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync -> AcceptOrgUserCommand.AcceptOrgUserAsync -> SendOrganizationAcceptedEmailAsync
+POST /sso-jit-provision-finish/password  [Api]
+# SecurityTaskController.BulkCreateTasks: CreateManyTaskNotificationsCommand.CreateAsync -> SendBulkSecurityTaskNotificationsAsync
+POST /tasks/{orgId:guid}/bulk-create  [Api]
+# TwoFactorController.SendEmailSetup: TwoFactorEmailService.SendTwoFactorSetupEmailAsync -> TwoFactorEmailService.VerifyAndSendTwoFactorEmailAsync -> SendTwoFactorEmailAsync
+POST /two-factor/send-email  [Api]
+# TwoFactorController.SendEmailLoginAsync: TwoFactorEmailService.SendTwoFactorLoginEmailAsync -> TwoFactorEmailService.VerifyAndSendTwoFactorEmailAsync -> SendTwoFactorEmailAsync
+POST /two-factor/send-email-login  [Api]
+# AccountBillingVNextController.UpdatePaymentMethodAsync: UpdatePaymentMethodCommand.Run -> ... -> BraintreeService.PayInvoice -> SendPaymentFailedAsync
+PUT /account/billing/vnext/payment-method  [Api]
+# AccountBillingVNextController.UpdateSubscriptionStorageAsync: UpdatePremiumStorageCommand.Run -> BraintreeService.PayInvoice -> SendPaymentFailedAsync
+PUT /account/billing/vnext/subscription/storage  [Api]
+# AccountsController.PutUpdateTempPasswordAsync: ReplaceAdminSetTemporaryPasswordCommand.ReplaceTemporaryPasswordAsync -> SendUpdatedTempPasswordEmailAsync
+PUT /accounts/update-temp-password  [Api]
+# PoliciesController.Put: SavePolicyCommand.SaveAsync -> ... -> FreeFamiliesForEnterprisePolicyEventHandler.NotifiesUserWithApplicablePoliciesAsync -> SendFamiliesForEnterpriseRemoveSponsorshipsEmailAsync
+PUT /organizations/{orgId}/policies/{type}  [Api]
+# OrganizationUsersController.BulkEnableSecretsManagerAsync: UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> ... -> UpdateSecretsManagerSubscriptionCommand.SendSeatLimitEmailAsync -> SendSecretsManagerMaxSeatLimitReachedEmailAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# OrganizationUsersController.BulkRestoreAsync: RestoreOrganizationUserCommand.RestoreUsersAsync -> ... -> DeleteEmergencyAccessCommand.SendGranteesRemovalNotificationToGrantorAsync -> SendEmail
+PUT /organizations/{orgId}/users/restore  [Api]
+# OrganizationUsersController.Put: UpdateOrganizationUserCommand.UpdateUserAsync -> ... -> UpdateOrganizationUserCommand.TrySendEmailChangedNotificationAsync -> SendEmail
+PUT /organizations/{orgId}/users/{id}  [Api]
+# OrganizationUsersController.RecoverAccount: AdminRecoverAccountCommand.RecoverAccountAsync -> SendAdminResetPasswordEmailAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# OrganizationUsersController.RestoreAsync: RestoreOrganizationUserCommand.RestoreUserAsync -> ... -> DeleteEmergencyAccessCommand.SendGranteesRemovalNotificationToGrantorAsync -> SendEmail
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+# OrganizationUsersController.RestoreAsync_vNext: RestoreOrganizationUserCommand.RestoreUserAsync -> ... -> DeleteEmergencyAccessCommand.SendGranteesRemovalNotificationToGrantorAsync -> SendEmail
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+# OrganizationUsersController.PutResetPasswordEnrollment: AcceptOrgUserCommand.AcceptOrgUserByOrgIdAsync -> AcceptOrgUserCommand.AcceptOrgUserAsync -> SendOrganizationAcceptedEmailAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# OrganizationBillingVNextController.UpdatePaymentMethodAsync: UpdatePaymentMethodCommand.Run -> ... -> BraintreeService.PayInvoice -> SendPaymentFailedAsync
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+# ProviderBillingVNextController.UpdatePaymentMethodAsync: UpdatePaymentMethodCommand.Run -> ... -> BraintreeService.PayInvoice -> SendPaymentFailedAsync
+PUT /providers/{providerId:guid}/billing/vnext/payment-method  [Api]
+# MembersController.Put: UpdateOrganizationUserCommand.UpdateUserAsync -> ... -> UpdateOrganizationUserCommand.TrySendEmailChangedNotificationAsync -> SendEmail
+PUT /public/members/{id}  [Api]
+# OrganizationController.PostSubscriptionAsync: OrganizationController.UpdatePasswordManagerAsync -> ... -> OrganizationService.AdjustSeatsAsync -> SendOrganizationMaxSeatLimitReachedEmailAsync
+PUT /public/organization/subscription  [Api]
+# PoliciesController.Put: SavePolicyCommand.SaveAsync -> ... -> FreeFamiliesForEnterprisePolicyEventHandler.NotifiesUserWithApplicablePoliciesAsync -> SendFamiliesForEnterpriseRemoveSponsorshipsEmailAsync
+PUT /public/policies/{type}  [Api]
+
+# --- Identity
+# AccountsController.PostRegisterFinish: RegisterUserCommand.RegisterUserViaOrganizationInviteToken -> RegisterUserCommand.SendWelcomeEmailAsync -> SendFreeOrgOrFamilyOrgUserWelcomeEmailAsync
+POST /accounts/register/finish  [Identity]
+# AccountsController.PostRegisterSendVerificationEmail: SendVerificationEmailForRegistrationCommand.Run -> SendRegistrationVerificationEmailAsync
+POST /accounts/register/send-verification-email  [Identity]
+# AccountsController.PostTrialInitiationSendVerificationEmailAsync: SendTrialInitiationEmailForRegistrationCommand.Handle -> SendTrialInitiationSignupEmailAsync
+POST /accounts/trial/send-verification-email  [Identity]
+
+# --- Admin
+# LoginController.Index: PasswordlessSignInManager.PasswordlessSignInAsync -> SendPasswordlessSignInAsync
+POST /Login/Index  [Admin]
+# OrganizationsController.DeleteInitiation: OrganizationInitiateDeleteCommand.InitiateDeleteAsync -> SendInitiateDeleteOrganzationEmailAsync
+POST /Organizations/DeleteInitiation  [Admin]
+# OrganizationsController.Edit: OrganizationAutoConfirmEnabledNotificationCommand.SendEmailAsync -> SendEmail
+POST /Organizations/Edit  [Admin]
+# OrganizationsController.ResendOwnerInvite: ResendOrganizationInviteCommand.ResendInviteAsync -> ... -> SendOrganizationInvitesCommand.SendInvitesAsync -> SendUpdatedOrganizationInviteEmailsAsync
+POST /Organizations/ResendOwnerInvite  [Admin]
+# OrganizationsController.UnlinkOrganizationFromProviderAsync: RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider -> RemoveOrganizationFromProviderCommand.ResetOrganizationBillingAsync -> SendProviderUpdatePaymentMethod
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+# ProviderOrganizationsController.DeleteAsync: RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider -> RemoveOrganizationFromProviderCommand.ResetOrganizationBillingAsync -> SendProviderUpdatePaymentMethod
+POST /ProviderOrganizations/Delete  [Admin]
+# ProvidersController.CreateOrganization: ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync -> ... -> SendOrganizationInvitesCommand.SendInvitesAsync -> SendUpdatedOrganizationInviteEmailsAsync
+POST /Providers/CreateOrganization  [Admin]
+# ProvidersController.DeleteInitiation: ProviderService.InitiateDeleteAsync -> SendInitiateDeletProviderEmailAsync
+POST /Providers/DeleteInitiation  [Admin]
+# ProvidersController.ResendInvite: ProviderService.ResendProviderSetupInviteEmailAsync -> ProviderService.SendProviderSetupInviteEmailAsync -> SendProviderSetupInviteEmailAsync
+POST /Providers/ResendInvite  [Admin]
+# BusinessUnitConversionController.InitiateAsync: BusinessUnitConverter.InitiateConversion -> BusinessUnitConverter.SendInviteAsync -> SendBusinessUnitConversionInviteAsync
+POST /organizations/billing/{organizationId:guid}/business-unit  [Admin]
+# BusinessUnitConversionController.ResendInviteAsync: BusinessUnitConverter.ResendConversionInvite -> BusinessUnitConverter.SendInviteAsync -> SendBusinessUnitConversionInviteAsync
+POST /organizations/billing/{organizationId:guid}/business-unit/resend-invite  [Admin]
+# ProvidersController.CreateBusinessUnit: CreateProviderCommand.CreateBusinessUnitAsync -> ... -> ProviderService.SendProviderSetupInviteEmailAsync -> SendProviderSetupInviteEmailAsync
+POST /providers/create/business-unit  [Admin]
+# ProvidersController.CreateMsp: CreateProviderCommand.CreateMspAsync -> ... -> ProviderService.SendProviderSetupInviteEmailAsync -> SendProviderSetupInviteEmailAsync
+POST /providers/create/msp  [Admin]
+# SalesAssistedTrialController.Index: SendSalesAssistedTrialInvitationCommand.HandleAsync -> SendEmail
+POST /sales-assisted-trial  [Admin]
+
+# --- Billing
+# BitPayController.PostIpn: SendAddedCreditAsync
+POST /bitpay/ipn  [Billing]
+# PayPalController.PostIpn: PayPalController.ApplyCreditAsync -> SendAddedCreditAsync
+POST /paypal/ipn  [Billing]
+# StripeController.PostWebhook: StripeEventProcessor.ProcessEventAsync -> ... -> BraintreeService.PayInvoice -> SendPaymentFailedAsync
+POST /stripe/webhook  [Billing]
+
+# --- Scim
+# UsersController.Patch: PatchUserCommand.PatchUserAsync -> ... -> DeleteEmergencyAccessCommand.SendGranteesRemovalNotificationToGrantorAsync -> SendEmail
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# UsersController.Post: PostUserCommand.PostUserAsync -> ... -> StagedUserSnapshot.AutoAddSeatsAsync -> SendOrganizationAutoscaledEmailAsync
+POST /v2/{organizationId}/users  [Scim]
+# UsersController.Put: RestoreOrganizationUserCommand.RestoreUserAsync -> ... -> DeleteEmergencyAccessCommand.SendGranteesRemovalNotificationToGrantorAsync -> SendEmail
+PUT /v2/{organizationId}/users/{id}  [Scim]
+
+# --- Sso
+# AccountController.ExternalCallback: AccountController.CreateUserAndOrgUserConditionallyAsync -> ... -> RegisterUserCommand.SendWelcomeEmailAsync -> SendFreeOrgOrFamilyOrgUserWelcomeEmailAsync
+GET /Account/ExternalCallback  [Sso]
+
+# --- Pam (minimal APIs mapped by Api)
+# LeaseEndpointsHandler.Revoke -> RevokeAccessLeaseCommand.RevokeAsync -> LeaseRevokedMailNotifier.NotifyLeaseEndedAsync -> AccessMailNotifier -> IMailer.SendEmail
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+# AccessRequestEndpointsHandler.Decide -> DecideAccessRequestCommand.DecideAsync -> RequesterMailNotifier.NotifyDecisionAsync -> AccessMailNotifier
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+# CipherLeaseEndpointsHandler.Post -> SubmitAccessRequestCommand.SubmitAsync -> RequestHumanApprovalAsync -> ApproverMailNotifier.NotifyPendingRequestAsync
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+
+# --- Jobs and hosted services
+# EmergencyAccessService.HandleTimedOutRequestsAsync / SendNotificationsAsync
+entry EmergencyAccessTimeoutJob.ExecuteJobAsync  [Quartz job]
+entry EmergencyAccessNotificationJob.ExecuteJobAsync  [Quartz job]
+# OrganizationDomainService.OrganizationDomainMaintenanceAsync -> SendUnclaimedOrganizationDomainEmailAsync
+entry DeleteUnverifiedOrganizationDomainsJob.ExecuteJobAsync  [Quartz job]
+# OrganizationDomainService.ValidateOrganizationsDomainAsync -> VerifyOrganizationDomainCommand -> SendClaimedDomainUserEmailAsync / SavePolicyCommand (SingleOrg)
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+# LicensingService.ValidateOrganizationsAsync / ValidateUsersAsync -> SendLicenseExpiredAsync
+entry ValidateOrganizationsJob.ExecuteJobAsync  [Quartz job]
+entry ValidateUsersJob.ExecuteJobAsync  [Quartz job]
+# SendInvoicePriceMigrationJob.ProcessAssignmentAsync -> BusinessPlanMigrationCoordinator.ExecuteAsync -> BusinessPlanRenewalNotificationService -> IMailer
+entry SendInvoicePriceMigrationJob.ExecuteJobAsync  [Quartz job]
+# Admin: dequeues queued mail -> IMailService.SendEnqueuedMailMessageAsync -> IMailDeliveryService.SendEmailAsync
+entry AzureQueueMailHostedService.StartAsync  [hosted service]
+
+# --- IdentityServer
+# BaseRequestValidator: two-factor (email 2FA, recover code mail), new-device login mail, new-device OTP
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# SendEmailOtpRequestValidator.ValidateRequestAsync -> SendSendEmailOtpEmailAsync
+entry SendAccessGrantValidator.ValidateAsync  [IdentityServer]
+# LicensingService.ValidateUserPremiumAsync -> DisablePremiumAsync -> SendLicenseExpiredAsync
+entry ProfileService.GetProfileDataAsync  [IdentityServer]
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer]
+
+# --- Sso middleware: SsoAuthenticationMiddleware.Invoke -> Saml2OptionsExtensions.CouldHandleAsync -> Saml2Rsa15DeprecationNotifier.TryQueue -> Saml2Rsa15DeprecationNoticeCommand -> IMailer
+entry SsoAuthenticationMiddleware.Invoke  [middleware]
+
+# --- AddDefaultServices (registration helper calls + MailDeliveryOptions binding)
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]

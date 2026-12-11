@@ -1,0 +1,15 @@
+# confidence: high — every changed repository method is a key-rotation action whose only caller is RotateUserAccountKeysCommand; its four public methods are called by two actions
+# Changed members: UpdateEncryptedDataForKeyRotation delegate removed (replaced by the existing DatabaseTransactionAction); Dapper and EF implementations of
+#   ICipherRepository/IFolderRepository/ISendRepository/IEmergencyAccessRepository/IOrganizationUserRepository.UpdateForKeyRotation,
+#   IDeviceRepository/IWebAuthnCredentialRepository.UpdateKeysForRotationAsync, IUserSignatureKeyPairRepository.UpdateForKeyRotation/SetUserSignatureKeyPair
+#   (EF ones now run on the shared connection/transaction via GetTransactionalDatabaseContext), IUserRepository.UpdateUserKeyAndEncryptedDataAsync /
+#   UpdateUserKeyAndEncryptedDataV2Async (EF: opens the connection and passes it and the transaction to each action);
+#   RotateUserAccountKeysCommand (list types in all four rotate methods and helpers).
+# Callers at SHA: every UpdateForKeyRotation/UpdateKeysForRotationAsync/SetUserSignatureKeyPair call is in RotateUserAccountKeysCommand
+#   (UpdateUserData, UpdateBaseUnlockMethods, RotateV2AccountKeysAsync, UpgradeV1ToV2Keys); UpdateUserKeyAndEncryptedDataV2Async only there too.
+#   UpdateUserKeyAndEncryptedDataAsync (non-V2) has no production caller: dead. SetV2AccountCryptographicStateAsync did not change.
+
+# AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync -> IRotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# AccountsKeyManagementController.RotateUserKeysAsync -> MasterPassword/Tde/KeyConnector RotateUserAccountKeysAsync
+POST /accounts/key-management/rotate-user-keys  [Api]

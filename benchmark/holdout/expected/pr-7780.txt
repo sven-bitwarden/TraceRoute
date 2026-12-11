@@ -1,0 +1,248 @@
+# confidence: medium — very wide fan-out (policy requirements, seat counts, claimed-domain checks, provider seat totals); every caller chain was enumerated by grep at 926a5c657f, but the size makes a missed alias or caller possible
+# Changed members (C#): OrganizationUserStatusType.Staged / OrganizationUserStatusTypeNew.Staged (new enum values) and OrganizationUserStatusTypeNewExtensions.ToOrganizationUserStatusType (new arm);
+#   VerifyOrganizationDomainCommand.SendVerifiedDomainUserEmailAsync; AutomaticUserConfirmationOrganizationPolicyComplianceHandler.ValidateUserComplianceWithSingleOrgAsync;
+#   SingleOrgPolicyEventHandler.RevokeNonCompliantUsersAsync; TwoFactorAuthenticationPolicyEventHandler.RevokeNonCompliantUsersAsync; BasePolicyRequirementFactory.ExemptStatuses (adds Staged; read by Enforce);
+#   EF: OrganizationMapperProfile (SelfHostedOrganizationDetails projection -> GetSelfHostedOrganizationDetailsById), OrganizationRepository.GetByVerifiedUserEmailDomainAsync / GetOccupiedSeatCountByOrganizationIdAsync,
+#   PolicyRepository.GetPolicyDetailsByUserIdsAndPolicyType / GetPolicyDetailsByUserIdAndPolicyTypeAsync, OrganizationUserReadByClaimedOrganizationDomainsQuery (GetManyByOrganizationWithClaimedDomainsAsync),
+#   OrganizationUserReadOccupiedSmSeatCountByOrganizationIdQuery (GetOccupiedSmSeatCountByOrganizationIdAsync), ProviderOrganizationOrganizationDetailsReadByProviderIdQuery (GetManyDetailsByProviderAsync).
+# Changed SQL (# via SQL, the Dapper side of the same repository methods):
+#   OrganizationUser_ReadByOrganizationIdWithClaimedDomains_V2 -> OrganizationUserRepository.GetManyByOrganizationWithClaimedDomainsAsync
+#   OrganizationUser_ReadOccupiedSmSeatCountByOrganizationId -> OrganizationUserRepository.GetOccupiedSmSeatCountByOrganizationIdAsync
+#   OrganizationUser_ReadOccupiedSeatCountByOrganizationId (EXEC'd by Organization_ReadSelfHostedDetailsById) -> OrganizationRepository.GetSelfHostedOrganizationDetailsById
+#   Organization_ReadByClaimedUserEmailDomain -> OrganizationRepository.GetByVerifiedUserEmailDomainAsync
+#   Organization_ReadOccupiedSeatCountByOrganizationId -> OrganizationRepository.GetOccupiedSeatCountByOrganizationIdAsync
+#   PolicyDetails_ReadByUserIdsPolicyType / PolicyDetails_ReadByUserIdPolicyType -> PolicyRepository.GetPolicyDetailsByUserIdsAndPolicyType / GetPolicyDetailsByUserIdAndPolicyTypeAsync
+#   ProviderOrganizationOrganizationDetailsView (via ProviderOrganizationOrganizationDetails_ReadByProviderId) -> ProviderOrganizationRepository.GetManyDetailsByProviderAsync
+#   Dead SQL (no Dapper method or other proc names them): MemberAccessDetail_GetMemberAccessDetailByOrganizationId, OrganizationUser_ReadByUserIdWithPolicyDetails, PolicyDetails_ReadByUserId.
+#   The Migrator script only mirrors src/Sql.
+# The new enum values themselves are read only by the changed code above (ExemptStatuses, ToOrganizationUserStatusType <- OrganizationUser.GetPriorActiveOrganizationUserStatusType <- RestoreOrganizationUserCommand).
+# Hubs: PolicyRequirementQuery.GetAsync/GetAsyncVNext call both changed policy-details repository methods and BasePolicyRequirementFactory.Enforce, so every IPolicyRequirementQuery caller is listed (all requirement types).
+#   Policy save (SavePolicyCommand -> policy event handlers: SingleOrg/TwoFactor RevokeNonCompliantUsersAsync, AutomaticUserConfirmation compliance handler, OrganizationDataOwnership via OrganizationPolicyEventHandler -> factory.Enforce)
+#   is dispatched by policy type at runtime; listed statically for every SavePolicyCommand caller.
+
+# === Api: OrganizationUsersController (organizations/{orgId}/users) ===
+# Accept: IPolicyRequirementQuery (ResetPassword) + AcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync -> AcceptOrganizationMembershipValidator (policy requirements)
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# AcceptInit: InitPendingOrganizationCommand -> InitPendingOrganizationValidator.ValidatePoliciesAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# AcceptInviteLink: AcceptOrganizationInviteLinkCommand.AcceptAsync (policy requirement, CreateNewMembershipAsync -> GetOccupiedSeatCountByOrganizationIdAsync, AutoAddSeatsAsync -> OrganizationService.AdjustSeatsAsync)
+POST /organizations/users/invite-link/accept  [Api]
+# PutResetPasswordEnrollment: AcceptOrgUserByOrgIdAsync -> AcceptOrgUserAsync -> ValidateMembershipAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# Restore (RestoreOrganizationUserCommand v1: seat counts, policy requirements, GetPriorActiveOrganizationUserStatusType)
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+# RecoverAccount: AdminRecoverAccountCommand.RecoverAccountAsync -> CheckPoliciesOnTwoFactorRemovalAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# Auto-confirm: AutomaticallyConfirmOrganizationUserCommand / validator; bulk command / validator
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+# Confirm: ConfirmOrganizationUserCommand.CheckPoliciesAsync / ValidateTwoFactorAuthenticationPolicyAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+# RevokeSelfAsync: SelfRevokeOrganizationUserCommand
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+# BulkEnableSecretsManagerAsync: CountNewSmSeatsRequiredQuery + UpdateSecretsManagerSubscriptionCommand (GetOccupiedSmSeatCountByOrganizationIdAsync)
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# Put: UpdateOrganizationUserCommand.UpdateUserAsync -> CountNewSmSeatsRequiredQuery / UpdateSecretsManagerSubscriptionCommand.ValidateUpdateAsync
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]
+# Invite: OrganizationService.InviteUsersAsync (GetOccupiedSeatCountByOrganizationIdAsync, CountNewSmSeatsRequired, AdjustSeatsAsync, SM subscription)
+POST /organizations/{orgId}/users/invite  [Api]
+# GetOrganizationUsersClaimedStatusQuery -> GetManyByOrganizationWithClaimedDomainsAsync
+GET /organizations/{orgId}/users/{id}  [Api]
+GET /organizations/{orgId}/users  [Api]
+# RemoveOrganizationUserCommand (RepositoryRemoveUserAsync / RemoveUsersInternalAsync -> claimed status query)
+DELETE /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}/remove  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+POST /organizations/{orgId}/users/remove  [Api]
+# DeleteClaimedOrganizationUserAccountCommand.DeleteManyUsersAsync -> claimed status query
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+
+# === Api: public members ===
+# Restore: RestoreOrganizationUserCommand; Post: OrganizationService.InviteUserAsync / InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync; Put: UpdateOrganizationUserCommand; Remove: RemoveOrganizationUserCommand
+POST /public/members/{id}/restore  [Api]
+POST /public/members  [Api]
+PUT /public/members/{id}  [Api]
+DELETE /public/members/{id}  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> OrganizationService.InviteUsersAsync
+POST /public/organization/import  [Api]
+# Billing public OrganizationController.PostSubscriptionAsync -> OrganizationService.UpdateSubscription (-> AdjustSeatsAsync) / UpdateSecretsManagerSubscriptionCommand
+PUT /public/organization/subscription  [Api]
+# Public PoliciesController.Put -> SavePolicyCommand
+PUT /public/policies/{type}  [Api]
+
+# === Api: policies, domains, organizations ===
+PUT /organizations/{orgId}/policies/{type}  [Api]
+# OrganizationDomainController.Verify -> VerifyOrganizationDomainCommand (SendVerifiedDomainUserEmailAsync, EnableSingleOrganizationPolicyAsync -> SavePolicyCommand)
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# OrganizationsController (AdminConsole): GetUser / Leave -> UserService.GetOrganizationsClaimingUserAsync; Leave also RemoveOrganizationUserCommand.UserLeaveAsync
+GET /organizations  [Api]
+POST /organizations/{id}/leave  [Api]
+# PostSso -> SsoConfigService.SaveAsync -> SavePolicyCommand
+POST /organizations/{id:guid}/sso  [Api]
+# Post / CreateWithoutPaymentAsync -> CloudOrganizationSignUpCommand.ValidateSignUpPoliciesAsync
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# Delete / PostDeleteRecoverToken -> ProviderBillingService.ScaleSeats -> GetAssignedSeatTotalAsync -> GetManyDetailsByProviderAsync
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+# Billing OrganizationsController: GetProfileOrganizationResponseModelAsync -> GetOrganizationsClaimingUserAsync; PostSeat -> AdjustSeatsAsync; PostSubscription -> UpdateSubscription;
+# PostSmSubscription -> AdjustOrganizationSeatsForSmTrialAsync / SM subscription command; PostUpgrade -> UpgradeOrganizationPlanCommand; PostReinstate -> ReinstateSubscriptionCommand -> PriceIncreaseScheduler
+POST /organizations/{id}/sm-subscription  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+POST /organizations/{id:guid}/seat  [Api]
+POST /organizations/{id:guid}/upgrade  [Api]
+POST /organizations/{id:guid}/reinstate  [Api]
+# ReinstateSubscriptionCommand.Run -> PriceIncreaseScheduler.ScheduleForSubscription -> DispatchOrganizationScheduleAsync (static; at runtime only org subscriptions reach the change)
+POST /account/billing/vnext/subscription/reinstate  [Api]
+# GetOrganizationMetadataQuery.Run -> GetOccupiedSeatCountByOrganizationIdAsync
+GET /organizations/{organizationId:guid}/billing/vnext/metadata  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/self-host/metadata  [Api]
+# CreateSponsorshipCommand.CreateSponsorshipAsync -> seat count, AutoAddSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+# SelfHostedOrganizationLicensesController: CreateLicenseAsync -> SelfHostedOrganizationSignUpCommand (policy requirements); Update/Sync -> GetSelfHostedOrganizationDetailsById
+POST /organizations/licenses/self-hosted  [Api]
+POST /organizations/licenses/self-hosted/{id}  [Api]
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]
+# GetOrganizationInviteLinkStatusQuery.GetStatusAsync -> GetOccupiedSeatCountByOrganizationIdAsync
+POST /organizations/invite-link/status  [Api]
+# ServiceAccountsController.CreateAsync -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+POST /organizations/{organizationId}/service-accounts  [Api]
+
+# === Api: accounts, auth, two-factor ===
+# AccountsController.PostVerifyPassword -> GetAsyncVNext<MasterPasswordPolicyRequirement>
+POST /accounts/verify-password  [Api]
+# PostEmailToken -> SelfServiceChangeEmailCommand.InitiateChangeEmailAsync -> OrganizationDomainAllowEmailChangeQuery -> GetByVerifiedUserEmailDomainAsync; also UserService.ValidateClaimedUserDomainAsync
+POST /accounts/email-token  [Api]
+# PostEmail -> UserService.ChangeEmailAsync -> ValidateClaimedUserDomainAsync / SelfServiceChangeEmailCommand.ChangeEmailAsync -> ChangeEmailCommand -> AllowEmailChangeQuery
+POST /accounts/email  [Api]
+# Delete / PostDelete -> UserService.IsClaimedByAnyOrganizationAsync; PostDeleteRecover -> SendDeleteConfirmationAsync -> IsClaimedByAnyOrganizationAsync
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover  [Api]
+# GetOrganizationIdsClaimingUserAsync -> UserService.GetOrganizationsClaimingUserAsync
+GET /accounts/profile  [Api]
+GET /accounts/organizations  [Api]
+PUT /accounts/profile  [Api]
+POST /accounts/profile  [Api]
+PUT /accounts/avatar  [Api]
+POST /accounts/avatar  [Api]
+# PostSetPasswordAsync -> FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1 -> AcceptOrgUserCommand.AcceptOrgUserAsync -> ValidateMembershipAsync
+POST /accounts/set-password  [Api]
+# PostSetKeyConnectorKeyAsync -> SetKeyConnectorKeyCommand / UserService.SetKeyConnectorKeyAsync -> AcceptOrgUserByOrgSsoIdAsync
+POST /accounts/set-key-connector-key  [Api]
+# WebAuthnController.ValidateIfUserCanUsePasskeyLogin -> GetAsyncVNext<RequireSsoPolicyRequirement>
+POST /webauthn/attestation-options  [Api]
+POST /webauthn  [Api]
+# TwoFactorController -> UserService.DisableTwoFactorProviderAsync -> CheckPoliciesOnTwoFactorRemovalAsync
+DELETE /two-factor/authenticator  [Api]
+PUT /two-factor/disable  [Api]
+POST /two-factor/disable  [Api]
+PUT /organizations/{id}/two-factor/disable  [Api]
+POST /organizations/{id}/two-factor/disable  [Api]
+# EmergencyAccessService.InviteAsync / AcceptUserAsync (policy requirements); Password -> FinishRecoveryTakeoverAsync / PasswordAsync -> RemoveOrganizationUserCommand
+POST /emergency-access/invite  [Api]
+POST /emergency-access/{id}/accept  [Api]
+POST /emergency-access/{id}/password  [Api]
+# SyncController.Get -> GetOrganizationsClaimingUserAsync
+GET /sync  [Api]
+
+# === Api: vault, tools ===
+# CiphersController.PostPurge -> IsClaimedByAnyOrganizationAsync; Post/PostCreate/Put -> CipherService.SaveDetailsAsync; Share -> ValidateCipherCanBeShared -> IgnoreStorageLimitsOnMigrationAsync
+POST /ciphers/purge  [Api]
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/share  [Api]
+# ImportCiphersCommand.ImportIntoIndividualVaultAsync
+POST /ciphers/import  [Api]
+# NonAnonymousSendCommand.SaveSendAsync / SaveFileSendAsync / ConfirmFileSize -> SendValidationService.ValidateUserCanSaveAsync
+POST /sends  [Api]
+PUT /sends/{id}  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+POST /sends/file/v2  [Api]
+POST /sends/file/validate/azure  [Api]
+POST /sends/{id}/file/{fileId}  [Api]
+
+# === Api: providers ===
+# ProviderService.CompleteSetupAsync / UpdateAsync / AcceptUserAsync / ConfirmUsersAsync (policy requirements; UpdateClientOrganizationsEnabledStatusAsync -> GetManyDetailsByProviderAsync)
+POST /providers/{providerId:guid}/setup  [Api]
+PUT /providers/{providerId:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/accept  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+POST /providers/{providerId:guid}/users/confirm  [Api]
+# ProviderBillingVNextController.UpdatePaymentMethodAsync -> ProviderService.UpdateAsync
+PUT /providers/{providerId:guid}/billing/vnext/payment-method  [Api]
+# ProviderClientsController: CreateAsync -> ProviderService.CreateOrganizationAsync (InviteUsersAsync) + ScaleSeats; UpdateAsync -> ScaleSeats / SeatAdjustmentResultsInPurchase;
+# AddExistingOrganizationAsync -> AddExistingOrganization -> ScaleSeats; GetAddableOrganizationsAsync -> SeatAdjustmentResultsInPurchase (all -> GetAssignedSeatTotalAsync -> GetManyDetailsByProviderAsync)
+POST /providers/{providerId:guid}/clients  [Api]
+PUT /providers/{providerId:guid}/clients/{providerOrganizationId:guid}  [Api]
+POST /providers/{providerId:guid}/clients/existing  [Api]
+GET /providers/{providerId:guid}/clients/addable  [Api]
+# ProviderOrganizationsController: Get -> GetManyDetailsByProviderAsync; Post -> ProviderService.CreateOrganizationAsync; Delete -> RemoveOrganizationFromProviderCommand -> ResetOrganizationBillingAsync -> ScaleSeats
+GET /providers/{providerId:guid}/organizations  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+
+# === Scim (v2/{organizationId}/users) ===
+# Post -> PostUserCommand -> OrganizationService.InviteUserAsync / InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync; Put/Patch -> RestoreOrganizationUserCommand; Delete -> RemoveOrganizationUserCommand
+POST /v2/{organizationId}/users  [Scim]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+DELETE /v2/{organizationId}/users/{id}  [Scim]
+
+# === Sso ===
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> GetOccupiedSeatCountByOrganizationIdAsync, AutoAddSeatsAsync / AdjustSeatsAsync
+GET /Account/ExternalCallback  [Sso]
+
+# === Admin (conventional routes) ===
+# OrganizationsController: View/Edit GET -> GetOccupiedSmSeatCountByOrganizationIdAsync; Edit POST -> compliance handler, HandlePotentialProviderSeatScalingAsync -> ScaleSeats, ResumeFromUnpaidCancellationAsync -> PriceIncreaseScheduler;
+# Delete -> ScaleSeats; UnlinkOrganizationFromProviderAsync -> RemoveOrganizationFromProviderCommand
+ANY /Organizations/View  [Admin]
+ANY /Organizations/Edit  [Admin]
+POST /Organizations/Edit  [Admin]
+POST /Organizations/Delete  [Admin]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+# ProviderOrganizationsController.DeleteAsync -> RemoveOrganizationFromProviderCommand
+POST /ProviderOrganizations/Delete  [Admin]
+# ProvidersController: View / GetEditModel (Edit GET, Cancel, Edit POST) / Delete -> GetManyDetailsByProviderAsync; Edit POST also ProviderService.UpdateAsync, ChangePlan, ResumeFromUnpaidCancellationAsync
+ANY /Providers/View  [Admin]
+ANY /Providers/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+ANY /Providers/Cancel  [Admin]
+POST /Providers/Delete  [Admin]
+# UsersController: View/Edit GET -> IsClaimedByAnyOrganizationAsync; Edit POST -> ResumeFromUnpaidCancellationAsync -> PriceIncreaseScheduler
+ANY /Users/View  [Admin]
+ANY /Users/Edit  [Admin]
+POST /Users/Edit  [Admin]
+
+# === Billing (Stripe events) ===
+# UpcomingInvoiceHandler (ResolveSeatCountAsync, PriceIncreaseScheduler), PaymentMethodAttachedHandler (UpdateSubscription), InvoiceCreated/FinalizedHandler -> ProviderEventService,
+# SubscriptionUpdatedHandler (ChangePlan, ScheduleForSubscription, ProviderService.UpdateAsync), SubscriptionDeletedHandler (ProviderService.UpdateAsync)
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+entry ProviderOrganizationDisableJob.Execute  [Quartz job]
+
+# === Jobs ===
+# ValidateOrganizationDomainJob -> OrganizationDomainService.ValidateOrganizationsDomainAsync -> VerifyOrganizationDomainCommand.SystemVerifyOrganizationDomainAsync
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+
+# === Identity token requests ===
+# BaseRequestValidator.ValidateTwoFactorAsync / BuildCustomResponse -> GetMasterPasswordPolicyAsync (GetAsyncVNext), TwoFactorAuthenticationValidator.VerifyTwoFactorAsync -> UserService.RecoverTwoFactorAsync,
+# SsoRequestValidator.ValidateAsync (GetAsyncVNext<RequireSsoPolicyRequirement>)
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]

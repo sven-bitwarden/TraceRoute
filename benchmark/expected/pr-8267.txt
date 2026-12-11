@@ -1,0 +1,19 @@
+# confidence: high — one controller; the new model binder is applied only to CollectionsController action parameters (git grep at 6ba6612fbd)
+# Changed members: InjectCollectionAttribute + CollectionModelBinder (new; bind a Collection from the route and 404 when it isn't in the route's org);
+#   CollectionsController.Get / GetUsers / Put / PostPut / Delete / PostDelete (now take [InjectCollection] Collection), GetDetails (org check), DeleteMany (org check).
+#   PostBulkCollectionAccess: `new[] {...}` -> collection expression only, same array: no behaviour change, not listed.
+
+# [InjectCollection] parameter (attribute / model binding) + changed bodies
+GET /organizations/{orgId}/collections/{id}  [Api]
+GET /organizations/{orgId}/collections/{id}/users  [Api]
+PUT /organizations/{orgId}/collections/{id}  [Api]
+# PostPut (obsolete alias, own [InjectCollection] parameter) -> Put
+POST /organizations/{orgId}/collections/{id}  [Api]
+DELETE /organizations/{orgId}/collections/{id}  [Api]
+# PostDelete (obsolete alias) -> Delete
+POST /organizations/{orgId}/collections/{id}/delete  [Api]
+# GetDetails: new org check on GetByIdWithPermissionsAsync result
+GET /organizations/{orgId}/collections/{id}/details  [Api]
+# DeleteMany: new org check; PostDeleteMany (obsolete alias) calls it
+DELETE /organizations/{orgId}/collections  [Api]
+POST /organizations/{orgId}/collections/delete  [Api]

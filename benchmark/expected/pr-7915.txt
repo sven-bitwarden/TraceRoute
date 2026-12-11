@@ -1,0 +1,7 @@
+# confidence: high — one new, self-contained Seeder query class; nothing names it, SeederApi's AddQueries reflection scan registers it as a keyed IQuery
+# Changed members: OrganizationUserInviteQuery (new: primary ctor, Request/Response, Execute).
+# SeederApi ServiceCollectionExtensions.AddQueries (unchanged) scans typeof(IQuery<,>) implementations (Bit.Seeder.IQuery, not the EF IQuery<T>) and registers each as keyed IQuery;
+#   QueryExecutor.Execute resolves GetKeyedService<IQuery>(queryName) and calls IQuery.Execute(object) -> the typed Execute.
+
+# QueryController.Query -> IQueryExecutor.Execute -> keyed IQuery.Execute -> OrganizationUserInviteQuery.Execute
+POST /query  [SeederApi]  # dev-only

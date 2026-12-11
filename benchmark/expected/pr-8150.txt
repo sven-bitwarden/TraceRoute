@@ -1,0 +1,8 @@
+# confidence: high — one new, self-contained Seeder scene; nothing names it, SeederApi's AddScenes reflection scan registers it as a keyed IScene
+# Changed members: OrganizationGroupScene (new: primary ctor, nested Request/AccessSelectionRequest/Result, SeedAsync, MapAccessSelections).
+# SeederApi ServiceCollectionExtensions.AddScenes (unchanged) scans typeof(IScene<>)/typeof(IScene<,>) implementations and registers each as keyed IScene;
+#   SceneExecutor.ExecuteAsync resolves GetKeyedService<IScene>(templateName) and calls SeedAsync. Scanned type reaches IScene's callers (scanning rule), not SeederApi's startup.
+# SeederUtility does not use scenes (no IScene scan or call there at SHA).
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene.SeedAsync -> OrganizationGroupScene.SeedAsync
+POST /seed  [SeederApi]  # dev-only

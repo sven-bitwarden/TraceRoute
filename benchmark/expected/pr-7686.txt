@@ -1,0 +1,41 @@
+# confidence: high — every caller of the changed SubscriberService methods, ReinstateSubscriptionCommand.Run and the two Stripe webhook handlers was enumerated by grep at SHA; the delete paths reach CancelSubscription only under a feature flag, counted statically
+# Changed members: SubscriptionUpdatedHandler.HandleAsync (expand list) + RemovePendingCancellationAsync; UpcomingInvoiceHandler.ScheduleBusinessPlanPriceMigrationAsync + WaitForTestClockToAdvanceAsync (new);
+# PriceIncreaseScheduler.ScheduleForSubscription / DispatchOrganizationScheduleAsync / IsEligibleForScheduling (new; ctor dependency-only, reaches nothing by itself);
+# OrganizationPriceIncreaseOptions (new record); StripeConstants.MetadataKeys.CancellingUserId (new const, read by SubscriberService.CancelSubscription and ReinstateSubscriptionCommand.Run);
+# SubscriberService.CancelSubscription, CancelSubscriptionImmediatelyAsync, CancelSubscriptionAtPeriodEndAsync, ResumeFromUnpaidCancellationAsync, ScheduleUnpaidCancellationAsync;
+# ReinstateSubscriptionCommand.Run. No FeatureFlagKeys constant changed (PM35215 already existed).
+
+# --- Billing: Stripe events -> IStripeEventProcessor.ProcessEventAsync -> ISubscriptionUpdatedHandler / IUpcomingInvoiceHandler.HandleAsync
+POST /stripe/webhook  [Billing]
+# RecoveryController.ProcessEventsAsync -> IStripeEventProcessor.ProcessEventAsync
+POST /stripe/recovery/events/process  [Billing]
+
+# --- ISubscriberService.CancelSubscription (changed, plus private Cancel*Async it calls)
+# Api Billing AccountsController.PostCancelAsync
+POST /accounts/cancel  [Api]
+# Api Billing OrganizationsController.PostCancel
+POST /organizations/{id}/cancel  [Api]
+# UserService.DeleteAsync(user) (flag PM32645) -> CancelSubscription; Api Auth AccountsController.Delete / PostDelete (obsolete alias) / PostDeleteRecoverToken (DeleteAsync(user, token) -> DeleteAsync(user))
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover-token  [Api]
+# IOrganizationDeleteCommand.DeleteAsync -> CancelSubscription; Api AdminConsole OrganizationsController.Delete / PostDelete / PostDeleteRecoverToken
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+# IDeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync/DeleteManyUsersAsync -> CancelPremiumsAsync -> CancelSubscription; OrganizationUsersController
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+
+# --- IReinstateSubscriptionCommand.Run (changed)
+# Api Billing OrganizationsController.PostReinstate (flag PM32645 branch)
+POST /organizations/{id:guid}/reinstate  [Api]
+# AccountBillingVNextController reinstate action
+POST /account/billing/vnext/subscription/reinstate  [Api]
+
+# --- ISubscriberService.ResumeFromUnpaidCancellationAsync / ScheduleUnpaidCancellationAsync (changed): Admin POST Edit actions (conventional routing)
+POST /Organizations/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+POST /Users/Edit  [Admin]

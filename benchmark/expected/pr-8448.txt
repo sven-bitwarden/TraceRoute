@@ -1,0 +1,96 @@
+# confidence: medium — the access-request work itself is all inside the PAM minimal-API groups; the label is driven by the changed shared ExceptionHandlerEndpointFilter
+#   (every minimal-API endpoint using WithBasicExceptionHandling) and the CurrentContext claims parsing (middleware); templates verified at 8b73cad595
+# Changed members (non-test, non-doc):
+#   ExceptionHandlerEndpointFilter.InvokeAsync/handler (development diagnostics only on unhandled exceptions) — the filter WithBasicExceptionHandling adds;
+#     ExceptionHandlingEndpointExtensions: doc comments only.
+#   CurrentContext.SetContextAsync (parses the PamAccess claim into CurrentContextOrganization.AccessPam); CurrentContext/ICurrentContext.AccessPam (new, used only by new PAM code).
+#   PAM: AccessRequestEndpoints (revoke takes a body), AccessRequestEndpointsHandler, CipherLeaseEndpointsHandler, request/response models, GoverningRuleResolver,
+#     new commands/queries (Submit/Decide/Cancel/Activate, inbox/history/mine/details), SingleActiveLeaseEvaluator, ApproverCollectionAccessQuery, PamLicenseGuard,
+#     PAM ServiceCollectionExtensions (registrations of the new services; reach only their new callers, the handlers above).
+#   Dapper/EF AccessRequestRepository.ResolveWithDecisionAsync/CancelAsync/CancelWithDecisionAsync/CountExtensionsByLeaseIdAsync (procs renamed, return the outcome);
+#     Dapper AccessLeaseRepository.RevokeAsync (AccessLease_Revoke -> AccessLease_UpdateRevoked) has no caller at this commit (only the interface).
+#   SQL procs renamed/added in src/Sql (via SQL to the repositories above); the Migrator script mirrors them.
+#   Seeder: OrganizationExtensions.CreateOrganizationUserWithKey (AccessPam = org.UsePam), OrganizationUserScene (AccessPam override).
+
+# --- ExceptionHandlerEndpointFilter <- WithBasicExceptionHandling <- PamEndpointsExtensions.WithPamDefaults (every PAM group) ---
+# /leases (LeaseEndpoints)
+minimal-api GET /leases/active  [Api]
+minimal-api GET /leases/history  [Api]
+minimal-api GET /leases/mine  [Api]
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+minimal-api POST /leases/{id:guid}/extend  [Api]
+# /access-requests (AccessRequestEndpoints; also the changed handler, commands, queries, repositories and SQL)
+minimal-api GET /access-requests/inbox  [Api]
+minimal-api GET /access-requests/history  [Api]
+minimal-api GET /access-requests/mine  [Api]
+minimal-api GET /access-requests/{id:guid}  [Api]
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+# /organizations/{orgId:guid}/access-rules (AccessRuleEndpoints)
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+# /leases/ciphers/{id:guid} (CipherLeaseEndpoints; CipherLeaseEndpointsHandler changed: submit via SubmitAccessRequestCommand, GoverningRuleResolver)
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+# /organizations/{orgId:guid}/access-connectors (admin surface, WithPamAccessConnectorAdminDefaults -> WithPamDefaults)
+minimal-api GET /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/disable  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments/{targetSystemId:guid}  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/disable  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/pause  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+# /access-connectors (machine surface, WithPamAccessConnectorMachineDefaults -> WithPamDefaults)
+minimal-api GET /access-connectors/rotation/jobs  [Api]
+minimal-api POST /access-connectors/rotation/jobs/{id:guid}/claim  [Api]
+minimal-api GET /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+minimal-api PUT /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/success  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/failure  [Api]
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+entry AccessConnectorEndpoints.MapAccessConnectorEndpoints  [minimal API]
+entry TargetSystemEndpoints.MapTargetSystemEndpoints  [minimal API]
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+entry RotationJobEndpoints.MapRotationJobEndpoints  [minimal API]
+entry RotationAttemptEndpoints.MapRotationAttemptEndpoints  [minimal API]
+
+# --- ExceptionHandlerEndpointFilter <- WithBasicExceptionHandling in the subscription groups (Api Startup.MapSubscriptionEndpoints) ---
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
+minimal-api GET /account/billing/subscription/upgrade/preview  [Api]
+minimal-api GET /account/billing/subscription/preview  [Api]
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+entry UserSubscriptionEndpointsExtensions.MapUserSubscriptionEndpoints  [minimal API]
+
+# --- CurrentContext.SetContextAsync (PamAccess claim) <- BuildAsync <- CurrentContextMiddleware.Invoke and NotificationsHub (precedent pr-8703) ---
+entry CurrentContextMiddleware.Invoke  [middleware]
+entry NotificationsHub.OnConnectedAsync  [SignalR hub, Notifications]
+entry NotificationsHub.OnDisconnectedAsync  [SignalR hub, Notifications]
+
+# --- Seeder: OrganizationUserScene (IScene, run by SceneExecutor) and CreateOrganizationUserWithKey (also SingleOrganizationScene) ---
+# (CreateOrganizationUserWithKey is also used by OrganizationWithUsersRecipe and the pipeline steps, run by the SeederUtility CLI: not an HTTP route)
+POST /seed  [SeederApi]

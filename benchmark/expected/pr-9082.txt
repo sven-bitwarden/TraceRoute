@@ -1,0 +1,22 @@
+# confidence: high — changes are inside ICreateGroupCommand.CreateGroupAsync (both overloads) and IUpdateGroupCommand's shared ValidateAsync; every caller of both interfaces enumerated by grep at 96ec322514
+# Changed members: CreateGroupCommand.CreateGroupAsync (both overloads), GroupRepositoryCreateGroupAsync, GroupRepositoryUpdateUsersAsync, GetValidatedMembersAsync (new);
+#   UpdateGroupCommand.ValidateAsync (now uses IGroupMemberAccessValidator), ValidateMemberAccessAsync (removed); GroupMemberAccessValidator/IGroupMemberAccessValidator (new), MemberNotFound (new);
+#   ctors only add the injected validator (dependency-only); new TryAddScoped<IGroupMemberAccessValidator> registration reaches only the new code that calls it.
+
+# --- Api GroupsController ---
+# Post -> ICreateGroupCommand.CreateGroupAsync
+POST /organizations/{orgId}/groups  [Api]
+# Put -> IUpdateGroupCommand.UpdateGroupAsync -> ValidateAsync
+PUT /organizations/{orgId}/groups/{id}  [Api]
+
+# --- Api Public GroupsController ---
+POST /public/groups  [Api]
+PUT /public/groups/{id}  [Api]
+
+# --- Scim v2 GroupsController ---
+# PostGroupCommand.PostGroupAsync -> CreateGroupAsync(systemUser overload)
+POST /v2/{organizationId}/groups  [Scim]
+# PutGroupCommand.PutGroupAsync -> UpdateGroupAsync(systemUser overload)
+PUT /v2/{organizationId}/groups/{id}  [Scim]
+# PatchGroupCommand.PatchGroupAsync -> HandleOperationAsync (displayName replace) -> UpdateGroupAsync
+PATCH /v2/{organizationId}/groups/{id}  [Scim]

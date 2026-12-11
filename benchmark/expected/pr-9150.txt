@@ -1,0 +1,76 @@
+# confidence: medium — the controller changes are small and fully traced; the shared Admin _Layout.cshtml changed (its top code block), so every Admin action that returns a full View(...) is listed,
+#   enumerated per controller with a script at 461b8142b1 (every Admin _ViewStart sets Layout = "_Layout")
+# Changed members: Admin ProvidersController: class-level [RequirePaymentProcessorPortal] removed (attribute: reaches every action), added to Create (POST) / CreateMsp (GET) / CreateBusinessUnit (GET) / CreateMsp-or-Reseller (POST) actions,
+#   Edit (POST) body (payment-processor guard, gated unpaid-cancellation calls), GetEditModel (customer only with a payment processor; used by Edit GET/POST and Cancel), CreateOrganization (POST) guard;
+#   ctor gains IOptions<BillingCapabilitySettings> (dependency-only). Providers/Views/Edit.cshtml (gateway fields gated). Views/Shared/_Layout.cshtml (provider menu flags no longer need a payment processor).
+#   Admin ToolsController.PromoteProviderServiceUser GET + POST: [RequirePaymentProcessorPortal] removed (attribute).
+#   Api: OrganizationBillingVNextController.GetMetadataAsync moved to the new OrganizationMetadataController (same route, outside BaseBillingController); OrganizationBillingVNextController ctor loses the query (dependency-only).
+#   GetOrganizationMetadataQuery.Run (returns the no-subscription metadata without a payment processor); its ctor gains IOptions (dependency-only).
+
+# --- Api: GetOrganizationMetadataQuery.Run callers; the metadata action moved controllers (same template)
+GET /organizations/{organizationId:guid}/billing/vnext/metadata  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/self-host/metadata  [Api]
+
+# --- Admin ProvidersController: class attribute removed -> every action (conventional routes unless attribute-routed); Edit GET/POST, Cancel also run GetEditModel; Edit renders Edit.cshtml
+ANY /Providers/Index  [Admin]
+ANY /Providers/Create  [Admin]
+POST /Providers/Create  [Admin]
+GET /providers/create/msp  [Admin]
+POST /providers/create/msp  [Admin]
+GET /providers/create/reseller  [Admin]
+POST /providers/create/reseller  [Admin]
+GET /providers/create/business-unit  [Admin]
+POST /providers/create/business-unit  [Admin]
+ANY /Providers/View  [Admin]
+ANY /Providers/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+ANY /Providers/Cancel  [Admin]
+POST /Providers/ResendInvite  [Admin]
+GET /Providers/AddExistingOrganization  [Admin]
+POST /Providers/AddExistingOrganization  [Admin]
+GET /Providers/CreateOrganization  [Admin]
+POST /Providers/CreateOrganization  [Admin]
+POST /Providers/Delete  [Admin]
+POST /Providers/DeleteInitiation  [Admin]
+
+# --- Admin ToolsController.PromoteProviderServiceUser (attribute removed); both also render full views
+ANY /Tools/PromoteProviderServiceUser  [Admin]
+POST /Tools/PromoteProviderServiceUser  [Admin]
+
+# --- Razor: _Layout.cshtml wraps every full view; the other actions that return View(...) ---
+ANY /Home/Index  [Admin]
+ANY /Home/Error  [Admin]
+ANY /Organizations/Index  [Admin]
+ANY /Organizations/View  [Admin]
+ANY /Organizations/Edit  [Admin]
+ANY /Users/Index  [Admin]
+ANY /Users/View  [Admin]
+ANY /Users/Edit  [Admin]
+ANY /Login/Index  [Admin]
+POST /Login/Index  [Admin]
+ANY /Tools/ChargeBraintree  [Admin]
+POST /Tools/ChargeBraintree  [Admin]
+ANY /Tools/CreateTransaction  [Admin]
+POST /Tools/CreateTransaction  [Admin]
+ANY /Tools/EditTransaction  [Admin]
+POST /Tools/EditTransaction  [Admin]
+ANY /Tools/PromoteAdmin  [Admin]
+POST /Tools/PromoteAdmin  [Admin]
+ANY /Tools/GenerateLicense  [Admin]
+POST /Tools/GenerateLicense  [Admin]
+GET /sales-assisted-trial  [Admin]
+POST /sales-assisted-trial  [Admin]
+GET /organizations/billing/{organizationId:guid}/business-unit  [Admin]
+GET /migration-cohort-assignments  [Admin]
+POST /migration-cohort-assignments  [Admin]
+GET /migration-cohorts  [Admin]
+GET /migration-cohorts/create  [Admin]
+POST /migration-cohorts/create  [Admin]
+GET /migration-cohorts/{id:guid}  [Admin]
+POST /migration-cohorts/{id:guid}  [Admin]
+GET /subscription-discounts  [Admin]
+GET /subscription-discounts/create  [Admin]
+POST /subscription-discounts/import-coupon  [Admin]
+POST /subscription-discounts/create  [Admin]
+GET /subscription-discounts/{id}  [Admin]
+POST /subscription-discounts/{id}  [Admin]

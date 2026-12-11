@@ -1,0 +1,8 @@
+# confidence: high — one controller, two actions changed; the constructor change only swaps an injected dependency (IOrganizationRepository -> IOrganizationAbilityCacheService), which reaches nothing by itself
+# Changed members: PoliciesController.GetByToken, PoliciesController.GetMasterPasswordPolicy (read OrganizationAbility from the cache instead of the Organization from the repository);
+#   PoliciesController ctor (dependency swap only)
+
+# PoliciesController.GetByToken
+GET /organizations/{orgId}/policies/token  [Api]
+# PoliciesController.GetMasterPasswordPolicy
+GET /organizations/{orgId}/policies/master-password  [Api]

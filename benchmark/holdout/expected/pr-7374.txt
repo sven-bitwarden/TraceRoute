@@ -1,0 +1,36 @@
+# confidence: high — three changed services with few, fully grepped callers; constructor changes only add dependencies (nothing by themselves)
+# Changed members: PriceIncreaseScheduler.ResolvePhase2Async (private -> public on IPriceIncreaseScheduler, new feature-flag guard; also called by PriceIncreaseScheduler.Schedule);
+#   SubscriberService.CancelSubscription (now via new private CancelSubscriptionImmediatelyAsync / CancelSubscriptionAtPeriodEndAsync / GetActiveScheduleAsync);
+#   ReinstateSubscriptionCommand.Run (+ new DefaultConflict override, private GetActiveScheduleAsync). FeatureFlagKeys unchanged (existing PM32645 key).
+
+# --- ReinstateSubscriptionCommand.Run (IReinstateSubscriptionCommand)
+# Api Billing AccountsController.PostReinstateAsync
+POST /accounts/reinstate-premium  [Api]
+# Api Billing OrganizationsController.PostReinstate
+POST /organizations/{id:guid}/reinstate  [Api]
+# AccountBillingVNextController.ReinstateSubscriptionAsync
+POST /account/billing/vnext/subscription/reinstate  [Api]
+
+# --- ISubscriberService.CancelSubscription
+# Api Billing AccountsController.PostCancelAsync
+POST /accounts/cancel  [Api]
+# Api Billing OrganizationsController.PostCancel
+POST /organizations/{id}/cancel  [Api]
+# UserService.DeleteAsync(User) (cancels premium) <- Auth AccountsController.Delete / PostDelete (alias); DeleteAsync(User, token) <- PostDeleteRecoverToken
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover-token  [Api]
+# OrganizationDeleteCommand.DeleteAsync <- AdminConsole OrganizationsController.Delete / PostDelete (obsolete alias) / PostDeleteRecoverToken
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+# DeleteClaimedOrganizationUserAccountCommand.DeleteManyUsersAsync -> CancelPremiumsAsync (DeleteUserAsync calls DeleteManyUsersAsync)
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+
+# --- PriceIncreaseScheduler.Schedule -> ResolvePhase2Async (flag guard)
+# SubscriptionUpdatedHandler.HandleAsync and UpcomingInvoiceHandler.HandleAsync (premium and organization paths) <- StripeEventProcessor.ProcessEventAsync
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]

@@ -1,0 +1,32 @@
+# confidence: high — the seat-limit checks sit in three commands with few callers; the Admin changes are in the organization Edit actions and the shared form partials
+# Changed members (non-test):
+#   RestoreOrganizationUserCommand (v1): RepositoryRestoreUserAsync (both RestoreUserAsync overloads) and RestoreUsersAsync gain the Privileged Controls seat limit (new GetPrivilegedControlsSeatLimitErrorAsync);
+#     its constructor only gains dependencies (reaches nothing by itself).
+#   UpdateUser v2 UpdateOrganizationUserCommand.UpdateUserAsync (PAM seats over the limit now fail on cloud too); v2 Errors: new NotEnoughPrivilegedControlsSeats.
+#   BulkEnablePamCommand.BulkEnablePamAsync (same change).
+#   Admin OrganizationsController: Edit (GET) and Edit (POST) plus helpers ValidatePrivilegedControls / UpdatePrivilegedControls / UpdateOrganization.
+#   Views _OrganizationForm.cshtml and _OrganizationFormScripts.cshtml, rendered by Organizations/Edit.cshtml and Providers/CreateOrganization.cshtml.
+
+# --- RestoreOrganizationUserCommand.RestoreUserAsync(orgUser, restoringUserId, ...) / RestoreUsersAsync ---
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+# --- RestoreOrganizationUserCommand.RestoreUserAsync(orgUser, EventSystemUser) ---
+POST /public/members/{id}/restore  [Api]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+# Scim PATCH: UsersController.Patch -> PatchUserCommand.PatchUserAsync -> HandleActiveOperationAsync -> RestoreUserAsync
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# --- v2 UpdateOrganizationUserCommand.UpdateUserAsync ---
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+
+# --- BulkEnablePamCommand.BulkEnablePamAsync ---
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+
+# --- Admin OrganizationsController.Edit (GET renders Edit.cshtml with the changed partials; POST validates/updates PAM) ---
+ANY /Organizations/Edit  [Admin]
+POST /Organizations/Edit  [Admin]
+# --- Providers/CreateOrganization.cshtml renders the changed partials ---
+GET /Providers/CreateOrganization  [Admin]
+POST /Providers/CreateOrganization  [Admin]

@@ -1,0 +1,16 @@
+# confidence: high — Seeder-only change (util/Seeder pipeline, SSO config step, presets, CLI output); reaches the Seeder CLI commands and, through OrganizationSeeder.Create, the SeederApi scene endpoint.
+# Changed members:
+#   RecipeOrchestrator.Execute, RecipeExecutor.Execute, BulkCommitter.Commit/CopyAndClear/CommitSsoConfigs, PresetLoader.BuildRecipe,
+#   RecipeBuilderExtensions.UseOrganization/CreateOrganization/WithOrganizationDomain/WithSso, CreateOrganizationStep.*, new CreateSsoConfigStep,
+#   SsoConfigSeeder, FixedOrganizationIdGuard, SeederContext.SsoConfigs/SsoIdentifier, OrganizationSeedResult.From, SeedPreset* models,
+#   PresetCommand.RunOrganizationPreset, ConsoleOutput.PrintSsoWiring/PrintMangleMap
+#   OrganizationSeeder.Create (new optional id; CoreHelpers.GenerateComb -> CombGuid.Generate)
+# Paths:
+#   IndividualCommand/OrganizationCommand/PresetCommand -> IndividualUserRecipe/OrganizationRecipe.Seed -> RecipeOrchestrator.Execute -> RecipeExecutor.Execute -> BulkCommitter.Commit
+#   SeedController.SeedAsync -> SceneExecutor.ExecuteAsync -> SingleOrganizationScene.SeedAsync (IScene) -> OrganizationSeeder.Create
+#   OrganizationWithUsersRecipe also calls OrganizationSeeder.Create but nothing in production uses that recipe.
+# JSON fixtures/presets and docs are read only by the Seeder CLI's preset loading (PresetCommand), already listed.
+POST /seed  [SeederApi]
+entry IndividualCommand.ExecuteAsync  [CLI]
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]

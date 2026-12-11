@@ -1,0 +1,31 @@
+# confidence: high — new OrganizationDeleteTask queue drained by a new Admin Quartz job; organization deletion now goes through a changed Organization_DeleteById (optional task enqueue) and a rewritten OrganizationRepository.DeleteAsync (Dapper override, EF internal helper), so every org-deleting path is reached.
+# Changed members:
+#   OrganizationRepository.DeleteAsync (Dapper: new override; EF: now DeleteInternalAsync) and new DeleteAndCreateDeleteTasksAsync; SQL Organization_DeleteById (new @OrganizationDeleteTasks)
+#   callers: Admin OrganizationsController.Delete, OrganizationDeleteCommand.DeleteAsync, UserService.DeleteAsync (sole-owner org), DestroySceneCommand.DestroyAsync (SeederApi),
+#     sign-up rollbacks in Cloud/SelfHosted/ProviderClient/ResellerClient organization sign-up commands
+#   New: OrganizationDeleteTasksJob (+ trigger in Admin JobsHostedService.StartAsync, registrations), EventsCleanupOrganizationDeleteTaskHandler,
+#     IEventRepository.DeleteManyByOrganizationIdAsync (TableStorage/Dapper/EF), OrganizationDeleteTaskRepository (Dapper/EF), Event_DeleteManyByOrganizationId and OrganizationDeleteTask_* procs (only the new job uses them)
+#   FeatureFlagKeys.OrganizationEventCleanup added -> GET /config
+#   Event.sql / EventEntityTypeConfiguration: new non-unique index only (reaches nothing); EF/Migrator migrations mirror src/Sql.
+GET /config  [Api]
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover-token  [Api]
+# sign-up rollbacks (catch path deletes the half-created org)
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+POST /organizations/licenses/self-hosted  [Api]
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+POST /Providers/CreateOrganization  [Admin]
+POST /Organizations/Delete  [Admin]
+# SeederApi scene teardown -> organizationRepository.DeleteAsync
+DELETE /seed  [SeederApi]
+DELETE /seed/batch  [SeederApi]
+DELETE /seed/{playId}  [SeederApi]
+entry DeleteOldPlayDataJob.ExecuteJobAsync  [Quartz job]
+entry OrganizationDeleteTasksJob.ExecuteJobAsync  [Quartz job]
+entry JobsHostedService.StartAsync  [hosted service]

@@ -1,0 +1,51 @@
+# confidence: medium — PreviewOrganizationTaxCommand and the response model are narrow, but the StripePaymentService change sits inside ApplySchedulePhase2DataAsync, which GetSubscriptionAsync always calls, so every caller of IStripePaymentService.GetSubscriptionAsync counts (seat scaling inside invites, restores, invite links, sponsorships, licenses); enumerated by grep at SHA
+# Changed members: PreviewOrganizationTaxCommand.Run (plan-change overload and update overload); StripePaymentService.ApplySchedulePhase2DataAsync (private, called by GetSubscriptionAsync);
+# SubscriptionInfo.BillingCustomerDiscount.IsFromSchedule (new property); Api BillingCustomerDiscount.IsFromSchedule (new, serialized) + its ctor (copies it).
+
+# --- PreviewOrganizationTaxCommand.Run overloads (PreviewInvoiceController)
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]
+
+# --- IStripePaymentService.GetSubscriptionAsync -> ApplySchedulePhase2DataAsync (changed)
+# Api Billing OrganizationsController.GetSubscription; also returns OrganizationSubscriptionResponseModel.CustomerDiscount = BillingCustomerDiscount (serialization of the new property)
+GET /organizations/{id:guid}/subscription  [Api]
+# Api Billing OrganizationsController.PostSmSubscription -> AdjustOrganizationSeatsForSmTrialAsync -> GetSubscriptionAsync
+POST /organizations/{id}/sm-subscription  [Api]
+# GetCloudOrganizationLicenseQuery.GetLicenseAsync -> private GetSubscriptionAsync -> IStripePaymentService.GetSubscriptionAsync
+GET /organizations/{id:guid}/license  [Api]
+GET /licenses/organization/{id}  [Api]
+POST /Tools/GenerateLicense  [Admin]
+# UserService.GenerateLicenseAsync -> GetSubscriptionAsync (when no SubscriptionInfo passed): LicensesController.GetUser, Admin ToolsController.GenerateLicense (above), GetUserLicenseQuery.Run
+GET /licenses/user/{id}  [Api]
+# GetUserLicenseQuery.Run -> GetSubscriptionAsync / GenerateLicenseAsync
+GET /account/billing/vnext/license  [Api]
+
+# OrganizationService.CanScaleAsync -> GetSubscriptionAsync; callers: OrganizationService.InviteUsersAsync, AutoAddSeatsAsync, CreateSponsorshipCommand
+# InviteUsersAsync: OrganizationUsersController.Invite, ImportOrganizationUsersAndGroupsCommand.ImportAsync, ProviderService.CreateOrganizationAsync, InviteUserAsync (Scim PostUserCommand)
+POST /organizations/{orgId}/users/invite  [Api]
+POST /public/organization/import  [Api]
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+POST /v2/{organizationId}/users  [Scim]
+# InviteUsersPasswordManagerValidator.ValidateAsync -> GetSubscriptionAsync; via InviteOrganizationUsersValidator <- InviteOrganizationUsersCommand
+# (InviteScimOrganizationUserAsync: Scim POST above; InviteImportedOrganizationUsersAsync: public MembersController.Post)
+POST /public/members  [Api]
+# AutoAddSeatsAsync callers:
+# - Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync
+GET /Account/ExternalCallback  [Sso]
+# - AcceptOrganizationInviteLinkCommand / ConfirmOrganizationInviteLinkCommand -> TryExpandSeatsAsync
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+# - RestoreOrganizationUserCommand (v1) RestoreUserAsync (both overloads, via RepositoryRestoreUserAsync) and RestoreUsersAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+# Scim UsersController.Put (restore) and Patch -> PatchUserCommand -> RestoreUserAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# - CreateSponsorshipCommand.CreateSponsorshipAsync -> CanScaleAsync / AutoAddSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]

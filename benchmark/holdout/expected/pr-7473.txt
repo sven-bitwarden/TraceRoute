@@ -1,0 +1,55 @@
+# confidence: high — revocation now carries a reason; every revoke path (v1/v2 commands, non-compliant revoke, self-revoke, repositories) was followed by git grep at 1dcbf278eb
+# Changed members: IOrganizationUserRepository.RevokeAsync/RevokeManyAsync (+ Dapper and EF impls: reason now required),
+#   v1 IRevokeOrganizationUserCommand/RevokeOrganizationUserCommand.RevokeUserAsync (both overloads) + RepositoryRevokeUserAsync (sets RevocationReason),
+#   v2 RevokeOrganizationUserCommand.RevokeUsersAsync/RevokeValidUsersAsync/validation request, v2 RevokeOrganizationUsersRequest/ValidationRequest (new positional param),
+#   RevokeNonCompliantOrganizationUserCommand.RevokeNonCompliantOrganizationUsersAsync (+ MapRevocationReasonToEventType, event tuples), Requests.RevokeOrganizationUsersRequest,
+#   SelfRevokeOrganizationUserCommand.SelfRevokeUserAsync, SingleOrgPolicyEventHandler / TwoFactorAuthenticationPolicyEventHandler.RevokeNonCompliantUsersAsync,
+#   AdminRecoverAccountCommand.CheckPoliciesOnTwoFactorRemovalAsync, UserService.CheckPoliciesOnTwoFactorRemovalAsync, EventType (2 new values, used only by the new mapping),
+#   Api OrganizationUsersController.RevokeAsync/BulkRevokeAsync, Public MembersController.Revoke, Scim UsersController.Put, Scim PatchUserCommand.PatchUserAsync.
+
+# --- Api: organization users (v1 RevokeUserAsync, v2 RevokeUsersAsync, self revoke, admin recover account) ---
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+# PatchRevokeAsync -> RevokeAsync
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+# PatchBulkRevokeAsync -> BulkRevokeAsync
+PATCH /organizations/{orgId}/users/revoke  [Api]
+# RevokeSelfAsync -> ISelfRevokeOrganizationUserCommand.SelfRevokeUserAsync -> RevokeAsync(id, reason)
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+# PutRecoverAccount -> IAdminRecoverAccountCommand (v2).RecoverAccountAsync -> CheckPoliciesOnTwoFactorRemovalAsync -> RevokeNonCompliantOrganizationUsersAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# PutResetPassword -> PutRecoverAccount
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]
+
+# --- Api: public API ---
+# MembersController.Revoke -> v2 RevokeUsersAsync
+POST /public/members/{id}/revoke  [Api]
+# Public PoliciesController.Put -> ISavePolicyCommand.SaveAsync -> IOnPolicyPreUpdateEvent handlers (SingleOrg / TwoFactor) -> RevokeNonCompliantOrganizationUsersAsync
+PUT /public/policies/{type}  [Api]
+
+# --- Api: policy saves (SavePolicyCommand.SaveAsync -> ExecutePreUpsertSideEffectAsync -> SingleOrg/TwoFactor handlers; keyed by policy type, listed statically) ---
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /organizations/{orgId}/policies/{type}/vnext  [Api]
+# VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> EnableSingleOrganizationPolicyAsync -> SaveAsync (SingleOrg)
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# SsoConfigService.SaveAsync -> SaveAsync(SingleOrg / ResetPassword / RequireSso)
+POST /organizations/{id:guid}/sso  [Api]
+# OrganizationDomainService.ValidateOrganizationsDomainAsync -> SystemVerifyOrganizationDomainAsync -> SaveAsync (SingleOrg)
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+
+# --- Api: two-factor removal (UserService.DisableTwoFactorProviderAsync -> CheckPoliciesOnTwoFactorRemovalAsync) ---
+DELETE /two-factor/authenticator  [Api]
+PUT /two-factor/disable  [Api]
+# PostDisable -> PutDisable
+POST /two-factor/disable  [Api]
+
+# --- Identity: UserService.RecoverTwoFactorAsync -> CheckPoliciesOnTwoFactorRemovalAsync, via TwoFactorAuthenticationValidator.VerifyTwoFactorAsync <- BaseRequestValidator.ValidateTwoFactorAsync ---
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+
+# --- Scim ---
+# UsersController.Put -> v2 RevokeUsersAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+# UsersController.Patch -> PatchUserCommand.PatchUserAsync -> v1 RevokeUserAsync(orgUser, SCIM, reason)
+PATCH /v2/{organizationId}/users/{id}  [Scim]

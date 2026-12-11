@@ -1,0 +1,36 @@
+# confidence: high — the change is confined to Dirt's organization reports: OrganizationReportsController was rewritten (every action changed, two removed) and every changed Core command/query/repository member is called only from that controller; ReportsController injects IAddOrganizationReportCommand/IGetOrganizationReportQuery but never calls them
+# Changed members: OrganizationReportsController (all actions rewritten; new actions DELETE report, file/renew, file/validate/azure, file upload, file/download; removed GetOrganizationReportDataAsync and UpdateOrganizationReportDataAsync),
+#   new request models AddOrganizationReportRequestModel, UpdateOrganizationReportApplicationDataRequestModel, UpdateOrganizationReportSummaryRequestModel, UpdateOrganizationReportV2RequestModel;
+#   response models OrganizationReportResponseModel (changed), OrganizationReportApplicationDataResponseModel, OrganizationReportFileResponseModel, OrganizationReportSummaryDataResponseModel (new), OrganizationReportSummaryModel (removed, unused);
+#   OrganizationReport.GetReportFile/SetReportFile (new), ReportFile.Validated default, OrganizationReportMetricsData.From, AddOrganizationReportCommand, GetOrganizationReportApplicationDataQuery,
+#   GetOrganizationReportQuery (both methods), GetOrganizationReportSummaryDataQuery, UpdateOrganizationReportSummaryCommand, UpdateOrganizationReportCommand.ValidateRequestAsync,
+#   new CreateOrganizationReportCommand, UpdateOrganizationReportV2Command, ValidateOrganizationReportFileCommand, IOrganizationReportStorageService + Azure/Local/Noop implementations (registered in SharedWeb AddDefaultServices);
+#   removed GetOrganizationReportDataQuery, UpdateOrganizationReportDataCommand, IOrganizationReportRepository.GetReportDataAsync/UpdateReportDataAsync (Dapper + EF), their registrations;
+#   AddOrganizationReportRequest/UpdateOrganizationReportSummaryRequest (Metrics -> ReportMetrics), OrganizationReportMetrics (new);
+#   FeatureFlagKeys.AccessIntelligenceVersion2 (new), GlobalSettings.OrganizationReport (new property, initialized in the GlobalSettings ctor).
+# Bounded: the GlobalSettings ctor only gains the initialization of the new OrganizationReport property, which only the new storage registrations and services read; not listed as reaching every user of GlobalSettings.
+# New DI registrations (IOrganizationReportStorageService, ICreateOrganizationReportCommand, IUpdateOrganizationReportV2Command, IValidateOrganizationReportFileCommand) reach only the controller actions below.
+# IUpdateOrganizationReportCommand has no callers at SHA (the controller now uses IUpdateOrganizationReportV2Command); at SHA^ it was called by PATCH /reports/organizations/{organizationId}/{reportId}, listed anyway.
+
+# --- OrganizationReportsController [Route("reports/organizations")], every action changed ---
+POST /reports/organizations/{organizationId}  [Api]
+GET /reports/organizations/{organizationId}/latest  [Api]
+GET /reports/organizations/{organizationId}/{reportId}  [Api]
+PATCH /reports/organizations/{organizationId}/{reportId}  [Api]
+DELETE /reports/organizations/{organizationId}/{reportId}  [Api]
+GET /reports/organizations/{organizationId}/{reportId}/file/renew  [Api]
+POST /reports/organizations/file/validate/azure  [Api]
+POST /reports/organizations/{organizationId}/{reportId}/file  [Api]
+GET /reports/organizations/{organizationId}/{reportId}/file/download  [Api]
+GET /reports/organizations/{organizationId}/data/summary  [Api]
+GET /reports/organizations/{organizationId}/data/summary/{reportId}  [Api]
+PATCH /reports/organizations/{organizationId}/data/summary/{reportId}  [Api]
+GET /reports/organizations/{organizationId}/data/application/{reportId}  [Api]
+PATCH /reports/organizations/{organizationId}/data/application/{reportId}  [Api]
+
+# --- Removed routes (as of SHA^): GetOrganizationReportDataAsync -> IGetOrganizationReportDataQuery -> GetReportDataAsync; UpdateOrganizationReportDataAsync -> IUpdateOrganizationReportDataCommand -> UpdateReportDataAsync
+GET /reports/organizations/{organizationId}/data/report/{reportId}  [Api]
+PATCH /reports/organizations/{organizationId}/data/report/{reportId}  [Api]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

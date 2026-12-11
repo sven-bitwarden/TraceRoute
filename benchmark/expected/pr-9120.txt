@@ -1,0 +1,5 @@
+# confidence: high — two new scenes plus a factory only they use; scenes are found by scanning (AddScenes over typeof(IScene<,>)) and run only by SceneExecutor
+# Changed members: OrganizationAutoApprovedAccessRequestScene (new, with nested Request/Result/enum), OrganizationHumanApprovalAccessRequestScene (new),
+#   AccessRequestSeeder (new internal factory, only called by the two scenes). README.md: docs only. SeederApiApplicationFactory is test code.
+# Scanned types reach what calls the interface they're found as (DI-registration rule): IScene.SeedAsync / GetRequestType <- SceneExecutor.ExecuteAsync <- SeedController.SeedAsync
+POST /seed  [SeederApi]  # dev-only; new scenes selected by template name

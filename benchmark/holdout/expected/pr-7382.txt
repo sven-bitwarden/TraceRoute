@@ -1,0 +1,21 @@
+# confidence: high — two catch clauses changed in two commands; each command has a single implementation and its callers were enumerated by git grep at 6ab70c1d99
+# Changed members: DeleteClaimedOrganizationUserAccountCommand.CancelPremiumsAsync (private; catch now also BillingException),
+#   OrganizationDeleteCommand.DeleteAsync (catch now logs). OrganizationDeleteCommand ctor only gains an ILogger dependency: reaches nothing (constructor rule).
+
+# --- DeleteClaimedOrganizationUserAccountCommand: DeleteUserAsync -> DeleteManyUsersAsync -> CancelPremiumsAsync ---
+# OrganizationUsersController.DeleteAccount -> IDeleteClaimedOrganizationUserAccountCommand.DeleteUserAsync
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+# PostDeleteAccount -> DeleteAccount
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+# BulkDeleteAccount -> DeleteManyUsersAsync
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+# PostBulkDeleteAccount -> BulkDeleteAccount
+POST /organizations/{orgId}/users/delete-account  [Api]
+
+# --- IOrganizationDeleteCommand.DeleteAsync (only caller: Api OrganizationsController) ---
+# OrganizationsController.Delete
+DELETE /organizations/{id}  [Api]
+# PostDelete -> Delete
+POST /organizations/{id}/delete  [Api]
+# PostDeleteRecoverToken
+POST /organizations/{id}/delete-recover-token  [Api]

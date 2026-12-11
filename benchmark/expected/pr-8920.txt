@@ -1,0 +1,19 @@
+# confidence: high — the changed command and sweep are reached by one lease route and the two PAM sweep jobs (scheduled in Api's JobsHostedService)
+# Changed members (non-test):
+#   HandleAccessGrantEndedCommand.HandleAsync (records/clears pending access ends) — called by RevokeAccessLeaseCommand.RevokeAsync, PamLeaseExpirySweepService.SweepAsync,
+#     PamRotationSweepService.SweepPendingAccessEndsAsync.
+#   PamRotationSweepService.SweepAsync (new retry phase SweepPendingAccessEndsAsync); PamRotationOptions.AccessEndRetryDelay (new option, read by the sweep).
+#   Dapper/EF PamRotationConfigRepository: new ReadManyPendingAccessEndAsync / UpdateManualObligationOnAccessEnd / DeletePendingAccessEnd methods + new procs, used only by the changed code above.
+#   EF AccessLeaseRepository.RevokeAsync / ExpireDueAsync (also record PamPendingAccessEnd rows); DatabaseContext: new DbSet + mapping for the new entity (reached via the EF repos above).
+#   SQL: AccessLease_UpdateRevoked (Dapper AccessLeaseRepository.RevokeAsync), PamLeaseExpirySweep_CreateManyDue (Dapper AccessLeaseRepository.ExpireDueAsync); new table/procs; Migrator + EF migrations mirror them.
+#   RevokeAccessLeaseCommand, IHandleAccessGrantEndedCommand, IAccessLeaseRepository, IPamRotationSweepService: comments only.
+
+# --- RevokeAccessLeaseCommand.RevokeAsync (HandleAccessGrantEndedCommand; AccessLeaseRepository.RevokeAsync via SQL AccessLease_UpdateRevoked) <- LeaseEndpointsHandler.Revoke ---
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+
+# --- PamLeaseExpirySweepService.SweepAsync (ExpireDueAsync via SQL PamLeaseExpirySweep_CreateManyDue; HandleAccessGrantEndedCommand) ---
+entry PamLeaseExpirySweepJob.ExecuteJobAsync  [Quartz job]
+
+# --- PamRotationSweepService.SweepAsync (new pending-access-end retry phase -> HandleAccessGrantEndedCommand) ---
+entry PamRotationSweepJob.ExecuteJobAsync  [Quartz job]

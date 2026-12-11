@@ -1,0 +1,16 @@
+# confidence: high — new Admin controller + command/query, and the Organizations Edit page that loads and renders the trial; callers enumerated by git grep at SHA
+# Changed members: Admin OrganizationsController.Edit (GET; sets Trial) + GetTrialAsync (new); ctor (+IGetOrganizationTrialQuery, dependency-only);
+#   OrganizationEditModel.Trial (new property; the model is bound by POST Organizations/Edit and POST Providers/CreateOrganization); Views/Organizations/Edit.cshtml (Trial section);
+#   OrganizationTrialController.ExtendAsync (new) + ExtendTrialModel (new, bound); Permission.Org_ExtendTrial (new; inserted mid-enum, values are only compared in-process);
+#   RolePermissionMapping (four roles gain Org_ExtendTrial: only checks of Org_ExtendTrial change, i.e. the two places below);
+#   Core: ExtendOrganizationTrialCommand / GetOrganizationTrialQuery / OrganizationTrial / TrialExtensionPolicy (new) and their TryAddTransient registrations (new services: reach only the new callers below).
+
+# GET Edit (no verb attribute; conventional route) -> GetTrialAsync -> IGetOrganizationTrialQuery.Run; renders Edit.cshtml (Trial section)
+ANY /Organizations/Edit  [Admin]
+# model binding only: POST Edit binds OrganizationEditModel (new Trial property)
+POST /Organizations/Edit  [Admin]
+# model binding only: POST CreateOrganization binds OrganizationEditModel
+POST /Providers/CreateOrganization  [Admin]
+
+# new: OrganizationTrialController.ExtendAsync ([RequirePermission(Org_ExtendTrial)]) -> IExtendOrganizationTrialCommand.Run
+POST /organizations/billing/{organizationId:guid}/trial/extend  [Admin]

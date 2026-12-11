@@ -1,0 +1,19 @@
+# confidence: high — the PAM access-rule surface is self-contained: the handler is resolved only by the access-rules minimal-API lambdas, and every new command/validator has exactly one caller chain from the handler (git grep at SHA)
+# Changed members: AccessRuleEndpointsHandler (GetAll/Get/Post/Put/Delete implemented; primary ctor with dependencies),
+#   AccessRuleRequestModel.ToAccessRule + SerializeConditions (new; doc comment on Conditions), AccessRuleResponseModel (new ctor(AccessRuleDetails) with logic, TryParseConditions, get-only properties),
+#   PamDateTimeExtensions.AsUtc (new, only AccessRuleResponseModel), AccessCondition / HumanApprovalCondition / IpAllowlistCondition (new; only AccessRuleValidator deserializes them),
+#   Create/Update/DeleteAccessRuleCommand + interfaces (new), AccessRuleValidator / AccessRuleWriteValidator + interfaces (new; Create/Update commands use the write validator, which uses the conditions validator),
+#   AddPamServices: new registrations of those services (reach only the new code that calls them) and TryAddSingleton(TimeProvider.System) (a no-op: SharedWeb already TryAdds the same instance earlier in Api's ConfigureServices).
+#   Pam.csproj ProjectReference, .slnx, packages.lock.json: build only.
+
+# Api Startup.Configure -> MapPamEndpoints -> MapGroup("/organizations/{orgId:guid}/access-rules").WithPamDefaults().MapAccessRuleEndpoints()
+# handler.GetAll / Get -> repository read -> new AccessRuleResponseModel(rule)
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+# handler.Post / Put: bind AccessRuleRequestModel -> ToAccessRule -> Create/UpdateAccessRuleCommand -> AccessRuleWriteValidator -> AccessRuleValidator (AccessCondition JSON); response model
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+# handler.Delete -> DeleteAccessRuleCommand.DeleteAsync
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]  # called from Api Startup.Configure (and AddPamOpenApiEndpointDataSource)

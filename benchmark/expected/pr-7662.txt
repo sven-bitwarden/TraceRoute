@@ -1,0 +1,84 @@
+# confidence: medium — wide billing surface: UpdateOrganizationSubscriptionCommand.Run and StripePaymentService.FinalizeSubscriptionChangeAsync sit under every seat/storage/SM adjustment;
+#   name-based walk to depth, checked by hand at e5419a7662 (no bound applied; Admin/Sso paths included)
+# Changed members (non-test), each now gated on FeatureFlagKeys.PM37597_AlwaysEnableStripeAutomaticTax (new constant -> GET /config):
+#   ProviderBillingService.CreateCustomerForClientOrganization, SetupCustomer; UpcomingInvoiceHandler.AlignOrganizationTaxConcernsAsync, AlignProviderTaxConcernsAsync;
+#   PreviewOrganizationTaxCommand.GetBaseOptions (all three Run overloads); UpdateOrganizationSubscriptionCommand.Run; OrganizationBillingService.CreateCustomerAsync,
+#   GetCustomerWhileEnsuringCorrectTaxExemptionAsync (both via Finalize); UpdateBillingAddressCommand.UpdateBusinessBillingAddressAsync (via Run);
+#   UpgradePremiumToOrganizationCommand.Run; StripePaymentService.FinalizeSubscriptionChangeAsync.
+#   Constructors only gain IFeatureService (dependency-only). SubscriptionUpdateOptionsExtensions removed: it had no callers.
+
+# --- new feature flag constant ---
+GET /config  [Api]
+
+# --- ProviderBillingService.CreateCustomerForClientOrganization ---
+POST /providers/{providerId:guid}/clients  [Api]
+# RemoveOrganizationFromProviderCommand.ResetOrganizationBillingAsync
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+POST /ProviderOrganizations/Delete  [Admin]
+# --- ProviderBillingService.SetupCustomer <- ProviderService.CompleteSetupAsync ---
+POST /providers/{providerId:guid}/setup  [Api]
+
+# --- UpcomingInvoiceHandler (invoice.upcoming) <- StripeEventProcessor ---
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# --- PreviewOrganizationTaxCommand.Run (all overloads) ---
+POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]
+
+# --- UpdateBillingAddressCommand.Run ---
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]
+
+# --- UpgradePremiumToOrganizationCommand.Run ---
+POST /account/billing/vnext/upgrade  [Api]
+
+# --- OrganizationBillingService.Finalize (CreateCustomerAsync / GetCustomerWhileEnsuringCorrectTaxExemptionAsync) ---
+# CloudOrganizationSignUpCommand.SignUpOrganizationAsync
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# ProviderService.CreateOrganizationAsync -> sign-up + OrganizationService.InviteUsersAsync (seat autoscale)
+POST /providers/{providerId:guid}/organizations  [Api]
+# UpgradeOrganizationPlanCommand.UpgradePlanAsync (Finalize, UpgradeOrganizationPlanVNextCommand.Run, StripePaymentService.AdjustSubscription)
+POST /organizations/{id:guid}/upgrade  [Api]
+
+# --- UpdateOrganizationSubscriptionCommand.Run / StripePaymentService.FinalizeSubscriptionChangeAsync (AdjustSeatsAsync, AdjustSmSeatsAsync, AdjustServiceAccountsAsync, AdjustStorageAsync, AdjustSubscription, SponsorOrganizationAsync) ---
+# OrganizationService.AdjustSeatsAsync / UpdateSubscription / AutoAddSeatsAsync / InviteUsersAsync / InviteUserAsync
+POST /organizations/{id:guid}/seat  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id}/sm-subscription  [Api]
+PUT /public/organization/subscription  [Api]
+POST /organizations/{orgId}/users/invite  [Api]
+POST /public/members  [Api]
+POST /public/organization/import  [Api]
+POST /v2/{organizationId}/users  [Scim]
+GET /Account/ExternalCallback  [Sso]
+# RestoreOrganizationUserCommand -> OrganizationService.AutoAddSeatsAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# CreateSponsorshipCommand -> AutoAddSeatsAsync; SetUpSponsorshipCommand (UpdateOrganizationSubscriptionCommand.Run, SponsorOrganizationAsync)
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/redeem  [Api]
+# AddSecretsManagerSubscriptionCommand.RunAsync
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync (also via InviteOrganizationUsersCommand and v1 UpdateOrganizationUserCommand)
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]
+POST /organizations/{organizationId}/service-accounts  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+# BillingHelpers.AdjustStorageAsync <- OrganizationService.AdjustStorageAsync
+POST /organizations/{id}/storage  [Api]
+# BulkUpdateOrganizationSubscriptionsCommand <- OrganizationSubscriptionUpdateJob
+entry OrganizationSubscriptionUpdateJob.ExecuteJobAsync  [Quartz job]

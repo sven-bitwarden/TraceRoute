@@ -1,0 +1,5 @@
+# confidence: high — one action's switch gains a case calling a new command method; the new data model is only built there (git grep at SHA)
+# Changed members: AccountsKeyManagementController.RotateUserKeysAsync (KeyConnector case), IRotateUserAccountKeysCommand / RotateUserAccountKeysCommand.KeyConnectorRotateUserAccountKeysAsync (new),
+#   KeyConnectorRotateUserAccountKeysData (new, ValidateForUser). Only RotateUserKeysAsync calls the new method.
+
+POST /accounts/key-management/rotate-user-keys  [Api]

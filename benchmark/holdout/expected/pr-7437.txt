@@ -1,0 +1,17 @@
+# confidence: high — two classes, each with one interface and a short, fully enumerated caller list
+# Changed members: UpcomingInvoiceHandler.HandleAsync (customer expand adds subscriptions.data.test_clock), UpcomingInvoiceHandler.EnableAutomaticTaxAsync (private;
+#   schedule update now rewrites future phases with automatic tax); UpdateBillingAddressCommand.UpdatePersonalBillingAddressAsync and
+#   UpdateBusinessBillingAddressAsync (expand), EnableAutomaticTaxAsync (private; same phase rewrite).
+
+# --- UpcomingInvoiceHandler.HandleAsync -> Align{Organization,PremiumUsers}TaxConcernsAsync -> EnableAutomaticTaxAsync;
+#   IUpcomingInvoiceHandler <- StripeEventProcessor.ProcessEventAsync (only caller) <- StripeController.PostWebhook / RecoveryController.ProcessEventsAsync
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# --- UpdateBillingAddressCommand.Run (IUpdateBillingAddressCommand) -> Update{Personal,Business}BillingAddressAsync -> EnableAutomaticTaxAsync
+# OrganizationBillingVNextController.UpdateBillingAddressAsync
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+# OrganizationBillingVNextController.RestartSubscriptionAsync (.AndThenAsync(_ => updateBillingAddressCommand.Run(...)))
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+# ProviderBillingVNextController.UpdateBillingAddressAsync
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]

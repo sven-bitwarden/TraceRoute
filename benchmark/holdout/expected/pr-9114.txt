@@ -1,0 +1,51 @@
+# confidence: high — every changed member has a short, grep-enumerated caller chain; the shared error mappers (BaseAdminConsoleController.MapErrorPublic, TypedResults.BitwardenValidationProblem) are reached only through Handle/HandlePublic in the 3 controllers deriving from BaseAdminConsoleController that call them
+# Changed members: BaseAdminConsoleController.MapErrorPublic (new 422 arm; reached by Handle(CommandResult), Handle<T>(CommandResult<T>), HandlePublic, MapError),
+#   ValidationErrorTypedResultsExtensions.BitwardenValidationProblem(IValidationError) (422 for IUnprocessableEntityError; reached by Handle<T,TError> and MapError),
+#   BitwardenTypedResultsExtensions.BitwardenValidationProblem(errors, ...) (422 default; only caller is the overload above),
+#   OrganizationUsersController.Accept / PutResetPasswordEnrollment / AcceptInviteLink / ConfirmInviteLink,
+#   request models OrganizationUserAcceptRequestModel, OrganizationUserResetPasswordEnrollmentRequestModel, AcceptOrganizationInviteLinkRequestModel,
+#   ConfirmOrganizationInviteLinkRequestModel (new ResetPasswordKeyContainedKeyId with [KeyId] validation),
+#   AdminRecoverAccountValidator.ValidateAsync, AcceptOrganizationInviteLinkCommand.AcceptAsync (+ private enrollment helper), ConfirmOrganizationInviteLinkCommand.ConfirmAsync,
+#   UpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync (+ ctor gains IUserRepository: dependency-only, reaches nothing by itself),
+#   FinishSsoJitProvisionTrustedDeviceCommand.FinishProvisionAsync (passes UserKeyId),
+#   new types: UnprocessableEntityError, IUnprocessableEntityError, UserKeyMismatchError, ResetPasswordKeyUserKeyNotCurrentError, ResetPasswordKeyUserKeyNotCurrentException (used only by the members above).
+
+# --- Account recovery enrollment: IUpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync (changed) ---
+# OrganizationUsersController.Accept (changed; also binds OrganizationUserAcceptRequestModel)
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# OrganizationUsersController.PutResetPasswordEnrollment (changed; binds OrganizationUserResetPasswordEnrollmentRequestModel)
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# AcceptInviteLink (changed; binds AcceptOrganizationInviteLinkRequestModel) -> AcceptOrganizationInviteLinkCommand.AcceptAsync (changed) -> UpdateUserResetPasswordEnrollmentAsync; Handle<T,TError> -> BitwardenValidationProblem
+POST /organizations/users/invite-link/accept  [Api]
+# ConfirmInviteLink (changed; binds ConfirmOrganizationInviteLinkRequestModel) -> ConfirmOrganizationInviteLinkCommand.ConfirmAsync (changed) -> UpdateUserResetPasswordEnrollmentAsync
+POST /organizations/users/invite-link/confirm  [Api]
+# SsoJitProvisionFinishController.FinishTrustedDeviceAsync -> IFinishSsoJitProvisionTrustedDeviceCommand.FinishProvisionAsync (changed) -> UpdateUserResetPasswordEnrollmentAsync
+POST /sso-jit-provision-finish/trusted-device  [Api]
+
+# --- Admin account recovery: RecoverAccount -> IAdminRecoverAccountCommand.RecoverAccountAsync -> IAdminRecoverAccountValidator.ValidateAsync (changed) -> UserKeyMismatchError; Handle -> MapErrorPublic (422 arm)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+
+# --- Other actions whose result goes through the changed error mappers (Handle / HandlePublic of BaseAdminConsoleController) ---
+# OrganizationUsersController
+POST /organizations/{orgId}/users/send-invite  [Api]
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager/vnext  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+PUT /organizations/{orgId}/users/enable-pam/vnext  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/users/invite-link/invite  [Api]
+# OrganizationInviteLinksController (all actions call Handle)
+POST /organizations/invite-link/status  [Api]
+POST /organizations/invite-link/policies  [Api]
+POST /organizations/invite-link/validate-email-domain  [Api]
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+# Public MembersController.Put -> HandlePublic -> MapErrorPublic
+PUT /public/members/{id}  [Api]
+# ProviderClientsController also derives from BaseAdminConsoleController but calls neither Handle nor HandlePublic.

@@ -1,0 +1,13 @@
+# confidence: high — changes are confined to one controller and its response model; every action that runs the changed code is in that controller (git grep at SHA)
+# Changed members: OrganizationConnectionsController.CreateConnection (null-conditional removed), UpdateConnection (permission from the persisted connection, type change rejected),
+#   ValidateBillingSyncConfig (null license check), PostDeleteConnection (removed; at SHA^ it called DeleteConnection), HasPermissionAsync (doc comment only),
+#   CreateOrUpdateOrganizationConnectionAsync (nullable annotation only); OrganizationConnectionResponseModel (new [JsonConstructor] parameterless ctor).
+
+# CreateConnection -> ValidateBillingSyncConfig (BillingSync type) -> CreateOrUpdateOrganizationConnectionAsync
+POST /organizations/connections  [Api]
+# UpdateConnection (changed) -> ValidateBillingSyncConfig
+PUT /organizations/connections/{organizationConnectionId}  [Api]
+# removed obsolete alias (route existed at SHA^; requests to it now 404/405)
+POST /organizations/connections/{organizationConnectionId}/delete  [Api]
+# serialization only: returns OrganizationConnectionResponseModel (new parameterless JSON ctor; Create/Update above return it too)
+GET /organizations/connections/{organizationId}/{type}  [Api]

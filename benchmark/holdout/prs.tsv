@@ -1,2 +1,53 @@
 # pr	merge commit (squash)	title
 # The holdout: scored for totals only, never read for fixes (see ../README.md).
+# holdout g: 50 PRs merged 2026-04-01 to 2026-12-11, draw.py seed 20261218 (PRs 1-50 of the draw), blind
+8697	1f219270df	[PM-45435] feat: Add SSO JIT provision finish trusted device endpoint (#8697)
+7569	cdfe428b4f	[PM-36209] Support Unprotect only certificates (#7569)
+8228	571f8806fc	Auth/PM-42167 - SSO - Add Staged Org User Support (#8228)
+8478	9bb97a23b4	[PM-41284] feat: Mark Stripe subscription schedules with their managing system (
+8014	1846d0446d	PM-40665 - Seed SSO configuration and a realistic local-sso dev org in the Seede
+8182	11bd9b9ae8	[PM-33527] Implement Organization Delete Tasks with Events (#8182)
+7364	c277637312	[PM-29152] Rename VNextSavePolicyCommand to SavePolicyCommand and remove depreca
+8593	8ee574d3cf	[PM-43033] feat: Add join organization policy validation service (#8593)
+8434	eb5eec36fa	[PM-43037] Invalid data structures for ciphers. (#8434)
+7473	1dcbf278eb	Add revocation reasons (#7473)
+7821	1db9e536f4	[PM-32108] - Remove FF for org ability cache (#7821)
+8222	9381b17e8c	Ensure seeder appsettings.{env}.json can be found (#8222)
+7382	6ab70c1d99	[PM-34570] Expired or Cancelled Claimed User Throws Billing Exception on Subscri
+7565	9865fc3ad2	[PM-30852] Add support for TDE user key rotation (#7565)
+7576	55e06e3c2d	[PM-36419] [BEEEP] Add collection management settings to seeder (#7576)
+8229	da39ab7bc1	[PM-41693] Align error behavior when Send is not accessible  (#8229)
+7989	a44fba511c	[PM-37599] refactor: Remove PM37597 always-enable-Stripe-automatic-tax feature f
+8095	463b3a6109	[PM-41272] Extract organization authorization into a new library (#8095)
+8307	77bb391404	[Sm-1588] secrets versioning (#8307)
+7374	da34581991	[PM-33897] Schedule Aware Cancellation and Reinstatement (#7374)
+7924	045113a994	[PM-37260] ProfileService improvements (#7924)
+8205	7e661295c0	refactor(policies): replace organization repository with ability cache service i
+7523	1e09ab4008	[PM-35489] Move collections to AC ownership (#7523)
+7780	926a5c657f	[PM-37953] Add OrganizationUserStatusType.Staged, Remove Ordinal Checks (#7780)
+9114	dd86554ea5	[PM-48094] feat(account-recovery): Validate the contained user key id on enrollm
+8438	da45237f89	[PM-43787] Fix user supplied data protection sentinel in account recovery (#8438
+7532	a18b600147	[PM-35489] Move collections to AC ownership - update namespaces (#7532)
+7447	914d412206	[PM-32069] Add ExtendedProviderAbilityCacheService (#7447)
+8449	8f24b07002	Fix API base URL for Slack and Teams integration (#8449)
+7590	a354aff6ea	Optimize organization exports via low hanging fruit refactor (#7590)
+7432	ec01e81b05	[PM-33866] Revocation Reasons: DDL Edition (#7432)
+7960	c2d97d5ff2	[PM-33046] Remove GetManyAbilities repo methods and cache interface (#7960)
+8559	cc37ac7ce7	[PM-42944] Fix access control bug when importing into organizations (#8559)
+7228	d905e821b9	PM-31923 adding the whole report endpoints v2 (#7228)
+8387	51aba603e8	PM-43809: bugfix: Skip deleting attachments in default collection (My Items) whe
+8090	c4e2703d02	[PM-41225] Extract exception handling into src/Libraries/ExceptionHandling (#809
+8136	2f615cfc35	Files for @bitwarden/team-data-insights-and-reporting-dev (#8136)
+7520	40d82aa0e2	remove legacy collections endpoint (#7520)
+7391	c4f9ad79a9	fix(billing): prevent stale schedule discount after Stripe deletion (#7391)
+8371	343b7a47c3	Auth/PM-43794 - Fido2 v4 Upgrade - Extend Base64UrlSchemaFilter to all required 
+7911	e899a9c9f4	add new cipher type scenes (#7911)
+8420	07041412c5	Adding checks to reject default user collection reassignment.  (#8420)
+8529	251c30b566	[PM-43819] feat: Email organization admins when SAML assertions use unapproved k
+8881	c923ed7df7	[PM-46793] refactor: Use KM password hashing package (#8881)
+8165	75d0f059e7	[PM-39455] Reuse the connection and transaction during user key rotation (#8165)
+7368	5596ffce0d	[pm-34486] require basic auth on seeder api endpoints (#7368)
+8203	f2c6af1fdd	[PM-40167] feat: Update billing domain email copy (#8203)
+7627	766c33b3a6	[PM-37237] Move OrganizationsNew into ProfileResponseModel (#7627)
+7437	aad805a976	[PM-34866][PM-34865] Fix EnableAutomaticTaxAsync to update schedule phases (#743
+7864	a51a7b19e6	[PM-37514] Support Teams 2019 Migration (#7864)

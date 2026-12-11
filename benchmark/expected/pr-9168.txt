@@ -1,0 +1,138 @@
+# confidence: medium — one changed validator, mechanically enumerated: every request model carrying [EncryptedString] (or nesting/deriving one, closure by grep at 174a1e90a1) and every action/minimal-API handler binding one; large fan-out, so a missed nesting edge is possible
+# Changed members: EncryptedStringAttribute.IsValidCore (internal static; new unprefixed-COSE_Encrypt branch), IsCoseEncrypt (new private), _coseEncryptHeader / _coseEncryptHeaderChars (new static fields).
+# Callers of IsValidCore: EncryptedStringAttribute.IsValid (run by MVC model validation for every [EncryptedString] property of a bound model, nested
+#   models and collections included; by PamValidationEndpointFilter for Pam minimal APIs; and by CipherRequestModel.Validate for the legacy Attachments map),
+#   and UpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync (direct call).
+# Not reached: response models carrying the attribute (DeviceResponseModel, DeviceAuthRequestResponseModel, WebAuthnCredentialResponseModel,
+#   MasterPasswordUnlockResponseModel): validation attributes don't run on serialization. EncryptedStringSchemaFilter only reads the attribute's type.
+#   Core data types WebAuthnLoginRotateKeyData / BaseRotateUserAccountKeysData are never bound or validated.
+# Routes below are all via model binding (validation attribute on a bound model) unless noted.
+
+# --- Collections: CreateCollectionRequestModel / UpdateCollectionRequestModel (Name, ...)
+POST /organizations/{orgId}/collections  [Api]
+PUT /organizations/{orgId}/collections/{id}  [Api]
+
+# --- Organization auth requests: AdminAuthRequestUpdateRequestModel, IEnumerable<OrganizationAuthRequestUpdateManyRequestModel>
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]
+POST /organizations/{orgId}/auth-requests  [Api]
+
+# --- OrganizationUsersController: OrganizationUserBulkRequestModel (DefaultUserCollectionName)
+POST /organizations/{orgId}/users/account-recovery-details  [Api]
+POST /organizations/{orgId}/users/reinvite  [Api]
+POST /organizations/{orgId}/users/send-invite  [Api]
+POST /organizations/{orgId}/users/public-keys  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager/vnext  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+PUT /organizations/{orgId}/users/enable-pam/vnext  [Api]
+# OrganizationUserAcceptInitRequestModel (CollectionName)
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# OrganizationUserAcceptRequestModel (ResetPasswordKey); also -> IUpdateUserResetPasswordEnrollmentCommand -> IsValidCore (direct call)
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# OrganizationUserConfirmRequestModel / OrganizationUserBulkConfirmRequestModel (DefaultUserCollectionName)
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+# OrganizationUserResetPasswordEnrollmentRequestModel has only [EncryptedStringLength]; reached by call: PutResetPasswordEnrollment -> UpdateUserResetPasswordEnrollmentAsync -> IsValidCore
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# OrganizationUserResetPasswordRequestModel (Key, nested MasterPasswordUnlockDataRequestModel)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# OrganizationUserRestoreRequest (DefaultUserCollectionName)
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+# AcceptOrganizationInviteLinkRequestModel / ConfirmOrganizationInviteLinkRequestModel; their commands also call UpdateUserResetPasswordEnrollmentAsync -> IsValidCore
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+
+# --- Organizations / providers / sponsorships / licenses (CollectionName, Notes, ...)
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# ProviderOrganizationCreateRequestModel nests OrganizationCreateRequestModel
+POST /providers/{providerId:guid}/organizations  [Api]
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organizations/licenses/self-hosted  [Api]
+
+# --- Account / password models nesting MasterPasswordUnlockDataRequestModel, KeysRequestModel -> AccountKeysRequestModel -> key-pair models
+POST /accounts/password  [Api]
+POST /accounts/set-password  [Api]
+POST /accounts/kdf  [Api]
+POST /accounts/keys  [Api]
+PUT /accounts/update-temp-password  [Api]
+PUT /accounts/update-tde-offboarding-password  [Api]
+# EmergencyAccessController: OrganizationUserConfirmRequestModel; EmergencyAccessPasswordRequestModel nests MasterPasswordUnlockDataRequestModel
+POST /emergency-access/{id}/confirm  [Api]
+POST /emergency-access/{id}/password  [Api]
+# SsoJitProvisionFinish*: password (MasterPasswordUnlock, Keys, AccountKeys), key-connector (SetKeyConnectorKeyRequestModel), trusted-device (AccountRecoveryKey, DeviceKeys, Keys; command also calls IsValidCore)
+POST /sso-jit-provision-finish/password  [Api]
+POST /sso-jit-provision-finish/key-connector  [Api]
+POST /sso-jit-provision-finish/trusted-device  [Api]
+# WebAuthnLoginCredentialCreate/UpdateRequestModel
+POST /webauthn  [Api]
+PUT /webauthn  [Api]
+# DeviceKeysRequestModel
+PUT /devices/{identifier}/keys  [Api]
+POST /devices/{identifier}/keys  [Api]
+
+# --- Key management: KeyRegenerationRequestModel, RotateUserAccountKeysAndDataRequestModel / RotateUserKeysRequestModel (unlock data, account keys,
+#     ciphers/folders/sends with ids, webauthn, device keys, account recovery, V2 upgrade token), SetKeyConnectorKeyRequestModel, KeyConnectorEnrollmentRequestModel
+POST /accounts/key-management/regenerate-keys  [Api]
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+POST /accounts/set-key-connector-key  [Api]
+POST /accounts/key-connector/enroll  [Api]
+# OrganizationUserV2UpgradesRequestModel -> OrganizationUserV2UpgradeRequestModel (AccountRecoveryKey); GET pending-v2-upgrades only reads its MaxUpgrades constant
+POST /organizations/{orgId}/users/keys/v2-upgrades  [Api]
+
+# --- Secrets Manager
+POST /organizations/{organizationId}/projects  [Api]
+PUT /projects/{id}  [Api]
+POST /organizations/{organizationId}/secrets  [Api]
+PUT /secrets/{id}  [Api]
+POST /sm/{organizationId}/import  [Api]
+POST /organizations/{organizationId}/service-accounts  [Api]
+PUT /service-accounts/{id}  [Api]
+POST /service-accounts/{id}/access-tokens  [Api]
+
+# --- Sends: SendRequestModel (Name, Notes, Key, nested SendFileModel / SendTextModel)
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+PUT /sends/{id}  [Api]
+
+# --- Vault: CipherRequestModel (+ Cipher*Model nested, Attachments2; CipherRequestModel.Validate also news up EncryptedStringAttribute for the legacy Attachments map),
+#     CipherCreateRequestModel, CipherShareRequestModel, CipherBulkShareRequestModel, FolderRequestModel, import models
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+POST /ciphers/import  [Api]
+POST /ciphers/import-organization  [Api]
+POST /folders  [Api]
+PUT /folders/{id}  [Api]
+POST /folders/{id}  [Api]
+
+# --- Identity: RegisterFinishRequestModel nests MasterPasswordUnlockDataRequestModel, KeysRequestModel, AccountKeysRequestModel
+POST /accounts/register/finish  [Identity]
+
+# --- Pam minimal APIs (served by Api): PamValidationEndpointFilter (added by PamEndpointsExtensions.WithPamDefaults) runs Validator.TryValidateObject
+#     on request models, recursing into nested ones
+# RegisterAccessConnectorRequestModel (EncryptedPayload, Key)
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]
+entry AccessConnectorEndpoints.MapAccessConnectorEndpoints  [minimal API]
+# CipherRequestModel (Bit.Api.Vault.Models namespace is validated too), mapped by Api Startup.MapPamRotationAttemptCipherEndpoints
+minimal-api PUT /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+entry RotationAttemptCipherEndpoints.MapRotationAttemptCipherEndpoints  [minimal API]
+
+# Left out: the new static fields are initialised when the attribute type is first used; EncryptedStringSchemaFilter (Swagger) instantiates it via
+#   GetCustomAttributes, but the initialiser is a constant byte array and the filter never calls IsValid.

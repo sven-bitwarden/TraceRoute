@@ -1,0 +1,5 @@
+# confidence: high — removal of dead code only
+# Changed members (all removed): IVCurrentInMemoryApplicationCacheService (interface, no implementations or users left at <sha>^);
+#   IOrganizationRepository.GetManyAbilitiesAsync and IProviderRepository.GetManyAbilitiesAsync, with their Dapper and EF implementations.
+# At <sha>^ nothing outside the repositories called GetManyAbilitiesAsync (grep over src, bitwarden_license/src, util), and nothing referenced the
+#   interface. Dead code reaches nothing. The stored procedures Organization_ReadAbilities / Provider_ReadAbilities are not changed.

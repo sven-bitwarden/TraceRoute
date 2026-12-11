@@ -1,0 +1,11 @@
+# confidence: high — scaffold of three new PAM minimal-API routes; the new handler, models and enum are used only by them (git grep at 75b515851b)
+# Changed members: PamEndpointsExtensions.MapPamEndpoints (maps the new /leases/ciphers/{id:guid} group), CipherLeaseEndpoints.MapCipherLeaseEndpoints (new), CipherLeaseEndpointsHandler (new, bodies throw NotImplementedException),
+#   AccessRequestCreateRequestModel, AccessPreCheckResponseModel, AccessRequestResultResponseModel, CipherAccessStateResponseModel, AccessApprovalMode (new);
+#   Pam ServiceCollectionExtensions: AddScoped<CipherLeaseEndpointsHandler>() (registration for the new handler, only resolved by the new routes).
+# MapPamEndpoints is called from Api Startup.Configure (and by AddOpenApiEndpointDataSource for the offline OpenAPI generator).
+
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]
+minimal-api POST /leases/ciphers/{id:guid}  [Api]

@@ -1,0 +1,11 @@
+# confidence: high — mechanical migration of GET ~/version in Identity and Sso from an InfoController action to the SDK's MapVersionEndpoint minimal API, added in each host's Startup.Configure
+# Changed members: Identity InfoController.GetVersion (removed), Sso InfoController.GetVersion (removed); Identity Startup.Configure and Sso Startup.Configure (UseEndpoints adds MapVersionEndpoint).
+
+# --- Removed controller actions GET ~/version (as of SHA^), now served by the minimal API ---
+GET /version  [Identity]
+GET /version  [Sso]
+minimal-api GET /version  [Identity]
+minimal-api GET /version  [Sso]
+# MapVersionEndpoint() added in each host's Startup.Configure (endpoint/pipeline setup)
+entry Startup.Configure  [startup, Identity]
+entry Startup.Configure  [startup, Sso]

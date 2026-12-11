@@ -1,0 +1,88 @@
+# confidence: medium — the swap of IPasswordHasher<User> fans out through UserService/UserManager password paths; every solution caller of the hasher, of
+#   UserService.CheckPasswordAsync/UpdatePasswordHash/VerifySecretAsync/CreateUserAsync(user, data), IMasterPasswordService and the Send hashers was enumerated by grep at SHA
+# Changed members: UserPasswordHasher (new IPasswordHasher<User> adapter over the KM package) + AddUserPasswordHasher (new; AddSingleton wins over Identity's TryAdd);
+#   SharedWeb AddCustomIdentityServices (AddUserPasswordHasher instead of Configure<PasswordHasherOptions>); SendPasswordHasher.PasswordHashMatches/HashOfClientPasswordHash
+#   (IServerPasswordHasher; the blank-input guard is gone); AddSendPasswordServices (AddServerPasswordHasher instead of the marker-keyed PasswordHasher);
+#   SendPasswordHasherMarker and PasswordValidationConstants removed (only used by the replaced registrations). Core.csproj package reference is build only.
+# DI: AddCustomIdentityServices is called by Api, Identity, Billing, Sso and Scim Startup; Admin, SeederApi and SeederUtility register their own PasswordHasher<User>
+#   and are unaffected. The changed registrations reach the callers of IPasswordHasher<User> and ISendPasswordHasher: the solution's direct calls
+#   (UserService.ChangeEmailAsync/UpdatePasswordHash, MasterPasswordService, SendAuthorizationService) and UserManager's own (CheckPasswordAsync via VerifyPasswordAsync,
+#   CreateAsync(user, password)), all reached from the solution through UserService. Billing/Sso/Scim call none of these, so they get no routes.
+#   HashOfClientPasswordHash and SendAuthorizationService.AccessAsync / UserService.AdminResetPasswordAsync have no production callers.
+
+# --- Api AccountsController ---
+# PostEmailToken / PostVerifyPassword -> UserService.CheckPasswordAsync (override -> VerifyPasswordAsync -> hasher)
+POST /accounts/email-token  [Api]
+POST /accounts/verify-password  [Api]
+# PostEmail -> UserService.ChangeEmailAsync (hasher + UpdatePasswordHash) / SelfServiceChangeEmailCommand.ChangeEmailAsync -> CheckPasswordAsync
+POST /accounts/email  [Api]
+# PostPassword -> SelfServicePasswordChangeCommand.ChangePasswordAsync (CheckPasswordAsync, MasterPasswordService) / UserService.ChangePasswordAsync
+POST /accounts/password  [Api]
+# PostSetPasswordAsync -> TdeSetPasswordCommand / FinishSsoJitProvisionMasterPasswordCommand (MasterPasswordService) / SetInitialMasterPasswordCommandV1 (UpdatePasswordHash)
+POST /accounts/set-password  [Api]
+# PostKdf -> ChangeKdfCommand (CheckPasswordAsync, MasterPasswordService.SaveUpdateExistingKdfConfigurationAsync)
+POST /accounts/kdf  [Api]
+# PostSecurityStamp -> UserService.RefreshSecurityStampAsync -> VerifySecretAsync -> CheckPasswordAsync
+POST /accounts/security-stamp  [Api]
+# VerifySecretAsync -> CheckPasswordAsync
+DELETE /accounts  [Api]
+POST /accounts/api-key  [Api]
+POST /accounts/rotate-api-key  [Api]
+POST /accounts/resend-new-device-otp  [Api]
+PUT /accounts/verify-devices  [Api]
+POST /accounts/verify-devices  [Api]
+# PutUpdateTempPasswordAsync -> ReplaceAdminSetTemporaryPasswordCommand (MasterPasswordService) / UserService.UpdateTempPasswordAsync (UpdatePasswordHash)
+PUT /accounts/update-temp-password  [Api]
+# PutUpdateTdePasswordAsync -> TdeOffboardingPasswordCommand (UpdatePasswordHash / MasterPasswordService)
+PUT /accounts/update-tde-offboarding-password  [Api]
+
+# --- Api key management: PasswordChangeAndRotateUserAccountKeysAsync -> CheckPasswordAsync + MasterPasswordService; both rotate routes run SendRotationValidator
+#   -> SendWithIdRequestModel.UpdateSend -> ToSendBase -> ISendAuthorizationService.HashPassword -> IPasswordHasher<User>
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# --- Api other VerifySecretAsync callers ---
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/api-key  [Api]
+POST /organizations/{id}/rotate-api-key  [Api]
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+POST /ciphers/purge  [Api]
+POST /devices/update-trust  [Api]
+POST /two-factor/send-email-login  [Api]
+# TwoFactorController.ValidateUserBySecretAsync -> VerifySecretAsync
+POST /two-factor/get-authenticator  [Api]
+POST /two-factor/get-yubikey  [Api]
+POST /two-factor/get-duo  [Api]
+POST /organizations/{id}/two-factor/get-duo  [Api]
+POST /two-factor/get-webauthn  [Api]
+POST /two-factor/get-email  [Api]
+POST /two-factor/get-recover  [Api]
+# WebAuthnController.VerifyUserAsync -> VerifySecretAsync
+POST /webauthn/attestation-options  [Api]
+POST /webauthn/assertion-options  [Api]
+POST /webauthn/{id}/delete  [Api]
+
+# --- Api password set/reset by others ---
+# OrganizationUsersController.RecoverAccount -> AdminRecoverAccountCommand.RecoverAccountAsync -> UpdatePasswordHash
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# EmergencyAccessController.Password -> EmergencyAccessService.FinishRecoveryTakeoverAsync (MasterPasswordService) / PasswordAsync (UpdatePasswordHash)
+POST /emergency-access/{id}/password  [Api]
+# SsoJitProvisionFinishController -> FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1
+POST /sso-jit-provision-finish/password  [Api]
+# (trusted-device uses FinishSsoJitProvisionTrustedDeviceCommand, no password hashing)
+
+# --- Api Sends: SendRequestModel.ToSend/UpdateSend -> ISendAuthorizationService.HashPassword; SendCanBeAccessed -> VerifyHashedPassword ---
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+PUT /sends/{id}  [Api]
+POST /sends/access/  [Api]
+# NonAnonymousSendCommand.GetSendFileDownloadUrlAsync -> SendCanBeAccessed
+POST /sends/access/file/{fileId}  [Api]
+
+# --- Identity ---
+# PostRegisterFinish -> RegisterUserCommand.RegisterUserVia*(user, RegisterFinishData) -> UserService.CreateUserAsync(user, data) -> UserManager.CreateAsync(user, password) -> hasher
+POST /accounts/register/finish  [Identity]
+# password grant -> UserService.CheckPasswordAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+# send_access grant -> SendPasswordRequestValidator.ValidateRequestAsync -> ISendPasswordHasher.PasswordHashMatches (changed)
+entry SendAccessGrantValidator.ValidateAsync  [IdentityServer, Identity]

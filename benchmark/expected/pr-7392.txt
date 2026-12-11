@@ -1,0 +1,6 @@
+# confidence: high — the only new code (IPolicyRepository.GetManyConfirmedAcceptedByUserIdAsync, its Dapper/EF implementations, the EF query and the new stored procedure) has no production caller at 45ac58b7b5; the rest is doc comments and formatting
+# Changed members: IPolicyRepository.GetManyConfirmedAcceptedByUserIdAsync (new) + doc comments; Dapper PolicyRepository.GetManyConfirmedAcceptedByUserIdAsync (new, names [dbo].[Policy_ReadConfirmedAcceptedByUserId]);
+#   EF PolicyRepository.GetManyConfirmedAcceptedByUserIdAsync (new) + PolicyReadByUserIdConfirmedAndAcceptedQuery (new); Sql Policy_ReadConfirmedAcceptedByUserId (new proc);
+#   SubscriberService: object-initializer line split only (formatting, no behaviour change).
+# git grep at 45ac58b7b5: GetManyConfirmedAcceptedByUserIdAsync is named only by the interface and its two implementations (tests aside), so it's dead code.
+# The new procedure is named only by the dead Dapper method (via SQL: nothing).

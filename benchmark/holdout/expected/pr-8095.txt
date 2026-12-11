@@ -1,0 +1,14 @@
+# confidence: high — a pure extraction: every moved file is identical apart from added Microsoft.AspNetCore.* usings (git show -M: 100%/98% similarity, using lines only); the only code change is DI registration, all of it for services only the framework resolves
+# Changed members: AuthorizationHandlerCollectionExtensions.AddAdminConsoleAuthorizationHandlers (now calls the new registration helper
+#   OrganizationAuthorizationServiceCollectionExtensions.AddOrganizationAuthorization instead of registering IOrganizationContext,
+#   OrganizationRequirementHandler and ProviderRequirementHandler itself; the helper also calls AddHttpContextAccessor).
+# Moved without code change (usings only): AuthorizeAttribute<T>, HttpContextExtensions, IOrganizationRequirement, OrganizationClaimsExtensions,
+#   OrganizationContext, OrganizationRequirementHandler, the five organization requirements, IProviderRequirement, ProviderClaimsExtensions,
+#   ProviderRequirementHandler and the three provider requirements. Project/solution/lock files and README/CODEOWNERS: no members.
+
+# Api Startup.ConfigureServices -> AddAuthorizationHandlers -> AddAdminConsoleAuthorizationHandlers -> AddOrganizationAuthorization (new helper):
+# registers IAuthorizationHandler (framework service type: OrganizationRequirementHandler, ProviderRequirementHandler; order relative to the
+# collection handlers changed), IOrganizationContext (same TryAddScoped; only consumer is RecoverAccountAuthorizationHandler, itself an
+# IAuthorizationHandler the framework resolves) and AddHttpContextAccessor (already registered by SharedWeb). A call to another registration
+# helper plus framework-resolved services: startup entry per the DI-registration rule.
+entry Startup.ConfigureServices  [startup, Api]

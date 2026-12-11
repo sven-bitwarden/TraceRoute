@@ -1,0 +1,7 @@
+# confidence: high — no behaviour change
+# Changed members: none. The PR updates namespaces and using directives for the collection files moved in #7523 (Api collection controllers, models and
+#   authorization handlers, Core collection commands). In Create/Update/DeleteCollectionCommand, `Enums.EventType.X` / `Enums.CollectionType.X` become
+#   `EventType.X` / `CollectionType.X`, which bind to the same types.
+# Checked namespace-sensitive conventions: ApiExplorerGroupConvention and PublicApiControllersModelConvention test Namespace.Contains(".Public.").
+#   The public CollectionsController's new namespace Bit.Api.AdminConsole.Public.Controllers still matches, and the internal one
+#   (Bit.Api.AdminConsole.Controllers) still doesn't, so auth and API grouping are unchanged.

@@ -1,0 +1,9 @@
+# confidence: high — one service method with a single caller (IconsController.Get); the constructor change only adds a dependency
+# Changed members: IconFetchingService.GetIconAsync (modified), GetGoogleFaviconAsync (new private), GoogleFaviconSize (new const),
+#   IconFetchingService ctor (adds the IconsSettings dependency only: reaches nothing by itself, constructor rule),
+#   IconsSettings.GoogleFaviconEnabled (new property, bound from config in Icons Startup.ConfigureServices; only read by GetIconAsync),
+#   src/Icons/appsettings.json / appsettings.SelfHosted.json (add iconsSettings:googleFaviconEnabled; only GetIconAsync reads it)
+
+# IconsController.Get -> IIconFetchingService.GetIconAsync (IconFetchingService, AddSingleton in Icons ServiceCollectionExtension) -> GetGoogleFaviconAsync
+GET /{hostname}/icon.png  [Icons]
+# GET /config [Icons] (IconsController.GetConfig) serializes CacheEnabled/CacheHours/CacheSizeLimit only, not the new property: not affected

@@ -1,0 +1,5 @@
+# confidence: high — removal of dead code: at SHA^ nothing resolved IVCurrentInMemoryApplicationCacheService (git grep for the interface and both implementations, test projects excluded)
+# Changed members: InMemoryApplicationCacheService and InMemoryServiceBusApplicationCacheService (deleted); SharedWeb ServiceCollectionExtensions.AddDefaultServices:
+#   the conditional AddSingleton<IVCurrentInMemoryApplicationCacheService, ...> registrations removed.
+# DI-registration rule: a removed registration reaches what called the service at SHA^. IVCurrentInMemoryApplicationCacheService had no consumer at SHA^
+#   (no constructor parameter, GetService or typeof use outside its own declaration and the registration), so nothing is reached.

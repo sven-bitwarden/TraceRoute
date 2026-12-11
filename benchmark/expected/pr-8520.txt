@@ -1,0 +1,33 @@
+# confidence: medium — infrastructure for a new client type; most changes reach framework-called code (IdentityServer config, authorization policies, LaunchDarkly context builder, CurrentContext claims parsing),
+#   so the label follows the precedent of pr-7898 / pr-8703: middleware and framework-resolved services are represented by entries, not by every route of the hosts
+# Changed members: Api Startup.ConfigureServices (new AddPolicy(Policies.AccessConnector)); Claims.ManageCredentialRotation (new const, unread); IdentityClientType.AccessConnector (new enum value);
+#   Policies.AccessConnector (new const, read only by Api startup); ApiScopes.ApiPamCredentialRotation (new) + ApiScopes.GetApiScopes (new scope);
+#   CurrentContext/ICurrentContext.PamAccessConnectorId / PamAccessConnectorOrganizationId (new) + CurrentContext.SetContextAsync (parses access-connector claims);
+#   ServerContextBuilder.Build (new AccessConnector LaunchDarkly context kind); Identity ApiResources.GetApiResources (new resource);
+#   SecretsManagerApiKeyProvider.GetAsync (match only ServiceAccountId != null, null org guard, default -> null); CustomTokenRequestValidator.ValidateAsync (api.pam.rotation scope treated like api.secrets).
+
+# --- Api Startup.ConfigureServices: authorization setup (AddPolicy) can't be pinned to a service ---
+entry Startup.ConfigureServices  [startup, Api]
+
+# --- Identity Startup.ConfigureServices -> AddCustomIdentityServerServices -> AddInMemoryApiResources(ApiResources.GetApiResources()) / AddInMemoryApiScopes(ApiScopes.GetApiScopes()) (IdentityServer config, framework-read) ---
+entry Startup.ConfigureServices  [startup, Identity]
+
+# --- ServerContextBuilder: the SDK's IContextBuilder (framework callback, registered by AddContextBuilder<ServerContextBuilder> in ApplyServerCompatibilityLayer);
+#     every flag evaluation runs it, so it is represented by the startups of the hosts that register it (AddDefaultServices or ApplyServerCompatibilityLayer directly) ---
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+# (Api and Identity are listed above)
+
+# --- CurrentContext.SetContextAsync <- BuildAsync <- CurrentContextMiddleware.Invoke (Api, Identity, Events, Scim, Sso) and NotificationsHub ---
+entry CurrentContextMiddleware.Invoke  [middleware]
+entry NotificationsHub.OnConnectedAsync  [SignalR hub, Notifications]
+entry NotificationsHub.OnDisconnectedAsync  [SignalR hub, Notifications]
+
+# --- Identity token issuance ---
+# CustomTokenRequestValidator.ValidateAsync (changed scope check)
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+# SecretsManagerApiKeyProvider.GetAsync (keyed IClientProvider) <- DynamicClientStore.FindClientByIdAsync
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer]

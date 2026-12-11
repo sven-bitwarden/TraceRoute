@@ -1,0 +1,9 @@
+# confidence: high — every changed member is private to Sso's AccountController (or new and only used there), and the only caller chain is ExternalCallback
+# Changed members: AccountController.ExternalCallback (new catch for SsoAuthnStagedOrgUserRequiresInviteAcceptanceException),
+#   AccountController.CreateUserAndOrgUserConditionallyAsync (Key Connector guard, Staged promotion, seat check moved, Scenario 3 status/RevisionDate),
+#   EnsureSeatAvailableAsync and PromoteStagedOrgUserAndSendInviteAsync (new private helpers), SsoAuthnStagedOrgUserRequiresInviteAcceptanceException (new),
+#   SsoRedirectUrlBuilder.ErrorCodes.StagedOrgUserInviteAcceptanceRequired (new const, read only in ExternalCallback).
+#   AccountController ctor only gains two injected dependencies (constructor rule: nothing).
+
+# ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> EnsureSeatAvailableAsync / PromoteStagedOrgUserAndSendInviteAsync (conventional routing)
+GET /Account/ExternalCallback  [Sso]

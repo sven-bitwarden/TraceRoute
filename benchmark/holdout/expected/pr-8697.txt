@@ -1,0 +1,8 @@
+# confidence: high — the PR adds one action plus a new command, request model and data classes that only that action uses (git grep at 1f219270df)
+# Changed members: SsoJitProvisionFinishController.FinishTrustedDeviceAsync (new action); controller primary ctor only gains two dependencies (constructor rule: nothing);
+#   SsoJitProvisionFinishTrustedDeviceRequestModel (new: Validate, ToData, helpers), FinishSsoJitProvisionTrustedDeviceData and TrustedDeviceKeysData (new),
+#   IFinishSsoJitProvisionTrustedDeviceCommand / FinishSsoJitProvisionTrustedDeviceCommand (new), UserServiceCollectionExtensions.AddSsoJitProvisionTrustedDeviceCommands
+#   (new helper, one TryAddScoped registration for the new command, reaches only its new caller).
+
+# new action -> IFinishSsoJitProvisionTrustedDeviceCommand.FinishProvisionAsync; binds the new request model (model binding)
+POST /sso-jit-provision-finish/trusted-device  [Api]

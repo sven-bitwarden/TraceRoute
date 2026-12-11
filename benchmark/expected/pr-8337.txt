@@ -1,0 +1,6 @@
+# confidence: high — Bit.Invoicing is internal with a single consumer chain at 2294b786bc: InvoicePreviewBuilder / GetSubscriptionPreviewQuery -> OrganizationSubscriptionEndpointsHandler.GetPreviewAsync
+# Changed members: InvoicePreviewBuilder.Build (+ CadenceFromInvoice, SummarizeProrations, BuildPasswordManagerItems, BuildSecretsManagerItems), DiscountMapper (ResolvedDiscount.Coupon nullable, ToPreviewDiscount DurationInMonths),
+# ProrationMapper.Summarize (reference), GetSubscriptionPreviewQuery.Run (NextPaymentAttempt), response models InvoicePreview / InvoicePreviewDiscount / PasswordManagerInvoiceItems / PurchasableProration (serialized in SubscriptionPreview)
+
+# IGetSubscriptionPreviewQuery.Run <- OrganizationSubscriptionEndpointsHandler.GetPreviewAsync; returns SubscriptionPreview (contains the changed models)
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]

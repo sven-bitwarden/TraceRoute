@@ -1,0 +1,10 @@
+# confidence: high — Seeder-only change; every changed member is used only by Seeder scenes, which run only through SeederApi's SceneExecutor (git grep at SHA)
+# Changed members: OrganizationSsoScene (new scene: Request, SeedAsync, UpsertEnabledPolicyAsync, SetTrustedDeviceEncryptionData, NewEnabledPolicy; found by AddScenes scan),
+#   OrganizationSsoSceneResult (new struct), SsoConfigSeeder.CreateOidc (new; only OrganizationSsoScene calls it; SsoConfigSeeder.Create unchanged),
+#   SeederRepositoryGuardExtensions.GetOrganizationOrThrowAsync (new, the old not-found part), GetSecretsManagerOrganizationOrThrowAsync (refactored to call it),
+#   GetOrganizationForSsoSeedOrThrowAsync (new). Test project changes ignored.
+# GetSecretsManagerOrganizationOrThrowAsync <- OrganizationAccessPolicyScene / OrganizationAccessTokenScene / OrganizationProjectScene / OrganizationSecretScene /
+#   OrganizationServiceAccountScene .SeedAsync; all are scanned IScene implementations. No SeederUtility (recipe) code calls any changed member.
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene.SeedAsync -> OrganizationSsoScene / the SM scenes
+POST /seed  [SeederApi]  # dev-only

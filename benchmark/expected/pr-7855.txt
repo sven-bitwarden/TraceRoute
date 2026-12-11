@@ -1,0 +1,6 @@
+# confidence: high — one action changed; the removed request-model method had a single caller
+# Changed members: Public MembersController.Post (feature-flag branch removed; always uses IInviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync), PostInviteUserAsync_vNext (removed, inlined into Post);
+#   MembersController ctor (IOrganizationService, IFeatureService removed: dependency-only, reaches nothing); MemberCreateRequestModel.ToOrganizationUserInvite (removed; only Post called it, no binding impact).
+# FeatureFlagKeys itself is not touched by this PR.
+
+POST /public/members  [Api]

@@ -1,0 +1,12 @@
+# confidence: high — IDeviceLastActivityCacheService and IUpdateDeviceLastActivityCommand are used only by the Identity token request validators
+# Changed members: DeviceLastActivityCacheService ctor (logic: builds cache options from IGlobalSettings.DeviceLastActivityCacheTtlHours), IsUpToDateAsync, RecordUpdateAsync,
+#   ComposeCacheValue (removed); IDeviceLastActivityCacheService signatures; UpdateDeviceLastActivityCommand.UpdateAsync / UpdateByIdentifierAndUserIdAsync;
+#   GlobalSettings/IGlobalSettings.DeviceLastActivityCacheTtlHours (new; read only by the cache service's ctor).
+# DeviceLastActivityCacheService is resolved only as IDeviceLastActivityCacheService, used only by UpdateDeviceLastActivityCommand, used only by:
+#   BaseRequestValidator<T>.ValidateAsync -> BuildSuccessResultAsync -> IUpdateDeviceLastActivityCommand.UpdateAsync (flag DevicesLastActivityDate)
+#   CustomTokenRequestValidator (refresh-token path) -> UpdateByIdentifierAndUserIdAsync
+# No controller calls either service.
+
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]

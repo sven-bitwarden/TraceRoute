@@ -1,0 +1,32 @@
+# confidence: high — each changed member has a short caller chain; every caller of OrganizationUser.Confirm / CreateConfirmed and of the changed commands and EF methods was enumerated by git grep at 8d356603bd
+# Changed members: OrganizationUser.CreateConfirmed (new creationDate parameter, passed through) and OrganizationUser.Confirm (new revisionDate parameter, now sets RevisionDate);
+#   ConfirmOrganizationInviteLinkCommand (private AddUserToOrganizationAsync paths: existing user goes Invite/Accept/Confirm; new user via CreateConfirmed);
+#   ConfirmOrganizationUserCommand.SaveChangesToDatabaseAsync (orgUser.Confirm); CloudOrganizationSignUpCommand.SignUpAsync, SelfHostedOrganizationSignUpCommand.SignUpAsync,
+#   UpgradePremiumToOrganizationCommand.SaveOrganizationAsync (CreateConfirmed); InitPendingOrganizationCommand.PrepareOrganizationUserForConfirmation (Accept + Confirm with TimeProvider);
+#   EF OrganizationUserRepository.ConfirmManyOrganizationUsersAsync (ou.Confirm) and BuildConfirmOwnerAction (copies RevisionDate and invite-reminder fields).
+
+# --- Confirm(): ConfirmOrganizationUserCommand.ConfirmUserAsync / ConfirmUsersAsync -> SaveChangesToDatabaseAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+# --- Confirm()/CreateConfirmed(): ConfirmOrganizationInviteLinkCommand.ConfirmAsync <- OrganizationUsersController.ConfirmInviteLink
+POST /organizations/users/invite-link/confirm  [Api]
+# --- InitPendingOrganizationCommand.InitPendingOrganizationAsync (Confirm + EF BuildConfirmOwnerAction) <- OrganizationUsersController.AcceptInit
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# --- EF ConfirmManyOrganizationUsersAsync (Confirm) <- BulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync -> ConfirmValidatedUsersAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+# --- CreateConfirmed(): CloudOrganizationSignUpCommand.SignUpOrganizationAsync -> SignUpAsync <- OrganizationsController.Post / CreateWithoutPaymentAsync
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# SelfHostedOrganizationSignUpCommand.SignUpAsync <- SelfHostedOrganizationLicensesController.CreateLicenseAsync
+POST /organizations/licenses/self-hosted  [Api]
+# UpgradePremiumToOrganizationCommand.Run -> SaveOrganizationAsync <- AccountBillingVNextController.UpgradePremiumToOrganizationAsync
+POST /account/billing/vnext/upgrade  [Api]
+
+# --- Seeder (dev-only): OrganizationSeeder.CreateOrganizationUserWithKey -> private CreateConfirmed / CreateRevoked -> OrganizationUser.CreateConfirmed (same behaviour: creationDate defaults to null)
+# SeedController.SeedAsync -> SceneExecutor -> SingleOrganizationScene / OrganizationUserScene .SeedAsync
+POST /seed  [SeederApi]  # dev-only
+# CreateOwnerStep / CreateRosterStep / CreateUsersStep <- RecipeBuilder (UseOwner / UseRoster / AddUsers) <- OrganizationRecipe (RecipeOrchestrator, PresetLoader)
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]
+# OrganizationWithUsersRecipe also calls CreateOrganizationUserWithKey but has no callers (dead).

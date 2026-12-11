@@ -1,0 +1,21 @@
+# confidence: high — three flag-routed IApplicationCacheService methods with few callers, all grepped; the new cache service is reached only through them
+# Changed members: FeatureRoutedCacheService.GetProviderAbilityAsync / UpsertProviderAbilityAsync / DeleteProviderAbilityAsync (new ProviderAbilityExtendedCache flag branch);
+#   new IProviderAbilityCacheService / ExtendedProviderAbilityCacheService (reached only via FeatureRoutedCacheService); FeatureFlagKeys.ProviderAbilityExtendedCache (new const);
+#   new registration helper AddProviderAbilityCache, called from SharedWeb AddBaseServices and Events Startup. It registers only the new service and its keyed
+#   FusionCache ("ProviderAbilities"; shared Redis pieces are TryAdd'ed after AddOrganizationAbilityCache), so per the DI rule it reaches only the new code's callers, not startup.
+#   FeatureRoutedCacheService ctor: dependency added only.
+# IApplicationCacheService.GetProviderAbilityAsync has no production callers at the commit (dead).
+
+# DeleteProviderAbilityAsync <- ProviderService.DeleteAsync(provider) (also via DeleteAsync(provider, token))
+# Api ProvidersController.Delete / PostDelete (alias) / PostDeleteRecoverToken
+DELETE /providers/{providerId}  [Api]
+POST /providers/{providerId}/delete  [Api]
+POST /providers/{providerId}/delete-recover-token  [Api]
+# Admin ProvidersController.Delete (conventional route)
+POST /Providers/Delete  [Admin]
+
+# UpsertProviderAbilityAsync <- Admin ProvidersController.Edit (POST)
+POST /Providers/Edit  [Admin]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

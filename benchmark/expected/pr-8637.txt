@@ -1,0 +1,3 @@
+# confidence: high — no behaviour change
+# Every non-test change is a file move with namespace / using updates (Dapper and EF provider repositories, EF provider models, ProviderEntityTypeConfiguration, EF queries, SharedWeb Play decorators,
+#   DatabaseContext and the two ServiceCollectionExtensions gain/replace a using). Type names, members, registrations, table names (ToTable(nameof(Provider))) and AutoMapper profiles are unchanged; README path text only.

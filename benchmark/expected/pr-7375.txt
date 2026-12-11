@@ -1,0 +1,7 @@
+# confidence: high — both changed types are used only by GetBitwardenSubscriptionQuery, whose only caller is AccountBillingVNextController.GetSubscriptionAsync (git grep at 1fac799e3d)
+# Changed members: BitwardenDiscount implicit operators (Coupon -> BitwardenDiscount new; Discount -> BitwardenDiscount now delegates to it);
+#   GetBitwardenSubscriptionQuery.GetPremiumCartAsync (falls back to the schedule's phase-2 discount) + GetSchedulePhase2DiscountAsync (new).
+# BitwardenDiscount is only produced in GetBitwardenSubscriptionQuery (GetStripeDiscounts / GetPremiumCartAsync) and only carried by Cart / CartItem, which only that query builds.
+
+# AccountBillingVNextController.GetSubscriptionAsync -> IGetBitwardenSubscriptionQuery.Run -> GetPremiumCartAsync -> GetStripeDiscounts / GetSchedulePhase2DiscountAsync
+GET /account/billing/vnext/subscription  [Api]

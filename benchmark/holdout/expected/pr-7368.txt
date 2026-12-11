@@ -1,0 +1,22 @@
+# confidence: high — SeederApi only: controller-level [Authorize]/[AllowAnonymous] attributes, a new Basic authentication scheme, and the pipeline's UseAuthentication/UseAuthorization
+# Changed members: QueryController and SeedController ([Authorize], class attribute), InfoController ([AllowAnonymous], class attribute);
+#   Startup.ConfigureServices (SeederSettings options, AddAuthentication + AddScheme<BasicAuthenticationOptions, BasicAuthenticationHandler>, AddAuthorization);
+#   Startup.Configure (UseAuthentication, UseAuthorization); BasicAuthenticationHandler.HandleAuthenticateAsync (new, framework-called authentication handler),
+#   BasicAuthenticationOptions, SeederSettings (new).
+# The handler is only registered as an authentication scheme (framework-resolved), so it reaches SeederApi's startup; the controller attributes reach each action.
+
+# --- Attribute ([Authorize]) on SeedController: every action now requires Basic auth ---
+POST /seed  [SeederApi]  # dev-only
+DELETE /seed/batch  [SeederApi]  # dev-only
+DELETE /seed/{playId}  [SeederApi]  # dev-only
+DELETE /seed  [SeederApi]  # dev-only
+# --- Attribute ([Authorize]) on QueryController ---
+POST /query  [SeederApi]  # dev-only
+# --- Attribute ([AllowAnonymous]) on InfoController: the handler returns NoResult for these ---
+GET /alive  [SeederApi]  # dev-only
+GET /now  [SeederApi]  # dev-only
+GET /version  [SeederApi]  # dev-only
+
+# --- Startup: authentication scheme/handler registration and the auth middleware in the pipeline ---
+entry Startup.ConfigureServices  [startup, SeederApi]
+entry Startup.Configure  [startup, SeederApi]

@@ -1,0 +1,6 @@
+# confidence: high — no behaviour change
+# Changed members: none. The PR moves collection-related files into AdminConsole folders (Api controllers, models, authorization handlers, Core entities,
+#   commands, ICollectionRepository; Dapper and EF repositories, EF models and queries; src/Sql collection procedures). All moves are 100% renames except
+#   namespace and using-directive edits in the Dapper/EF repositories, EF models and EF query classes (plus added usings in GroupRepository,
+#   OrganizationUserRepository, CollectionCipher, CollectionCipherRepository, CipherRepository). Moved .sql files are byte-identical, and folder location
+#   doesn't change the schema. EF table names come from DbSet/entity names, not namespaces, so the mapping is unchanged.

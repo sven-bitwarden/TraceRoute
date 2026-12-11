@@ -1,0 +1,28 @@
+# confidence: medium — direct controller changes are clear; the Dapper GetManyByOrganizationIdWithAccessAsync refactor also reaches every route whose collection authorization can fall through to the orphaned-collection check in BulkCollectionAuthorizationHandler.CanManageCollectionsAsync
+# Changed members:
+#   CollectionsController.GetAllWithAccess (now GetManyByOrganizationIdWithAccessAsync, new CollectionAssignmentsResponseModel)
+#   CollectionsController.Post / Put (declared return type CollectionAccessDetailsResponseModel)
+#   CollectionAssignmentsResponseModel (new)
+#   CollectionAccessDetailsResponseModel(collection, groups, users) obsolete ctor (removed; no callers)
+#   SelectionReadOnlyResponseModel [JsonConstructor] parameterless ctor (no logic)
+#   CollectionAccessSelection ctors from CollectionGroup / CollectionUser (new)
+#   Dapper CollectionRepository.GetManyByOrganizationIdWithAccessAsync (body refactored)
+#   ICollectionRepository / Dapper / EF GetManyOrganizationCollectionsWithPermissionsAsync (removed; only caller was GetAllWithAccess)
+#   EF CollectionAdminDetailsQuery.ByOrganizationIdAllTypes / _includeAllTypes (removed; remaining shared-only callers unchanged, excluded)
+GET /organizations/{orgId}/collections/access  [Api]
+POST /organizations/{orgId}/collections  [Api]
+PUT /organizations/{orgId}/collections/{id}  [Api]
+GET /public/collections  [Api]
+# BulkCollectionAuthorizationHandler.CanManageCollectionsAsync calls GetManyByOrganizationIdWithAccessAsync (orphaned check)
+# via Read/ReadAccess/ReadWithAccess/Update/ImportCiphers/ModifyUserAccess/ModifyGroupAccess/Delete
+GET /organizations/{orgId}/collections/{id}  [Api]
+GET /organizations/{orgId}/collections/{id}/details  [Api]
+GET /organizations/{orgId}/collections/{id}/users  [Api]
+POST /organizations/{orgId}/collections/bulk-access  [Api]
+DELETE /organizations/{orgId}/collections/{id}  [Api]
+DELETE /organizations/{orgId}/collections  [Api]
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/users/invite  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /ciphers/import-organization  [Api]

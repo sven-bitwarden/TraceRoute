@@ -1,0 +1,58 @@
+# confidence: low — the only behaviour change is serialization: ErrorResponseModel now derives from Bit.HttpExtensions.ResponseModel ([JsonPropertyOrder(-200)], honoured by
+#   System.Text.Json) instead of the Newtonsoft-attributed Core ResponseModel, so every serialized error body now puts "object" first. Error bodies come from global/
+#   convention-applied MVC filters on every Api and Identity action, so the Api and Identity hosts are listed as startup entries rather than route by route (bounded).
+# Changed members: ErrorResponseModel (moved to src/Libraries/ExceptionHandling, same namespace; base class swapped; nullable annotations only otherwise);
+#   BadRequestException/NotFoundException/ConflictException (moved, `#nullable enable` removed: no behaviour change);
+#   ExceptionHandlerEndpointFilter + ExceptionHandlingEndpointExtensions.WithBasicExceptionHandling (new; no production callers at SHA: dead).
+#   Core.csproj project reference, .slnx and packages.lock.json are build only.
+
+# --- Api: PublicApiControllersModelConvention (registered in Startup.ConfigureServices MVC options) adds ExceptionHandlerFilterAttribute and
+#   ModelStateValidationFilterAttribute to every Api controller; both serialize ErrorResponseModel. Also explicit ErrorResponseModel results in
+#   BaseAdminConsoleController/BaseBillingController.Handle helpers, OrganizationUsersController, ProviderClientsController, Public Collections/Members,
+#   InjectOrganization/InjectProvider/InjectUser attributes, and the SDK's OnFeatureCheckFailed (ServerSdkCompatibilityExtensions.ApplyServerCompatibilityLayer,
+#   options callback; only Api has [RequireFeature] endpoints). All are Api routes, covered by the host entry.
+entry Startup.ConfigureServices  [startup, Api]
+# Api and Identity: CustomIpRateLimitMiddleware.ReturnQuotaExceededResponse serializes ErrorResponseModel on 429s
+entry CustomIpRateLimitMiddleware.Invoke  [middleware]
+# PAM minimal APIs (mapped in Api Startup.Configure): PamExceptionHandlerEndpointFilter / PamValidationEndpointFilter return ErrorResponseModel
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]
+minimal-api GET /leases/active  [Api]
+minimal-api GET /leases/history  [Api]
+minimal-api GET /leases/mine  [Api]
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+minimal-api POST /leases/{id:guid}/extend  [Api]
+minimal-api GET /access-requests/inbox  [Api]
+minimal-api GET /access-requests/history  [Api]
+minimal-api GET /access-requests/mine  [Api]
+minimal-api GET /access-requests/{id:guid}  [Api]
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+
+# --- Identity: global ModelStateValidationFilterAttribute (Startup.ConfigureServices MVC options) ---
+entry Startup.ConfigureServices  [startup, Identity]
+# [ExceptionHandlerFilter] (SharedWeb) on Identity AccountsController and Billing AccountsController (attribute -> serialized ErrorResponseModel)
+POST /accounts/register/send-verification-email  [Identity]
+POST /accounts/register/verification-email-clicked  [Identity]
+POST /accounts/register/finish  [Identity]
+POST /accounts/prelogin  [Identity]
+POST /accounts/prelogin/password  [Identity]
+GET /accounts/webauthn/assertion-options  [Identity]
+POST /accounts/trial/send-verification-email  [Identity]
+# SsoController.PreValidate returns Json(new ErrorResponseModel(...))
+GET /sso/PreValidate  [Identity]
+# IdentityServer validators put ErrorResponseModel in the token error response (BaseRequestValidator, ClientVersionValidator, DeviceValidator, SsoRequestValidator)
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+
+# --- Sso: AccountController.InvalidJson -> Json(new ErrorResponseModel(...)) from PreValidateAsync and LoginAsync ---
+GET /Account/PreValidate  [Sso]
+GET /Account/Login  [Sso]
+
+# Not affected: Scim's [ExceptionHandlerFilter] is Scim's own filter (Scim error model); Admin/Billing/Events/Scim global LoggingExceptionHandlerFilterAttribute only logs.

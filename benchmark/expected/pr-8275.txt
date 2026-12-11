@@ -1,0 +1,6 @@
+# confidence: high — one action body changes (feature flag removed, v2 command path always taken); the constructor change only drops two dependencies
+# Changed members: OrganizationUsersController.Put (always builds UpdateOrganizationUserRequest and calls the v2 IUpdateOrganizationUserCommand),
+#   OrganizationUsersController ctor/fields (- IUpdateOrganizationUserCommand v1, - IFeatureService: dependency-only, reaches nothing).
+#   FeatureFlagKeys.ChangeMemberEmailNoMp is no longer read here, but the constant itself did not change (no GET /config).
+
+PUT /organizations/{orgId}/users/{id}  [Api]

@@ -1,0 +1,17 @@
+# confidence: high — the only behaviour change is in the data-protection setup helper, called only from hosts' Startup.ConfigureServices (enumerated by git grep at cdfe428b4f)
+# Changed members: ServiceCollectionExtensions.AddCustomDataProtectionServices (SharedWeb; blob name from settings, new UnprotectKeysWithAnyCertificate),
+#   GlobalSettings.DataProtectionSettings.BlobName / UnprotectCertificates / CertificateInfo (new, config-bound, read only by that helper);
+#   CertificateThumbprint/CertificatePassword/_directory only gain nullable annotations (no behaviour change).
+# Data protection (framework options/setup) can't be pinned to a solution service: it changes how every host protects/unprotects
+#   data (cookies, tokens), so each host that calls the helper gets its startup entry.
+
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, SeederApi]
+# Notifications and Icons don't call AddCustomDataProtectionServices.

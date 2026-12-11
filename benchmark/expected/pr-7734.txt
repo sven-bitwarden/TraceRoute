@@ -1,0 +1,52 @@
+# confidence: medium — the ISendRepository surface (both Dapper and EF implementations) and SendValidationService are fully enumerated by grep at 2ed2ab6413; the EF model-mapping change (Send.Emails converter removed from DatabaseContext.OnModelCreating) was followed to every EF query that materializes Send rows, which is a judgement call for the delete paths
+# Changed members: SendValidationService.ValidateUserCanSaveAsync (new Emails prefix/length checks); Dapper SendRepository.UnprotectData (rethrows instead of returning false) / ProtectData (whitespace)
+#   -> GetByIdAsync, GetManyByUserIdAsync, GetManyByOrganizationIdAsync, GetManyFileSendsByUserIdAsync, GetManyFileSendsByOrganizationIdAsync, CreateAsync/ReplaceAsync (ProtectDataAndSaveAsync), UpdateForKeyRotation;
+#   EF SendRepository: ctor (now creates the protector: logic), GetByIdAsync/ReplaceAsync (new overrides), CreateAsync, GetManyByUserIdAsync/GetManyByOrganizationIdAsync/GetManyFileSends* (unprotect), ProtectData/UnprotectData (new);
+#   EF DatabaseContext.OnModelCreating (Send.Emails DataProtectionConverter removed: EF model mapping). Dapper ctor change is formatting only.
+
+# --- Api SendsController [sends]: every action reads or writes through ISendRepository (directly, via SendOwnerQuery, or via NonAnonymous/AnonymousSendCommand); Post/Put/PutRemoveAuth/PostFile also run
+#     NonAnonymousSendCommand.SaveSendAsync / SaveFileSendAsync -> SendValidationService.ValidateUserCanSaveAsync
+POST /sends/access/{id}  [Api]
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]
+POST /sends/file/validate/azure  [Api]
+GET /sends/{id}  [Api]
+GET /sends  [Api]
+POST /sends/access  [Api]
+POST /sends/access/file/{fileId}  [Api]
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+GET /sends/{id}/file/{fileId}  [Api]
+POST /sends/{id}/file/{fileId}  [Api]
+PUT /sends/{id}  [Api]
+# PutRemovePassword calls PutRemoveAuth
+PUT /sends/{id}/remove-password  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+DELETE /sends/{id}  [Api]
+
+# --- SyncController.Get -> ISendRepository.GetManyByUserIdAsync
+GET /sync  [Api]
+
+# --- Key rotation: SendRotationValidator.ValidateAsync -> GetManyByUserIdAsync; RotateUserAccountKeysCommand -> ISendRepository.UpdateForKeyRotation (Dapper protects rows)
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# --- Org / account deletion: Azure/LocalSendStorageService.DeleteFilesForOrganizationAsync / DeleteFilesForUserAsync -> GetManyFileSendsBy*Async (unprotect)
+# OrganizationDeleteCommand.DeleteAsync <- OrganizationsController.Delete / PostDelete (obsolete alias) / PostDeleteRecoverToken
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+# UserService.DeleteAsync(User) (also EF UserRepository.DeleteAsync, which loads the user's Sends to RemoveRange them: EF model mapping) <- AccountsController.Delete / PostDelete (alias) / PostDeleteRecoverToken
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover-token  [Api]
+# Admin UsersController.Delete -> EF UserRepository.DeleteAsync (loads Sends: EF model mapping only)
+POST /Users/Delete  [Admin]
+
+# --- Identity: SendAccessGrantValidator.ValidateAsync -> SendAuthenticationQuery.GetAuthenticationMethod -> ISendRepository.GetByIdAsync
+entry SendAccessGrantValidator.ValidateAsync  [IdentityServer]
+
+# --- Admin DeleteSendsJob -> GetManyByDeletionDateAsync (EF: reads the Sends DbSet, mapping changed) -> NonAnonymousSendCommand.DeleteSendAsync
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]
+
+# Not listed: EF OrganizationRepository.DeleteAsync and UserRepository.DeleteManyAsync touch the Sends DbSet only through ExecuteDeleteAsync (no row is materialized, so the converter never ran);
+#   their other callers (org sign-up rollbacks, Admin org delete, claimed-account deletion, SeederApi destroy) reach nothing changed.

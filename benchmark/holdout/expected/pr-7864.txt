@@ -1,0 +1,113 @@
+# confidence: medium — every chain was enumerated by grep at SHA, but two changes fan out widely: StripePaymentService.GetSubscriptionAsync (via ApplySchedulePhase2DataAsync) and the MigrationPaths registry (new paths read by FromId in UpdateOrganizationSubscriptionCommand.Run, which sits under OrganizationService seat/storage/invite methods and UpdateSecretsManagerSubscriptionCommand)
+# Changed members: SubscriptionUpdatedHandler.HandleScheduleTriggeredBusinessMigrationAsync (private); UpcomingInvoiceHandler (business renewal email path: SendBusinessRenewalEmailAsync, ResolveSeatCountAsync, caller passes SeatCountPolicy);
+#   MigrationPathId (+Teams2019AnnualToCurrent, Teams2019MonthlyToCurrent); SeatCountPolicy (new enum); MigrationPath record (+SeatCountPolicy positional property);
+#   MigrationPaths (+2 static paths, added to All, so FromId(9|10) now resolves); PlanMigrationExtensions (new: IsPackagedMigrationSource, ResolveMigratedSeatCount; callers are the changed members only);
+#   PriceIncreaseScheduler.ResolvePhase2ForBusinessAsync (private) + CalculateTargetPlanSeatCountAsync (new private); StripePaymentService.ApplySchedulePhase2DataAsync (private, carries phase 2 quantity).
+# MigrationPath instances only come from MigrationPaths, so the record change is covered by MigrationPaths' readers. No Enum.GetValues/IsDefined over MigrationPathId exists.
+
+# ===== Billing webhooks: SubscriptionUpdatedHandler.HandleAsync (business migration, ScheduleForSubscription), UpcomingInvoiceHandler.HandleAsync (renewal email, MigrationPaths.FromId,
+#   ScheduleForSubscription) <- StripeEventProcessor.ProcessEventAsync (only caller) <- StripeController.PostWebhook / RecoveryController.ProcessEventsAsync
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# ===== PriceIncreaseScheduler.ResolvePhase2ForBusinessAsync <- ScheduleBusinessPriceIncrease <- DispatchOrganizationScheduleAsync <- ScheduleForSubscription; other callers of ScheduleForSubscription:
+# ReinstateSubscriptionCommand.Run
+POST /organizations/{id:guid}/reinstate  [Api]
+POST /account/billing/vnext/subscription/reinstate  [Api]
+# SubscriberService.ResumeFromUnpaidCancellationAsync <- Admin Edit (POST); dispatch is on the subscription's metadata, so statically all three reach the org branch
+POST /Organizations/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+POST /Users/Edit  [Admin]
+
+# ===== MigrationPaths (FromId / All) readers
+# Admin OrganizationsController.Edit GET (visible cohorts by FromId(...).FromPlan); Edit POST also via ResolveMigrationCohortAssignmentChangeAsync (listed above)
+GET /Organizations/Edit  [Admin]
+# Admin OrganizationPlanMigrationCohortsController: Index (CohortListItemViewModel.From -> CohortType.From -> FromId), Create/Edit views list MigrationPaths.All,
+#   EditCohortViewModel.From -> CohortType.From (Razor view rendering + view model)
+GET /migration-cohorts  [Admin]
+GET /migration-cohorts/create  [Admin]
+POST /migration-cohorts/create  [Admin]
+GET /migration-cohorts/{id:guid}  [Admin]
+POST /migration-cohorts/{id:guid}  [Admin]
+# OrganizationPlanMigrationCohortAssignmentsController.Upload -> BulkSyncCohortAssignmentsCommand.Run -> CohortType.From
+POST /migration-cohort-assignments  [Admin]
+# GetOrganizationWarningsQuery.Run -> GetScheduledPriceIncreaseWarningAsync -> FromId
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]
+
+# --- UpdateOrganizationSubscriptionCommand.Run -> ResolvePhasePlansAsync -> TryResolveMigrationPathAsync -> FromId; callers of IUpdateOrganizationSubscriptionCommand.Run:
+# OrganizationService.UpdateSubscription -> AdjustSeatsAsync(private) -> Run
+POST /organizations/{id:guid}/subscription  [Api]
+# PostSmSubscription: AdjustOrganizationSeatsForSmTrialAsync (also StripePaymentService.GetSubscriptionAsync) -> UpdateSubscription; UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> FinalizeSubscriptionAdjustmentAsync -> Run
+POST /organizations/{id}/sm-subscription  [Api]
+# OrganizationService.AdjustSeatsAsync(Guid, int)
+POST /organizations/{id:guid}/seat  [Api]
+# AddSecretsManagerSubscriptionCommand.RunAsync -> Run
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# UpgradeOrganizationPlanCommand.UpgradePlanAsync -> UpgradeOrganizationPlanVNextCommand.Run -> Run
+POST /organizations/{id:guid}/upgrade  [Api]
+# OrganizationService.AdjustStorageAsync -> BillingHelpers.AdjustStorageAsync -> Run
+POST /organizations/{id}/storage  [Api]
+# Public OrganizationController.PostSubscriptionAsync: UpdatePasswordManagerAsync (UpdateSubscription, AdjustStorageAsync), UpdateSecretsManagerAsync (UpdateSecretsManagerSubscriptionCommand)
+PUT /public/organization/subscription  [Api]
+# SetUpSponsorshipCommand.SetUpSponsorshipAsync -> Run
+POST /organization/sponsorship/redeem  [Api]
+# CreateSponsorshipCommand.CreateSponsorshipAsync -> OrganizationService.CanScaleAsync (GetSubscriptionAsync) / AutoAddSeatsAsync -> AdjustSeatsAsync -> Run
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+# BulkUpdateOrganizationSubscriptionsCommand.BulkUpdateOrganizationSubscriptionsAsync -> Run
+entry OrganizationSubscriptionUpdateJob.ExecuteJobAsync  [Quartz job]
+
+# OrganizationService.InviteUsersAsync (-> CanScaleAsync, AutoAddSeatsAsync, AdjustSeatsAsync, UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync)
+POST /organizations/{orgId}/users/invite  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> InviteUsersAsync
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+
+# UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync, other callers
+# OrganizationUsersController.BulkEnableSecretsManagerAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# ServiceAccountsController.CreateAsync (absolute template)
+POST /organizations/{organizationId}/service-accounts  [Api]
+# UpdateOrganizationUserCommand.UpdateUserAsync <- OrganizationUsersController.Put (+ obsolete PostPut alias), MembersController.Put
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+# InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync (UpdateSecretsManagerSubscriptionCommand; InviteOrganizationUsersValidator -> InviteUsersPasswordManagerValidator.ValidateAsync -> GetSubscriptionAsync)
+POST /public/members  [Api]
+
+# OrganizationService.AutoAddSeatsAsync callers
+# RestoreOrganizationUserCommand (v1) RestoreUserAsync -> RepositoryRestoreUserAsync, RestoreUsersAsync -> AutoAddSeatsAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+# AcceptOrganizationInviteLinkCommand.AcceptAsync -> TryExpandSeatsAsync -> AutoAddSeatsAsync
+POST /organizations/users/invite-link/accept  [Api]
+
+# Scim
+# PostUserCommand.PostUserAsync: OrganizationService.InviteUserAsync -> InviteUsersAsync, or InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync
+POST /v2/{organizationId}/users  [Scim]
+# UsersController.Put and PatchUserCommand.PatchUserAsync -> HandleActiveOperationAsync -> RestoreOrganizationUserCommand.RestoreUserAsync(systemUser) -> AutoAddSeatsAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# Sso: AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> OrganizationService.AutoAddSeatsAsync / AdjustSeatsAsync(Guid)
+GET /Account/ExternalCallback  [Sso]
+
+# ===== StripePaymentService.ApplySchedulePhase2DataAsync <- GetSubscriptionAsync (IStripePaymentService, unconditional call); callers not already listed above:
+# Api Billing OrganizationsController.GetSubscription
+GET /organizations/{id:guid}/subscription  [Api]
+# GetCloudOrganizationLicenseQuery.GetLicenseAsync -> GetSubscriptionAsync
+GET /organizations/{id:guid}/license  [Api]
+GET /licenses/organization/{id}  [Api]
+# UserService.GenerateLicenseAsync (subscriptionInfo null) -> GetSubscriptionAsync
+GET /licenses/user/{id}  [Api]
+# GetUserLicenseQuery.Run -> GetSubscriptionAsync / GenerateLicenseAsync
+GET /account/billing/vnext/license  [Api]
+# Admin ToolsController.GenerateLicense (POST): GetCloudOrganizationLicenseQuery.GetLicenseAsync and UserService.GenerateLicenseAsync
+POST /Tools/GenerateLicense  [Admin]
+# (InviteUsersPasswordManagerValidator.ValidateAsync and OrganizationService.CanScaleAsync callers are listed above under invites, sponsorships and Scim)

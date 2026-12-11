@@ -1,0 +1,7 @@
+# confidence: high — Bit.Invoicing is internal with a single consumer chain at 2fe59bfbba: InvoicePreviewService -> GetSubscriptionPreviewQuery -> OrganizationSubscriptionEndpointsHandler.GetPreviewAsync
+# Changed members: InvoicePreviewClient.GetInvoiceForPreviewAsync (new ExpandCouponsAsync call; ctor gains ILogger: dependency-only),
+# DiscountMapper.ResolveInvoiceDiscounts / ResolvedDiscount.IsItemScoped (item-scoped via Discount.SubscriptionItem), used by DiscountMapper.Partition <- InvoicePreviewBuilder.Build
+
+# IInvoicePreviewClient.GetInvoiceForPreviewAsync <- InvoicePreviewService.GetInvoicePreviewAsync(options) <- GetSubscriptionPreviewQuery.Run
+# (InvoicePreviewBuilder.Build(subscription) path also runs DiscountMapper.Partition) <- OrganizationSubscriptionEndpointsHandler.GetPreviewAsync
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]

@@ -1,0 +1,32 @@
+# confidence: high — many small changes, each with a short caller chain enumerated by git grep at SHA; User.GetUserKeyId/SetUserKeyId have few callers
+# Changed members:
+#   Api AccountsController.PostKeys (stores the client's UserKeyId); AccountsKeyManagementController.PostUserKeyIdAsync (new action), ToBaseDataModelAsync (NewUserKeyId parse), ctor (+ISetUserKeyIdCommand: dependency-only);
+#   SetKeyConnectorKeyRequestModel.ContainedKeyId (new) + ToKeyConnectorKeysData; SetUserKeyIdRequestModel (new); KeysRequestModel.UserKeyId (new, [KeyId] validation; model binding);
+#   RegisterFinishRequestModel.ToData (passes UserKeyId); RegisterFinishData.UserKeyId (new) + Equals/GetHashCode; FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync;
+#   SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync; SetUserKeyIdCommand / ISetUserKeyIdCommand (new, registered in KeyManagementServiceCollectionExtensions: only the new action calls it);
+#   User.GetUserKeyId / SetUserKeyId (now read/write the UserKeyId column instead of stubs); RotateUserAccountKeysCommand.BaseRotateUserAccountKeysAsync (calls user.SetUserKeyId);
+#   UserService.CreateUserAsync(User, RegisterFinishData) (stores UserKeyId). KeyConnectorKeysData: doc comment only.
+
+# --- Api AccountsController ---
+# PostKeys: changed body; binds KeysRequestModel
+POST /accounts/keys  [Api]
+# PostSetPasswordAsync: binds SetInitialPasswordRequestModel.Keys (KeysRequestModel); -> FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync
+POST /accounts/set-password  [Api]
+# PostPassword -> SelfServicePasswordChangeCommand.ChangePasswordAsync -> MasterPasswordUnlockData.ValidateKeyIdUnchangedForUser -> User.GetUserKeyId
+POST /accounts/password  [Api]
+# PostKdf -> ChangeKdfCommand.ChangeKdfAsync -> ValidateKeyIdUnchangedForUser -> User.GetUserKeyId
+POST /accounts/kdf  [Api]
+
+# --- Api AccountsKeyManagementController ---
+POST /accounts/key-management/user-key-id  [Api]
+# binds SetKeyConnectorKeyRequestModel (ContainedKeyId, nested KeysRequestModel) -> ToKeyConnectorKeysData -> SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync
+POST /accounts/set-key-connector-key  [Api]
+# ToBaseDataModelAsync; every rotate method -> BaseRotateUserAccountKeysAsync -> User.SetUserKeyId
+POST /accounts/key-management/rotate-user-keys  [Api]
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+
+# --- Sync: SyncResponseModel reads user.GetUserKeyId() ---
+GET /sync  [Api]
+
+# --- Identity: binds RegisterFinishRequestModel (UserAsymmetricKeys: KeysRequestModel) -> ToData -> RegisterUserCommand.RegisterUserVia* -> UserService.CreateUserAsync(User, RegisterFinishData) ---
+POST /accounts/register/finish  [Identity]

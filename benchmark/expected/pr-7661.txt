@@ -1,0 +1,7 @@
+# confidence: high — the PR only adds repository methods and stored procedures that nothing in production calls yet
+# Changed members: IOrganizationUserRepository.ConfirmManyOrganizationUsersAsync and GetManyPendingAutoConfirmAsync (new interface members),
+#   their Dapper and EF implementations (new), and the new procs OrganizationUser_UpdateManyStatusKey and OrganizationUser_ReadByPendingAutoConfirm
+#   (named only by those new Dapper methods), plus their Migrator mirrors.
+# OrganizationUser_ReadByOrganizationId.sql: only adds a trailing newline after END (formatting, no behaviour change).
+# git grep at eacafaecfe: ConfirmManyOrganizationUsersAsync and GetManyPendingAutoConfirmAsync appear only in their declarations and
+#   implementations (and in tests). Dead code in production, so nothing is reached.

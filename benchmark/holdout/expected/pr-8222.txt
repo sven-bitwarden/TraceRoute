@@ -1,0 +1,11 @@
+# confidence: high — SeederUtility is a CLI; its three commands are the only entry points, and all of them load settings through the changed factory
+# Changed members: GlobalSettingsFactory.LoadGlobalSettings (SeederUtility; config now via Host.CreateApplicationBuilder at the binary's directory),
+#   IndividualArgs.AccountAgeDays (int -> int?, CLI-bound option) and IndividualArgs' mapping to IndividualUserOptions (?? 0),
+#   SeederUtility.csproj (appsettings files copied to output: changes which settings every command loads).
+# GlobalSettingsFactory.GlobalSettings <- ServiceCollectionExtension.ConfigureServices <- SeederServiceFactory.Create <- every command's ExecuteAsync.
+# No web host references SeederUtility, so no routes.
+
+# IndividualArgs is bound by CommandDotNet for this command (option arity change), and it creates services through SeederServiceFactory
+entry IndividualCommand.ExecuteAsync  [CLI]
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]

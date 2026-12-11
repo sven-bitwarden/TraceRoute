@@ -1,0 +1,14 @@
+# confidence: high — Seeder-only; the distributions are only read by the recipe pipeline's steps and preset parser, which only the SeederUtility CLI commands drive (SeederApi scenes don't use the pipeline)
+# Changed members: CipherTypeDistributions.Realistic / DocumentationHeavy / DeveloperFocused (static initializers: new types and weights), AllTypes (new),
+#   PresetLoader.ParseCipherTypes ("alltypes"), GeneratePersonalCiphersStep.Execute (falls back to density.CipherTypeDistribution).
+#   RecipeBuilderCipherExtensions / GenerateCiphersStep: doc comments only. presets.md/regression.md/preset.schema.json: docs.
+# Readers of CipherTypeDistributions.Realistic: OrganizationVaultOptions.CipherTypeDistribution default, GenerateCiphersStep, GeneratePersonalCiphersStep,
+#   CreateDefaultCollectionsStep; all run via RecipeExecutor.ExecuteAsync <- RecipeOrchestrator.ExecuteAsync (preset / org options / individual options)
+#   <- OrganizationRecipe.SeedAsync / IndividualUserRecipe.SeedAsync
+
+# ParseCipherTypes <- PresetLoader.BuildRecipe <- RegisterRecipe <- RecipeOrchestrator.ExecuteAsync(preset) <- OrganizationRecipe/IndividualUserRecipe.SeedAsync(preset)
+entry PresetCommand.ExecuteAsync  [CLI]
+# OrganizationArgs.ToOptions -> OrganizationVaultOptions (Realistic default) -> RecipeOrchestrator.RegisterRecipe(options) -> AddCiphers/GenerateCiphersStep
+entry OrganizationCommand.ExecuteAsync  [CLI]
+# IndividualUserRecipe.SeedAsync(options) -> RecipeOrchestrator.ExecuteAsync(IndividualUserOptions) -> AddPersonalCiphers -> GeneratePersonalCiphersStep (Realistic fallback)
+entry IndividualCommand.ExecuteAsync  [CLI]

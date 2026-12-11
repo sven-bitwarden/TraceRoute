@@ -1,0 +1,4 @@
+# confidence: high — SyncController.Get and SyncResponseModel (built and returned only by that action) are the only changed members
+# Changed members: SyncController.Get (flag-gated reads of GetManyConfirmedAcceptedByUserIdAsync / GetManyConfirmedAcceptedDetailsByUserAsync), SyncResponseModel ctor (two optional parameters) + PoliciesNew / OrganizationsNew (new properties, serialized).
+
+GET /sync  [Api]

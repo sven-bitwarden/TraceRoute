@@ -1,0 +1,9 @@
+# confidence: high — all non-test code is new and reached only through one new Minimal API route; the only modified members are the endpoint mapper and the DI helper's new registrations
+# Changed members: PreviewPremiumUpgradeCommand (new, internal) + IPreviewPremiumUpgradeCommand; UserSubscriptionEndpointsHandler (new); PreviewPremiumUpgradeRequest / PremiumUpgradeBillingAddressRequest (new, bound by the route);
+# UserSubscriptionEndpointsExtensions.MapUserSubscriptionEndpoints (adds MapPost); SubscriptionsUserServiceCollectionExtensions.AddUserSubscriptions (two new registrations,
+# for new services only, so they reach only the new route below). README is docs only.
+
+# Api Startup.MapSubscriptionEndpoints: MapGroup("/account/billing/subscription/premium").MapUserSubscriptionEndpoints()
+# -> MapPost("upgrade/invoice/preview") -> UserSubscriptionEndpointsHandler.PreviewPremiumUpgradeAsync -> IPreviewPremiumUpgradeCommand.Run
+minimal-api POST /account/billing/subscription/premium/upgrade/invoice/preview  [Api]
+entry UserSubscriptionEndpointsExtensions.MapUserSubscriptionEndpoints  [minimal API]

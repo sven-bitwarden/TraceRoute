@@ -1,0 +1,72 @@
+# confidence: high — copy-only changes (mail subjects and .hbs text); every caller of the eight affected IMailService methods enumerated by grep at 3a6dc3b08b
+# Changed members (HandlebarsMailService): SendCannotDeleteClaimedAccountEmailAsync, SendOrganizationAcceptedEmailAsync, SendOrganizationConfirmedEmailAsync,
+#   SendOrganizationInviteEmailsAsync (local CreateMessage), GetUpdatedInviteTemplateInfo (private, used by SendUpdatedOrganizationInviteEmailsAsync),
+#   SendInitiateDeleteOrganzationEmailAsync.
+# Changed mail templates (.hbs, each rendered by name from one method): AdminConsole.CannotDeleteClaimedAccount, AdminConsole.OrganizationUserRevokedForSingleOrgPolicy
+#   (SendOrganizationUserRevokedForPolicySingleOrgEmailAsync), AdminConsole.OrganizationUserRevokedForTwoFactorPolicy (SendOrganizationUserRevokedForTwoFactorPolicyEmailAsync),
+#   InitiateDeleteOrganzation, OrganizationUserConfirmed (SendOrganizationConfirmedEmailAsync).
+# Dead: IMailService.SendOrganizationConfirmedEmailAsync and SendOrganizationInviteEmailsAsync have no production callers (the confirm commands use
+#   ISendOrganizationConfirmationCommand, invites use SendUpdatedOrganizationInviteEmailsAsync), so the OrganizationUserConfirmed template change reaches nothing.
+
+# --- SendCannotDeleteClaimedAccountEmailAsync <- UserService.SendDeleteConfirmationAsync
+POST /accounts/delete-recover  [Api]
+
+# --- SendOrganizationAcceptedEmailAsync <- AcceptOrgUserCommand.AcceptOrgUserAsync (and ByEmailToken/ByOrgSsoId/ByOrgId)
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync / UserService.SetKeyConnectorKeyAsync -> AcceptOrgUserByOrgSsoIdAsync
+POST /accounts/set-key-connector-key  [Api]
+# FinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync / SetInitialMasterPasswordCommandV1 -> AcceptOrgUserAsync
+POST /accounts/set-password  [Api]
+# AcceptOrganizationInviteLinkCommand.AcceptAsync -> PerformPostAcceptSideEffectsAsync
+POST /organizations/users/invite-link/accept  [Api]
+
+# --- GetUpdatedInviteTemplateInfo <- SendUpdatedOrganizationInviteEmailsAsync <- SendOrganizationInvitesCommand.SendInvitesAsync
+# OrganizationService.InviteUsersAsync/InviteUserAsync -> SaveUsersSendInvitesAsync -> SendInvitesAsync
+POST /organizations/{orgId}/users/invite  [Api]
+# ImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> OrganizationService.InviteUsersAsync
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# BulkResendOrganizationInvitesCommand.BulkResendInvitesAsync
+POST /organizations/{orgId}/users/reinvite  [Api]
+# ResendOrganizationInviteCommand.ResendInviteAsync
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /public/members/{id}/reinvite  [Api]
+POST /Organizations/ResendOwnerInvite  [Admin]
+# InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> InviteOrganizationUsersAsync -> SendInvitesAsync
+POST /public/members  [Api]
+# PostUserCommand.PostUserAsync -> InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync or OrganizationService.InviteUserAsync
+POST /v2/{organizationId}/users  [Scim]
+# ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync -> SendInvitesAsync
+POST /Providers/CreateOrganization  [Admin]
+
+# --- RevokedForTwoFactorPolicy template <- SendOrganizationUserRevokedForTwoFactorPolicyEmailAsync
+# UserService.CheckPoliciesOnTwoFactorRemovalAsync <- DisableTwoFactorProviderAsync
+DELETE /two-factor/authenticator  [Api]
+DELETE /two-factor/yubikey  [Api]
+DELETE /two-factor/duo  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+DELETE /two-factor/email  [Api]
+# UserService.RecoverTwoFactorAsync <- TwoFactorAuthenticationValidator.VerifyTwoFactorAsync <- BaseRequestValidator.ValidateTwoFactorAsync
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# AdminRecoverAccountCommand.RecoverAccountAsync -> CheckPoliciesOnTwoFactorRemovalAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# TwoFactorAuthenticationPolicyEventHandler.ExecutePreUpsertSideEffectAsync <- SavePolicyCommand.SaveAsync (policy-type keyed)
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]
+
+# --- RevokedForSingleOrgPolicy template <- SendOrganizationUserRevokedForPolicySingleOrgEmailAsync <- SingleOrgPolicyEventHandler.RevokeNonCompliantUsersAsync
+#   <- ExecutePreUpsertSideEffectAsync <- SavePolicyCommand.SaveAsync: the two policy PUTs above, plus the callers that save a SingleOrg policy:
+# SsoConfigService.SaveAsync (saves SingleOrg when key connector/TDE is enabled)
+POST /organizations/{id:guid}/sso  [Api]
+# VerifyOrganizationDomainCommand.EnableSingleOrganizationPolicyAsync <- UserVerifyOrganizationDomainAsync / SystemVerifyOrganizationDomainAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# OrganizationDomainService.ValidateOrganizationsDomainAsync -> SystemVerifyOrganizationDomainAsync
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+
+# --- InitiateDeleteOrganzation template + subject <- SendInitiateDeleteOrganzationEmailAsync <- OrganizationInitiateDeleteCommand.InitiateDeleteAsync
+POST /Organizations/DeleteInitiation  [Admin]

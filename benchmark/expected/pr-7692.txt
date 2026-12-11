@@ -1,0 +1,9 @@
+# confidence: high — the removed UserService.ConvertToKeyConnectorAsync had exactly two callers (both actions below, at a2e4b8d8cc^), and the new command and PrepareClearMasterPassword are called only from them
+# Changed members: AccountsKeyManagementController.PostConvertToKeyConnectorAsync, PostEnrollToKeyConnectorAsync (now call the new command; ctor only gains a dependency);
+#   IConvertUserToKeyConnectorCommand/ConvertUserToKeyConnectorCommand.ConvertAsync (new) and its registration;
+#   IMasterPasswordService/MasterPasswordService.PrepareClearMasterPassword (new); IUserService/UserService.ConvertToKeyConnectorAsync (removed).
+
+# AccountsKeyManagementController -> IConvertUserToKeyConnectorCommand.ConvertAsync -> IMasterPasswordService.PrepareClearMasterPassword
+#   (before: -> IUserService.ConvertToKeyConnectorAsync)
+POST /accounts/convert-to-key-connector  [Api]
+POST /accounts/key-connector/enroll  [Api]

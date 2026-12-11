@@ -1,0 +1,12 @@
+# confidence: high — one changed member (StaticStore's static constructor, the GlobalDomains list); its only reader is DomainsResponseModel, built by SettingsController and SyncResponseModel
+# Changed members: StaticStore static constructor (69 GlobalDomains entries removed). GlobalEquivalentDomainsType: comments only ("// deprecated"), no behaviour change.
+# StaticStore.GlobalDomains is read only in DomainsResponseModel(User, bool) (git grep at SHA).
+
+# DomainsResponseModel(user, excluded) -> StaticStore.GlobalDomains
+GET /settings/domains  [Api]
+PUT /settings/domains  [Api]
+# obsolete alias: PostDomains -> PutDomains
+POST /settings/domains  [Api]
+
+# SyncController.Get -> new SyncResponseModel(...) -> new DomainsResponseModel(user, false) (unless excludeDomains)
+GET /sync  [Api]

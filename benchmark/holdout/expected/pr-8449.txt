@@ -1,0 +1,8 @@
+# confidence: high — two controllers; the callback URL is now built by a new private BuildCallbackUrl, used by exactly two actions in each. Constructor changes only add IGlobalSettings.
+# Changed members: SlackIntegrationController.RedirectAsync / CreateAsync, TeamsIntegrationController.RedirectAsync / CreateAsync (callback URL built from BaseServiceUri.Api);
+#   new private BuildCallbackUrl in each. TeamsIntegrationController.IncomingPostAsync unchanged.
+
+GET /organizations/{organizationId:guid}/integrations/slack/redirect  [Api]
+GET /organizations/integrations/slack/create  [Api]
+GET /organizations/{organizationId:guid}/integrations/teams/redirect  [Api]
+GET /organizations/integrations/teams/create  [Api]

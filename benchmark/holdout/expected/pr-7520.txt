@@ -1,0 +1,5 @@
+# confidence: high — two controller actions removed, nothing else changed
+# Changed members: CiphersController.PutCollections and its obsolete POST alias PostCollections (both removed; routes as of SHA^)
+
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]

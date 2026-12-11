@@ -1,0 +1,9 @@
+# confidence: high — the send-access grant is the only consumer of ISendAuthenticationQuery and of the removed NeverAuthenticate validator (git grep at da39ab7bc1 and its parent)
+# Changed members: SendAuthenticationQuery.GetAuthenticationMethod (null send -> SendInaccessible), SendAccessGrantValidator.ValidateAsync (NeverAuthenticate case removed;
+#   its ctor only loses a dependency), SendNeverAuthenticateRequestValidator (removed) and its DI registration (removed), NeverAuthenticate record (removed),
+#   SendAccessConstants.EnumerationProtection (removed, read only by the removed validator), GlobalSettings.SendDefaultHashKey (removed, read only by the removed validator).
+#   SendInaccessible and readme: comments only.
+
+# ISendAuthenticationQuery.GetAuthenticationMethod's only caller; the removed ISendAuthenticationMethodValidator<NeverAuthenticate> was only called here too.
+# It's the extension grant validator behind Identity's /connect/token (send_access grant), not a controller route.
+entry SendAccessGrantValidator.ValidateAsync  [IdentityServer]

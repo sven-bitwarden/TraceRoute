@@ -1,0 +1,15 @@
+# confidence: high — Seeder-only change; the pipeline (RecipeOrchestrator/BulkCommitter) is only driven by the three SeederUtility CLI commands; SeederApi scenes don't use it
+# Changed members: BulkCommitter.Commit (commits the new SeederContext.OrganizationDomains list), SeederContext.OrganizationDomains (new),
+#   RecipeOrchestrator.Execute(OrganizationVaultOptions), PresetLoader.BuildRecipe, RecipeBuilderExtensions.WithOrganizationDomain (new),
+#   CreateOrganizationDomainsStep (new), OrganizationDomainSeeder (using swap: Create now builds Core's OrganizationDomain, not EF's; it had no callers at sha^),
+#   OrganizationVaultOptions.ClaimedDomains / SeedPresetOrganization.ClaimedDomains (new), OrganizationArgs.ClaimedDomains + ToOptions (SeederUtility CLI option).
+#   preset.schema.json: schema doc only.
+
+# BulkCommitter.Commit runs for every recipe: RecipeExecutor.Execute <- RecipeOrchestrator.BuildAndExecute <- all three RecipeOrchestrator.Execute overloads
+#   <- OrganizationRecipe.Seed / IndividualUserRecipe.Seed (preset and options variants)
+# PresetLoader.BuildRecipe <- RegisterRecipe <- RecipeOrchestrator.Execute(presetName) <- OrganizationRecipe/IndividualUserRecipe.Seed(preset) <- PresetCommand
+entry PresetCommand.Execute  [CLI]
+# OrganizationArgs.ToOptions / RecipeOrchestrator.Execute(OrganizationVaultOptions) <- OrganizationRecipe.Seed(options) <- OrganizationCommand
+entry OrganizationCommand.Execute  [CLI]
+# IndividualUserRecipe.Seed(options) -> RecipeOrchestrator.Execute(IndividualUserOptions) -> BuildAndExecute -> BulkCommitter.Commit
+entry IndividualCommand.Execute  [CLI]

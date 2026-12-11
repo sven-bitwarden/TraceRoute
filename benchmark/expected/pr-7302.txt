@@ -1,0 +1,55 @@
+# confidence: medium — the new bump command has one caller chain (the Identity token validators), but Device gains a property with an initializer and Device_Create/Device_Update now write the new column, so every path that creates or saves a Device counts (via SQL); those were enumerated by grep at SHA (IDeviceRepository Create/Replace/Upsert, IDeviceService, IUntrustDevicesCommand). Pure Device read paths that don't return a changed response model are left out (see below).
+# Changed members: Device.LastActivityDate (new property, initializer DateTime.UtcNow: runs in every Device construction, incl. `new Device` in DeviceRequestModel.ToDevice,
+#   DeviceValidator, DeviceSeeder); DeviceResponseModel (ctor + LastActivityDate); DeviceAuthRequestResponseModel.From + LastActivityDate; DeviceAuthDetails ctor;
+#   IDeviceRepository/Dapper/EF BumpLastActivityDateByIdAsync, BumpLastActivityDateByIdentifierAndUserIdAsync (new); EF DeviceRepository.ReplaceAsync (new override);
+#   BumpDeviceLastActivityDateCommand, DeviceLastActivityCacheService (new); DeviceServiceCollectionExtensions.AddDeviceServices (new; called from SharedWeb AddBaseServices),
+#   UserServiceCollectionExtensions.AddDeviceTrustCommands (removed; IUntrustDevicesCommand registration moved to AddDeviceServices, TryAddScoped);
+#   BaseRequestValidator.ValidateAsync success path (bump), CustomTokenRequestValidator.ValidateAsync refresh path + TryBumpDeviceLastActivityForRefreshAsync (new);
+#   validator ctors (dependency-only, reach nothing by themselves); FeatureFlagKeys.DevicesLastActivityDate (new const).
+#   SQL: Device table (new column), Device_Create / Device_Update (new param), Device_ReadActiveWithPendingAuthRequestsByUserId (selects column),
+#   Device_UpdateLastActivityDateById / Device_UpdateLastActivityDateByIdentifierUserId (new). Migrator script and EF migrations only mirror src/Sql.
+# Not listed: TryAddSingleton(TimeProvider.System) in AddDeviceServices (framework type; PushServiceCollectionExtensions already TryAdds the same instance, so no change).
+# Excluded (judgement): pure Device reads (GetByIdAsync/GetByIdentifierAsync/GetManyByUserIdAsync) that never save the Device and don't return DeviceResponseModel /
+#   DeviceAuthRequestResponseModel: org confirm/remove/sign-up push-token lookups, AuthRequestService, RelayPushEngine, DeviceRotationValidator,
+#   POST /devices/{identifier}/retrieve-keys (ProtectedDeviceResponseModel, unchanged), GET /devices/knowndevice*, clear-token (ClearPushTokenAsync, unchanged proc).
+
+# --- Identity (IdentityServer /connect/token): BaseRequestValidator.ValidateAsync -> IBumpDeviceLastActivityDateCommand.BumpAsync -> cache + IDeviceRepository.BumpLastActivityDateByIdAsync
+#   (Dapper Device_UpdateLastActivityDateById / EF ExecuteUpdate); also DeviceValidator -> IDeviceService.SaveAsync(new Device) -> Device_Create/Device_Update (via SQL)
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# CustomTokenRequestValidator.ValidateAsync: refresh_token -> TryBumpDeviceLastActivityForRefreshAsync -> BumpByIdentifierAndUserIdAsync (Device_UpdateLastActivityDateByIdentifierUserId); other grants -> BaseRequestValidator.ValidateAsync
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+
+# --- Api DevicesController (routes return DeviceResponseModel: serialization; and/or save via DeviceService.SaveAsync -> Create/ReplaceAsync -> Device_Create/Device_Update, via SQL)
+# Get: DeviceResponseModel (serialization)
+GET /devices/{id}  [Api]
+GET /devices/identifier/{identifier}  [Api]
+# GetAll: GetManyByUserIdWithDeviceAuth (Device_ReadActiveWithPendingAuthRequestsByUserId via SQL / EF query -> new DeviceAuthDetails ctor) -> DeviceAuthRequestResponseModel.From
+GET /devices  [Api]
+# Post: DeviceRequestModel.ToDevice(new Device) -> DeviceService.SaveAsync -> CreateAsync (Device_Create) ; returns DeviceResponseModel
+POST /devices  [Api]
+# Put / PostPut alias: SaveAsync -> ReplaceAsync (Device_Update; EF ReplaceAsync override) ; returns DeviceResponseModel
+PUT /devices/{id}  [Api]
+POST /devices/{id}  [Api]
+# PutKeys / PostKeys alias: SaveAsync ; returns DeviceResponseModel
+PUT /devices/{identifier}/keys  [Api]
+POST /devices/{identifier}/keys  [Api]
+# PutToken / PostToken alias: SaveAsync
+PUT /devices/identifier/{identifier}/token  [Api]
+POST /devices/identifier/{identifier}/token  [Api]
+# PutWebPushAuth / PostWebPushAuth alias: SaveAsync
+PUT /devices/identifier/{identifier}/web-push-auth  [Api]
+POST /devices/identifier/{identifier}/web-push-auth  [Api]
+# Deactivate / PostDeactivate alias: DeviceService.DeactivateAsync -> UpsertAsync (Device_Update)
+DELETE /devices/{id}  [Api]
+POST /devices/{id}/deactivate  [Api]
+# PostUpdateTrust: DeviceService.UpdateDevicesTrustAsync -> UpsertAsync (Device_Update)
+POST /devices/update-trust  [Api]
+# PostUntrust: IUntrustDevicesCommand (registration moved: DI-registration rule) -> UntrustDevicesCommand.UntrustDevices -> UpsertAsync (Device_Update)
+POST /devices/untrust  [Api]
+
+# --- SeederApi (dev-only): SeedController -> SceneExecutor -> keyed IScene UserDeviceScene.SeedAsync -> DeviceSeeder.Create (new Device) -> IDeviceRepository.CreateAsync (Device_Create, via SQL)
+POST /seed  [SeederApi]  # dev-only
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

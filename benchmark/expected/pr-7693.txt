@@ -1,0 +1,53 @@
+# confidence: medium — direct revoke/restore callers are exhaustive; the policy-handler paths go through keyed dispatch in SavePolicyCommand (SingleOrg, TwoFactorAuthentication), listed for every caller that can save those types
+# Changed members (non-test):
+#   OrganizationUser.GetPriorActiveOrganizationUserStatusType (new; prefers StatusNew) replacing static OrganizationService.GetPriorActiveOrganizationUserStatusType (removed);
+#     OrganizationUserStatusTypeNewExtensions.ToOrganizationUserStatusType (new). OrganizationUserStatusTypeNew moved namespace only (no behaviour).
+#   RestoreOrganizationUserCommand (v1): RepositoryRestoreUserAsync (both RestoreUserAsync overloads), RestoreUsersAsync, CheckPoliciesBeforeRestoreAsync.
+#   Dapper OrganizationUserRepository.RevokeManyAsync / RestoreManyAsync: procs OrganizationUser_UpdateManyRevoke / _UpdateManyRestore (new, also back up / clear StatusNew);
+#     Dapper RevokeAsync / RestoreAsync delegate to them. EF RevokeManyAsync (skips already revoked, sets StatusNew) / RestoreManyAsync (clears StatusNew).
+#   Migrator script mirrors the src/Sql procs.
+# Callers of IOrganizationUserRepository.RevokeAsync / RevokeManyAsync / RestoreAsync / RestoreManyAsync:
+#   v1 RevokeOrganizationUserCommand.RevokeUserAsync, SelfRevokeOrganizationUserCommand, v2 RevokeOrganizationUserCommand.RevokeUsersAsync,
+#   RevokeNonCompliantOrganizationUserCommand (AdminRecoverAccountCommand, UserService.CheckPoliciesOnTwoFactorRemovalAsync, SingleOrg and TwoFactor policy handlers), RestoreOrganizationUserCommand.
+
+# --- RestoreOrganizationUserCommand ---
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+# Scim UsersController.Put (restore and v2 revoke) and Patch (PatchUserCommand: restore and v1 revoke)
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# --- v1 RevokeOrganizationUserCommand.RevokeUserAsync -> RevokeAsync ---
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+# --- SelfRevokeOrganizationUserCommand -> RevokeAsync ---
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+# --- v2 RevokeOrganizationUserCommand.RevokeUsersAsync -> RevokeManyAsync ---
+PUT /organizations/{orgId}/users/revoke  [Api]
+PATCH /organizations/{orgId}/users/revoke  [Api]
+POST /public/members/{id}/revoke  [Api]
+
+# --- RevokeNonCompliantOrganizationUserCommand -> RevokeManyAsync ---
+# AdminRecoverAccountCommand.RecoverAccountAsync (2FA removed on recovery)
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]
+# UserService.DisableTwoFactorProviderAsync -> CheckPoliciesOnTwoFactorRemovalAsync
+DELETE /two-factor/authenticator  [Api]
+PUT /two-factor/disable  [Api]
+POST /two-factor/disable  [Api]
+# UserService.RecoverTwoFactorAsync <- TwoFactorAuthenticationValidator.VerifyTwoFactorAsync <- BaseRequestValidator.ValidateAsync (recovery-code login)
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# SingleOrgPolicyEventHandler / TwoFactorAuthenticationPolicyEventHandler.ExecutePreUpsertSideEffectAsync <- SavePolicyCommand.SaveAsync (keyed by policy type)
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]
+# VerifyOrganizationDomainCommand.EnableSingleOrganizationPolicyAsync saves SingleOrg
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+# SsoConfigService.SaveAsync saves SingleOrg (Key Connector / TDE)
+POST /organizations/{id:guid}/sso  [Api]

@@ -1,0 +1,172 @@
+# confidence: high — the PR only adds [FromRoute] to the org/provider id parameter of the listed actions and minimal-API handler lambdas (model binding source); every changed signature maps to exactly its own route; no body changes
+# Changed members: Scim v2 GroupsController/UsersController (all 6 actions each); Api GroupsController (14 actions), OrganizationInviteLinksController (Get, Create, Update,
+#   UpdateInviteSupportConfirm, Delete, Refresh), OrganizationUsersController (35 actions), OrganizationsController.GetPrivateKey, PoliciesController (Get, GetAll,
+#   GetMasterPasswordPolicy, Put), ProviderOrganizationsController (5), ProviderUsersController (15), ProvidersController (7),
+#   SelfHostedOrganizationSponsorshipsController.GetSponsoredOrganizations; minimal-API lambdas in Pam AccessConnectorEndpoints, RotationConfigEndpoints,
+#   TargetSystemEndpoints, AccessRuleEndpoints and OrganizationSubscriptionEndpointsExtensions.
+# Routes reached via model binding (the parameter's binding source changed). Obsolete POST aliases are changed themselves too.
+# Not changed: OrganizationUsersController GetResetPasswordDetails, Put, auto-confirm and invite-link actions; PoliciesController.GetByToken;
+#   OrganizationInviteLinksController GetStatus/GetPolicies/ValidateEmailDomain. None of them calls a changed action.
+
+# --- Scim GroupsController [Route("v2/{organizationId}/groups")] ---
+GET /v2/{organizationId}/groups/{id}  [Scim]
+GET /v2/{organizationId}/groups  [Scim]
+POST /v2/{organizationId}/groups  [Scim]
+PUT /v2/{organizationId}/groups/{id}  [Scim]
+PATCH /v2/{organizationId}/groups/{id}  [Scim]
+DELETE /v2/{organizationId}/groups/{id}  [Scim]
+
+# --- Scim UsersController [Route("v2/{organizationId}/users")] ---
+GET /v2/{organizationId}/users/{id}  [Scim]
+GET /v2/{organizationId}/users  [Scim]
+POST /v2/{organizationId}/users  [Scim]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+DELETE /v2/{organizationId}/users/{id}  [Scim]
+
+# --- Api GroupsController [Route("organizations/{orgId}/groups")] ---
+GET /organizations/{orgId}/groups/{id}  [Api]
+GET /organizations/{orgId}/groups/{id}/details  [Api]
+GET /organizations/{orgId}/groups  [Api]
+GET /organizations/{orgId}/groups/details  [Api]
+GET /organizations/{orgId}/groups/{id}/users  [Api]
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/groups/{id}  [Api]
+DELETE /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/groups/{id}/delete  [Api]
+DELETE /organizations/{orgId}/groups  [Api]
+POST /organizations/{orgId}/groups/delete  [Api]
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]
+POST /organizations/{orgId}/groups/{id}/delete-user/{orgUserId}  [Api]
+
+# --- OrganizationInviteLinksController [Route("organizations/{orgId}/invite-link")] ---
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+
+# --- OrganizationUsersController [Route("organizations/{orgId}/users")] ---
+GET /organizations/{orgId}/users/{id}  [Api]
+GET /organizations/{orgId}/users/mini-details  [Api]
+GET /organizations/{orgId}/users  [Api]
+POST /organizations/{orgId}/users/account-recovery-details  [Api]
+POST /organizations/{orgId}/users/invite  [Api]
+POST /organizations/{orgId}/users/reinvite  [Api]
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+POST /organizations/{orgId}/users/public-keys  [Api]
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+DELETE /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}/remove  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+POST /organizations/{orgId}/users/remove  [Api]
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+PATCH /organizations/{orgId}/users/revoke  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+GET /organizations/{orgId}/users/pending-auto-confirm  [Api]
+
+# --- OrganizationsController [Route("organizations")] ---
+GET /organizations/{orgId}/private-key  [Api]
+
+# --- PoliciesController [Route("organizations/{orgId}/policies")] ---
+GET /organizations/{orgId}/policies/{type}  [Api]
+GET /organizations/{orgId}/policies  [Api]
+GET /organizations/{orgId}/policies/master-password  [Api]
+PUT /organizations/{orgId}/policies/{type}  [Api]
+
+# --- ProviderOrganizationsController [Route("providers/{providerId:guid}/organizations")] ---
+GET /providers/{providerId:guid}/organizations  [Api]
+POST /providers/{providerId:guid}/organizations/add  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]
+
+# --- ProviderUsersController [Route("providers/{providerId:guid}/users")] ---
+GET /providers/{providerId:guid}/users/{id:guid}  [Api]
+GET /providers/{providerId:guid}/users  [Api]
+POST /providers/{providerId:guid}/users/invite  [Api]
+POST /providers/{providerId:guid}/users/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/accept  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+POST /providers/{providerId:guid}/users/confirm  [Api]
+POST /providers/{providerId:guid}/users/public-keys  [Api]
+PUT /providers/{providerId:guid}/users/{id:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}  [Api]
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/delete  [Api]
+DELETE /providers/{providerId:guid}/users  [Api]
+POST /providers/{providerId:guid}/users/delete  [Api]
+
+# --- ProvidersController [Route("providers")] ---
+GET /providers/{providerId:guid}  [Api]
+PUT /providers/{providerId:guid}  [Api]
+POST /providers/{providerId:guid}  [Api]
+POST /providers/{providerId:guid}/setup  [Api]
+POST /providers/{providerId}/delete-recover-token  [Api]
+DELETE /providers/{providerId}  [Api]
+POST /providers/{providerId}/delete  [Api]
+
+# --- SelfHostedOrganizationSponsorshipsController [Route("organization/sponsorship/self-hosted")] ---
+GET /organization/sponsorship/self-hosted/{orgId}/sponsored  [Api]
+
+# --- Minimal APIs (handler lambdas changed). Pam groups from PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure);
+#     subscription group from Api Startup.MapSubscriptionEndpoints ("/organizations/{organizationId:guid}/billing/subscription") ---
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+
+entry AccessConnectorEndpoints.MapAccessConnectorEndpoints  [minimal API]
+minimal-api GET /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/disable  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments/{targetSystemId:guid}  [Api]
+
+entry TargetSystemEndpoints.MapTargetSystemEndpoints  [minimal API]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/disable  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/pause  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]

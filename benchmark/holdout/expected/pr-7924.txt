@@ -1,0 +1,6 @@
+# confidence: high — one changed method, called only by IdentityServer through the IProfileService registration (AddProfileService<ProfileService>)
+# Changed members: ProfileService.GetProfileDataAsync (existing claims carried over only if in the new allowlist); Claims.UserIdentityClaimTypes (new static set, read only by GetProfileDataAsync).
+#   ProfileService.IsActiveAsync and the other GetProfileDataAsync edits are comment-only.
+
+# IdentityServer calls IProfileService.GetProfileDataAsync on every token issuance (password, refresh, webauthn, send, ... grants) and on UserInfo
+entry ProfileService.GetProfileDataAsync  [IdentityServer]

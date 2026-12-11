@@ -1,0 +1,21 @@
+# confidence: high — small change; the controller action and the three private event-logging helpers of NonAnonymousSendCommand have a short, fully enumerated caller set (git grep at SHA)
+# Changed members: SendsController.AccessUsingAuth (logs Send_Accessed_Item for item Sends), NonAnonymousSendCommand.LogSendCreatedEventAsync / LogSendUpdatedEventAsync /
+#   LogSendDeletedEventAsync / ResolveSendCreatedEventType (private, item-type events), EventType.Send_Created_Item/Edited_Item/Deleted_Item/Accessed_Item (new enum values, only read by the changed code).
+
+# SendsController.AccessUsingAuth
+POST /sends/access/  [Api]
+
+# NonAnonymousSendCommand.SaveSendAsync -> LogSendCreatedEventAsync / LogSendUpdatedEventAsync
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+PUT /sends/{id}  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+# PutRemovePassword calls PutRemoveAuth
+PUT /sends/{id}/remove-password  [Api]
+# ConfirmFileSize -> SaveSendAsync / DeleteSendAsync
+POST /sends/file/validate/azure  [Api]
+# UploadFileToExistingSendAsync -> ConfirmFileSize -> SaveSendAsync / DeleteSendAsync
+POST /sends/{id}/file/{fileId}  [Api]
+# DeleteSendAsync -> LogSendDeletedEventAsync
+DELETE /sends/{id}  [Api]
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]

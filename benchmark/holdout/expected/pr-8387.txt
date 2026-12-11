@@ -1,0 +1,10 @@
+# confidence: high — one changed method with two callers (CipherService.PurgeAsync and OrganizationDeleteCommand.DeleteAsync), both enumerated by grep at SHA
+# Changed members: ICipherService/CipherService.DeleteAttachmentsForOrganizationAsync (new optional parameter, new filtering branch),
+#   CipherService.PurgeAsync (passes excludeDefaultUserCollectionCiphers: true)
+
+# CiphersController.PostPurge (organizationId given) -> ICipherService.PurgeAsync -> DeleteAttachmentsForOrganizationAsync
+POST /ciphers/purge  [Api]
+
+# OrganizationsController.Delete / PostDeleteRecoverToken -> IOrganizationDeleteCommand.DeleteAsync -> ICipherService.DeleteAttachmentsForOrganizationAsync (default false)
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]

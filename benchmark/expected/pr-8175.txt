@@ -1,0 +1,7 @@
+# confidence: high — one new Seeder scene plus a factory and model only it uses; the scene is found by SeederApi's AddScenes reflection scan
+# Changed members: OrganizationEventScene (new: primary ctor, Request/Result, SeedAsync), EventSeeder.Create (new, internal; only caller OrganizationEventScene.SeedAsync),
+#   EventSeed (new internal record; only built in OrganizationEventScene.SeedAsync).
+# SeederApi AddScenes (unchanged) registers every IScene<>/IScene<,> implementation as keyed IScene; SceneExecutor.ExecuteAsync resolves it by template name.
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene.SeedAsync -> OrganizationEventScene.SeedAsync -> EventSeeder.Create
+POST /seed  [SeederApi]  # dev-only

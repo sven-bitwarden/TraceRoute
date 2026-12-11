@@ -1,0 +1,13 @@
+# confidence: high — controller-local change; OrganizationReportsController's three private helpers only moved (same bodies), ReportsController gained a private AuthorizeAsync used by four actions
+# Changed members: ReportsController.AuthorizeAsync (new: AccessReports + UseRiskInsights ability check), GetMemberCipherDetails, GetPasswordHealthReportApplications,
+#   AddPasswordHealthReportApplications, DropPasswordHealthReportApplication (now call AuthorizeAsync), AddPasswordHealthReportApplication (removed action),
+#   ReportsController ctor (+IOrganizationAbilityCacheService: dependency-only).
+# OrganizationReportsController.AuthorizeAsync / EnsureValidIds / GetAuthorizedReportAsync: moved within the file, bodies identical (no behaviour change).
+# Not changed: GetMemberAccessReport, GetPasskeyDirectoryAsync.
+
+GET /reports/member-cipher-details/{orgId}  [Api]
+GET /reports/password-health-report-applications/{orgId}  [Api]
+POST /reports/password-health-report-applications  [Api]
+DELETE /reports/password-health-report-application  [Api]
+# removed action (as of SHA^): the route no longer exists
+POST /reports/password-health-report-application  [Api]

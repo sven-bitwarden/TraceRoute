@@ -1,0 +1,16 @@
+# confidence: high — one response model's ctor/property and its two construction sites; every construction and return of ProfileResponseModel/SyncResponseModel enumerated by grep at SHA
+# Changed members: ProfileResponseModel ctor (new optional organizationsUserDetailsNew) + OrganizationsNew (new property, serialized);
+#   SyncResponseModel ctor (passes organizationUserDetailsNew to Profile) + OrganizationsNew (removed); AccountsController.GetProfile (flag-gated GetManyConfirmedAcceptedDetailsByUserAsync).
+
+# AccountsController.GetProfile (changed) -> new ProfileResponseModel(..., organizationUserDetailsNew)
+GET /accounts/profile  [Api]
+# Other actions returning ProfileResponseModel (ctor with logic + new serialized property)
+PUT /accounts/profile  [Api]
+POST /accounts/profile  [Api]
+PUT /accounts/avatar  [Api]
+POST /accounts/avatar  [Api]
+# SyncController.Get -> new SyncResponseModel (changed ctor) -> new ProfileResponseModel; OrganizationsNew moves from sync root to sync.profile
+GET /sync  [Api]
+
+# Not listed: PaymentResponseModel.UserProfile is of type ProfileResponseModel, but none of its three construction sites
+#   (OrganizationsController.PostStorage, Billing OrganizationsController.PostUpgrade/PostSeat) sets it, so it is always serialized as null.

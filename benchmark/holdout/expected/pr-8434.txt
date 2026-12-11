@@ -1,0 +1,70 @@
+# confidence: high — three changed members in Api, each followed to every action that binds, validates or builds them (git grep at eb5eec36fa); the response path is wide
+# Changed members: CipherMiniResponseModel.PopulateFullData (try/catch, null checks, materialized Fields/PasswordHistory; called by every Full*Cipher*ResponseModel ctor),
+#   CipherRequestModel.Validate + new ValidateDataShape (model validation; inherited by CipherWithIdRequestModel, nested in other request models),
+#   CiphersController.ValidateClientVersionForFido2CredentialSupport (private).
+
+# ===== CiphersController (Api): actions that build a Full* response via CipherResponseModel/CipherDetailsResponseModel/CipherMiniResponseModel/CipherMiniDetailsResponseModel.From
+# (directly or via BuildCipherResponseAsync / BuildCipherDetailsResponseAsync / BuildWriteReturnResponseAsync / BuildWriteReturnDetailsResponseAsync / BuildCipherResponsesAsync)
+GET /ciphers/{id}  [Api]
+GET /ciphers/{id}/admin  [Api]
+GET /ciphers/{id}/details  [Api]
+GET /ciphers/{id}/full-details  [Api]
+GET /ciphers  [Api]
+GET /ciphers/organization-details  [Api]
+GET /ciphers/organization-details/logins  [Api]
+GET /ciphers/organization-details/assigned  [Api]
+# Post/Put/PostPut/PutAdmin/PostPutAdmin also bind CipherRequestModel (Validate); Put and PutAdmin also call ValidateClientVersionForFido2CredentialSupport
+POST /ciphers  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+# PostCreate/PostAdmin bind CipherCreateRequestModel, which nests CipherRequestModel (model binding/validation) and return a cipher response
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}/partial  [Api]
+POST /ciphers/{id}/partial  [Api]
+# PutShare binds CipherShareRequestModel (nests CipherRequestModel), calls ValidateClientVersionForFido2CredentialSupport, returns a cipher response
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+PUT /ciphers/{id}/archive  [Api]
+PUT /ciphers/archive  [Api]
+PUT /ciphers/{id}/unarchive  [Api]
+PUT /ciphers/unarchive  [Api]
+PUT /ciphers/{id}/restore  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+PUT /ciphers/restore  [Api]
+PUT /ciphers/restore-admin  [Api]
+# PutShareMany binds CipherBulkShareRequestModel (nests CipherWithIdRequestModel : CipherRequestModel), calls ValidateClientVersionForFido2CredentialSupport, returns mini responses
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+# attachments: AttachmentUploadDataResponseModel / DeleteAttachmentResponseModel carry a cipher response
+POST /ciphers/{id}/attachment/v2  [Api]
+POST /ciphers/{id}/attachment  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+
+# ===== Other actions building Full* cipher responses
+# SyncResponseModel ctor -> CipherDetailsResponseModel.From
+GET /sync  [Api]
+# EmergencyAccessViewResponseModel ctor -> new FullCipherResponseModel
+POST /emergency-access/{id}/view  [Api]
+# OrganizationExportResponseModel ctor -> new FullCipherMiniDetailsResponseModel
+GET /organizations/{organizationId}/export  [Api]
+
+# ===== Other actions binding CipherRequestModel (model binding/validation, nested)
+# ImportCiphersRequestModel.Ciphers / ImportOrganizationCiphersRequestModel.Ciphers : CipherRequestModel[]
+POST /ciphers/import  [Api]
+POST /ciphers/import-organization  [Api]
+# RotateUserAccountKeysAndDataRequestModel / RotateUserKeysRequestModel -> AccountDataRequestModel.Ciphers : IEnumerable<CipherWithIdRequestModel>
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]

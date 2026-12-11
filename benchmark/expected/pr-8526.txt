@@ -1,0 +1,15 @@
+# confidence: high — one command with one caller; the enum value reaches two more Admin actions through binding and the changed view
+# Changed members: ProductType.PrivilegedControls (new enum value); TrialSendVerificationEmailRequestModel.PamSeatMinimum (new request property);
+#   TrialInitiationVerifyEmail.Url/Route/PamSeatMinimum (mail view model); ISendTrialInitiationEmailForRegistrationCommand/SendTrialInitiationEmailForRegistrationCommand.Handle
+#   (+ ValidatePrivilegedControlsConfiguration, new); IMailService/HandlebarsMailService/NoopMailService.SendTrialInitiationSignupEmailAsync;
+#   Identity Billing AccountsController.PostTrialInitiationSendVerificationEmailAsync; Admin Views/SalesAssistedTrial/Index.cshtml.
+
+# Identity AccountsController.PostTrialInitiationSendVerificationEmailAsync -> SendTrialInitiationEmailForRegistrationCommand.Handle
+#   -> IMailService.SendTrialInitiationSignupEmailAsync -> TrialInitiationVerifyEmail (Url/Route read by the Handlebars template)
+#   also binds TrialSendVerificationEmailRequestModel (new PamSeatMinimum, Products of ProductType)
+POST /accounts/trial/send-verification-email  [Identity]
+
+# Admin SalesAssistedTrialController: both Index actions render Views/SalesAssistedTrial/Index.cshtml (changed view);
+#   the POST also binds SalesAssistedTrialInviteModel.Product (ProductType, which gains PrivilegedControls; model binding)
+GET /sales-assisted-trial  [Admin]
+POST /sales-assisted-trial  [Admin]

@@ -1,0 +1,18 @@
+# confidence: medium — the new endpoint and group filter are clear; the literal-to-constant replacements compile to identical IL (const values inlined: 100_000 == 100000, "card_error"), so they are treated as no behaviour change and their routes are left out (see bottom)
+# Changed members: OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints (group-wide StripeCardErrorEndpointFilter added; preview flag moved from group to each preview endpoint;
+#   new POST privileged-controls/purchase endpoint with RequestValidationEndpointFilter<PurchasePrivilegedControlsRequest>);
+#   StripeCardErrorEndpointFilter, RequestValidationEndpointFilter<T>, PurchasePrivilegedControlsHandler, PurchasePrivilegedControlsRequest (all new);
+#   SubscriptionsOrganizationServiceCollectionExtensions: registration of the new handler (new service: reaches only the new endpoint that uses it);
+#   PlanConstants.MaxPurchasableQuantity, StripeConstants.ErrorTypes.CardError (new consts); PrivilegedControlsSeatsRequest doc comment only.
+# Mapped by Api Startup.MapSubscriptionEndpoints under MapGroup("/organizations/{organizationId:guid}/billing/subscription").
+
+# every endpoint of the group now runs inside StripeCardErrorEndpointFilter, and the preview flag gate moved per endpoint
+minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/plan-change/preview  [Api]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/restart/preview  [Api]
+# new: PurchasePrivilegedControlsHandler.HandleAsync, RequestValidationEndpointFilter (model binding/validation of PurchasePrivilegedControlsRequest)
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/privileged-controls/purchase  [Api]
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+
+# Left out as IL-identical (same constant value, same messages): [Range] arguments on OrganizationSubscriptionPurchaseRequest / OrganizationSubscriptionUpdateRequest,
+#   ExceptionHandlerFilterAttribute.OnException's "card_error" pattern, PreviewOrganizationSubscriptionPurchaseQuery's seat bounds.

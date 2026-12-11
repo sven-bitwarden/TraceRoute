@@ -1,0 +1,13 @@
+# confidence: high — the new engine and resolver have no production callers (dead at SHA); the only live change is the conditions validator, reached through AccessRuleWriteValidator by the create/update access-rule commands (git grep at SHA)
+# Changed members: AccessCondition (new abstract Evaluate/Validate), HumanApprovalCondition / IpAllowlistCondition (Evaluate, Validate; Cidrs null-coalescing init),
+#   AccessConditionJson.Options (new, shared deserializer options incl. AllowOutOfOrderMetadataProperties), AccessRuleValidationResult (moved to Models.Conditions),
+#   AccessRuleValidator.Validate (uses AccessConditionJson, catches NotSupportedException) / ValidateCondition (delegates to condition.Validate);
+#   new AccessEvaluation, AccessSignals, IAccessRuleEngine/AccessRuleEngine, GoverningRule, IGoverningRuleResolver/GoverningRuleResolver;
+#   PAM ServiceCollectionExtensions: AddSingleton<IAccessRuleEngine>, AddScoped<IGoverningRuleResolver> (new registrations for new services).
+# Dead: IGoverningRuleResolver and IAccessRuleEngine are resolved by nothing but each other (GoverningRuleResolver ctor); their registrations reach only that new code.
+
+# IAccessRuleValidator.Validate <- AccessRuleWriteValidator.ValidateAsync <- CreateAccessRuleCommand.CreateAsync / UpdateAccessRuleCommand.UpdateAsync
+#   <- AccessRuleEndpointsHandler.Post / Put <- AccessRuleEndpoints.MapAccessRuleEndpoints (group /organizations/{orgId:guid}/access-rules, mapped by PamEndpointsExtensions.MapPamEndpoints in Api)
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]

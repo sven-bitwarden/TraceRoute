@@ -1,0 +1,15 @@
+# confidence: high — data-protection setup only: AddCustomDataProtectionServices runs from each host's Startup.ConfigureServices (git grep at SHA); it configures ASP.NET Core data protection, not a service of the solution
+# Changed members: DataProtectionServiceCollectionExtensions.AddCustomDataProtectionServices (PendingProtection branch, disabled unprotect certs skipped),
+#   DownloadRequiredCertFromBlobStorage (nullable params, null-FileName error); GlobalSettings.DataProtectionSettings.PendingProtection (new),
+#   UnprotectCertificate.Enabled (new, default true), PendingProtectionSettings (new) — read only by AddCustomDataProtectionServices.
+# Framework/options setup (DataProtection key protection certs), not pinned to one service: the startup entry of every host that calls it.
+
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, SeederApi]  # dev-only

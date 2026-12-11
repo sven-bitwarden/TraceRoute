@@ -1,0 +1,15 @@
+# confidence: high — part 1 of a new feature: almost everything is new and uncalled; the only live path is the new Admin cleanup job, scheduled by JobsHostedService
+# Changed members (all new unless noted): TwoFactorRememberToken entity; TwoFactorRememberTokenable (+ factory, interface); ITwoFactorRememberTokenRepository + Dapper/EF TwoFactorRememberTokenRepository
+#   (+ EF model, entity configuration, DatabaseContext.TwoFactorRememberTokens DbSet); IIssueTwoFactorRememberTokenCommand / IValidateTwoFactorRememberTokenQuery / IRevokeTwoFactorRememberTokensCommand + implementations;
+#   their DI registrations (UserServiceCollectionExtensions, Dapper/EF registrations, SharedWeb token factory + ITwoFactorRememberTokenableFactory);
+#   GlobalSettings/IGlobalSettings.TwoFactorRememberTokenLifetimeInDays; SQL table/view/procs TwoFactorRememberToken_*;
+#   Admin DeleteExpiredTwoFactorRememberTokensJob (new) and JobsHostedService.StartAsync (new trigger) / AddJobsServices (registers the job).
+# Dead code at ae47d2b06d (no production callers): Issue/Validate/Revoke commands and query, the tokenable factory, and every repository member except DeleteExpiredAsync;
+#   new registrations of solution services reach only those (dead) callers. The new DbSet/entity is only read by the new EF repository.
+
+# DeleteExpiredTwoFactorRememberTokensJob.ExecuteJobAsync -> ITwoFactorRememberTokenRepository.DeleteExpiredAsync (Dapper: [dbo].[TwoFactorRememberToken_DeleteManyExpired], via SQL; EF: DbSet query)
+entry DeleteExpiredTwoFactorRememberTokensJob.ExecuteJobAsync  [Quartz job]
+# JobsHostedService.StartAsync schedules the new job with a new trigger
+entry JobsHostedService.StartAsync  [hosted service]
+# AddJobsServices registers the job (a Quartz job is resolved only by the framework) <- Admin Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Admin]

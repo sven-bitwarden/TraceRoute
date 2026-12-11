@@ -1,0 +1,16 @@
+# confidence: high — two private handler branches selected only by the ModifyUserAccess/ModifyGroupAccess requirements, plus one controller action; every use of those requirements enumerated by grep at SHA
+# Changed members: BulkCollectionAuthorizationHandler.CanUpdateUserAccessAsync / CanUpdateGroupAccessAsync (reject DefaultUserCollection),
+#   OrganizationUsersController.GetAuthorizedCollectionsToSaveAsync (skips default collections before authorizing; only caller Put).
+# The handler is reached through IAuthorizationService.AuthorizeAsync with a BulkCollectionOperationRequirement; the changed methods run only for
+#   ModifyUserAccess / ModifyGroupAccess (switch in HandleRequirementAsync), so only actions authorizing those requirements are listed
+#   (as for keyed dispatch in #9021); other BulkCollectionOperations callers (Read, Update, Delete, Create...) never run the change.
+
+# CollectionsController.PostBulkCollectionAccess -> AuthorizeAsync([ModifyUserAccess, ModifyGroupAccess])
+POST /organizations/{orgId}/collections/bulk-access  [Api]
+# GroupsController.Post / Put -> AuthorizeAsync(collections, ModifyGroupAccess)
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+# OrganizationUsersController.Invite -> AuthorizeAsync(collections, ModifyUserAccess)
+POST /organizations/{orgId}/users/invite  [Api]
+# OrganizationUsersController.Put -> GetAuthorizedCollectionsToSaveAsync (changed) -> AuthorizeAsync(..., ModifyUserAccess)
+PUT /organizations/{orgId}/users/{id}  [Api]

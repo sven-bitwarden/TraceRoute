@@ -1,0 +1,29 @@
+# confidence: high — the new logic lives in Api response models built only in TwoFactorController and WebAuthnController; every constructor caller enumerated by grep at SHA
+# Changed members: TwoFactorProviderResponseModel ctors (provider and user variants: new WebAuthnKeysNeedReview, GetWebAuthnKeysNeedReview/KeyNeedsReview new);
+#   TwoFactorWebAuthnDetails ctor + KeyModel ctor (Algorithm, NeedsReview); TwoFactorWebAuthnResponseModel / TwoFactorWebAuthnUpdateResponseModel / TwoFactorWebAuthnDeleteResponseModel ctors;
+#   WebAuthnCredentialResponseModel ctor (Algorithm, NeedsReview); WebAuthnCredentialAlgorithms.GetAlgorithm (2 overloads, new), NeedsReview (new);
+#   GlobalSettings.WebAuthnSettings.AlgorithmsNeedingReview (new, setter parses into CoseAlgorithmsNeedingReview), ParseCoseAlgorithmName (new);
+#   TwoFactorController / WebAuthnController ctors (+IGlobalSettings: dependency-only, reach nothing) and the actions that pass _globalSettings.WebAuthn;
+#   FeatureFlagKeys.PM48413_WebAuthnCredentialNotice (new const, not read anywhere).
+# TwoFactorProviderResponseModel(type, User) ctor has no production callers (dead).
+# GlobalSettings.WebAuthnSettings.AlgorithmsNeedingReview setter is a configuration-binding callback; its value is read only by WebAuthnCredentialAlgorithms.NeedsReview,
+#   so it is pinned to the routes below (no startup entry). With a bad config value it throws while binding GlobalSettings in every host.
+
+# --- TwoFactorController (response models built in the action: serialization / ctor logic)
+# Get -> new TwoFactorProviderResponseModel(provider, WebAuthn settings) -> GetWebAuthnKeysNeedReview -> WebAuthnCredentialAlgorithms.GetAlgorithm/NeedsReview
+GET /two-factor  [Api]
+# GetOrganization -> same ctor (returns null for non-WebAuthn providers, but the changed ctor runs)
+GET /organizations/{id}/two-factor  [Api]
+# GetWebAuthn -> TwoFactorWebAuthnResponseModel -> TwoFactorWebAuthnDetails -> KeyModel (Algorithm, NeedsReview)
+POST /two-factor/get-webauthn  [Api]
+# PutWebAuthn -> TwoFactorWebAuthnUpdateResponseModel -> TwoFactorWebAuthnDetails
+PUT /two-factor/webauthn  [Api]
+# DeleteWebAuthn -> TwoFactorWebAuthnDeleteResponseModel -> TwoFactorWebAuthnDetails
+DELETE /two-factor/webauthn  [Api]
+
+# --- WebAuthnController (passkey login credentials): WebAuthnCredentialResponseModel ctor -> GetAlgorithm/NeedsReview
+GET /webauthn  [Api]
+POST /webauthn  [Api]
+
+# feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]

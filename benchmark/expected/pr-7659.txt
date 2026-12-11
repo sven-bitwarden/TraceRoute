@@ -1,0 +1,5 @@
+# confidence: high — one action changed, and the new attribute/binder is applied to only that action's parameter
+# Changed members: OrganizationUsersController.GetResetPasswordDetails (signature + body), BindOrganizationAttribute (new), OrganizationModelBinder.BindModelAsync (new).
+# [BindOrganization] is applied only to GetResetPasswordDetails' Organization parameter (git grep at SHA); the binder runs only there (attribute/model binding).
+
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]

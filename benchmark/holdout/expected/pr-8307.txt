@@ -1,0 +1,29 @@
+# confidence: high — Secrets Manager only; every caller of the changed commands, repositories and response model was enumerated by grep at SHA (and at SHA^ for the removed ISecretVersionRepository.CreateAsync)
+# Changed members: CreateSecretCommand.CreateAsync, UpdateSecretCommand.UpdateAsync (+ valueChanged parameter, IUpdateSecretCommand signature), BuildSecretVersionCommand (new),
+#   EF SecretRepository.CreateAsync/UpdateAsync (+ version parameter, backfill and pruning), SecretVersionWriter (new), EF SecretVersionRepository
+#   (GetManyBySecretIdAsync/GetManyByIdsAsync ordering, CreateAsync override removed, GetDetailsByIdAsync/GetManyDetailsBySecretIdAsync/GetManyDetailsByIdsAsync new),
+#   ISecretRepository/ISecretVersionRepository and Noop implementations, SecretVersionDetails (new), SecretVersionResponseModel (new properties + details ctor),
+#   SecretVersionsController (all actions, GetAccessContextAsync/CanReadEditorNames), SecretsController.UpdateSecretAsync (versioning moved into the command),
+#   OrganizationSecretScene.SeedAsync. Controller ctors and the IBuildSecretVersionCommand registration: dependency-only / new service, nothing by themselves.
+# No Dapper implementation of the SM repositories (EF and Noop only).
+
+# SecretsController.CreateAsync -> ICreateSecretCommand.CreateAsync -> BuildSecretVersionCommand.BuildAsync, EF SecretRepository.CreateAsync -> SecretVersionWriter.AddAsync
+POST /organizations/{organizationId}/secrets  [Api]
+# SecretsController.UpdateSecretAsync (changed) -> IUpdateSecretCommand.UpdateAsync -> EF SecretRepository.UpdateAsync -> SecretVersionWriter backfill/pruning
+PUT /secrets/{id}  [Api]
+
+# SecretVersionsController (every action changed; also returns SecretVersionResponseModel, serialization)
+# GetVersionsBySecretIdAsync -> GetManyBySecretIdAsync (ordering) / GetManyDetailsBySecretIdAsync (new)
+GET /secrets/{secretId}/versions  [Api]
+# GetByIdAsync -> GetDetailsByIdAsync (new)
+GET /secret-versions/{id}  [Api]
+# GetManyByIdsAsync -> GetManyByIdsAsync (ordering) / GetManyDetailsByIdsAsync (new)
+POST /secret-versions/get-by-ids  [Api]
+# RestoreVersionAsync -> IUpdateSecretCommand.UpdateAsync (previously ISecretVersionRepository.CreateAsync + ISecretRepository.UpdateAsync)
+PUT /secrets/{secretId}/versions/restore  [Api]
+# BulkDeleteAsync -> GetAccessContextAsync (new helper), GetManyByIdsAsync (ordering)
+POST /secret-versions/delete  [Api]
+
+# Seeder: OrganizationSecretScene.SeedAsync -> ISecretRepository.CreateAsync with an initial version; scenes are registered by scanning (AddScenes, keyed IScene)
+# and run by SceneExecutor.ExecuteAsync from SeedController.SeedAsync. Dev-only host.
+POST /seed  [SeederApi]  # dev-only

@@ -1,0 +1,30 @@
+# confidence: high — few changed members, short call chains enumerated with git grep at 5036ace5ab; one judgement call on CanScaleAsync (below)
+# Changed members: PasswordManagerSeatLimitHasBeenReachedError (record ctor now formats the message; Code text changed),
+#   PasswordManagerSeatLimitHasBeenReachedNoBillingAccessError (new), InviteUsersPasswordManagerValidator.ValidatePasswordManager (static, MaxSeatsExceeded branch),
+#   PasswordManagerSubscriptionUpdate ctors (new canManageBilling parameter copied into the new CanManageBilling property: ctor with logic),
+#   OrganizationService.SaveUsersSendInvitesAsync (private; seat-limit message via new ToInviteSeatLimitMessageAsync/CanManageBillingAsync),
+#   OrganizationService.CanScaleAsync (literal "Seat limit has been reached." replaced by the new const SeatLimitHasBeenReachedMessage of the same value).
+# Not listed: routes reaching only CanScaleAsync (OrganizationService.AutoAddSeatsAsync callers, CreateSponsorshipCommand): its change is
+#   behaviour-identical (literal -> const with the same string), so nothing those routes do changes.
+
+# --- New invite path: InviteUsersPasswordManagerValidator.ValidatePasswordManager <- ValidateAsync (IInviteUsersPasswordManagerValidator)
+#     <- InviteOrganizationUsersValidator.ValidateAsync (also builds new PasswordManagerSubscriptionUpdate(request): ctor)
+#     <- IInviteUsersValidator <- InviteOrganizationUsersCommand.InviteOrganizationUsersAsync
+#     <- InviteImportedOrganizationUsersAsync <- Public MembersController.Post
+POST /public/members  [Api]
+#     <- InviteScimOrganizationUserAsync <- Scim PostUserCommand.InviteScimOrganizationUserAsync_vNext <- PostUserAsync <- UsersController.Post
+POST /v2/{organizationId}/users  [Scim]
+
+# --- Invite links: ConfirmOrganizationInviteLinkValidator.ValidatePasswordManagerSeatsAsync (new PasswordManagerSubscriptionUpdate(...) + ValidatePasswordManager)
+#     <- ValidateAsync (IConfirmOrganizationInviteLinkValidator) <- ConfirmOrganizationInviteLinkCommand.ConfirmAsync <- OrganizationUsersController.ConfirmInviteLink
+POST /organizations/users/invite-link/confirm  [Api]
+
+# --- Legacy invite path: OrganizationService.SaveUsersSendInvitesAsync <- InviteUsersAsync (and InviteUserAsync -> InviteUsersAsync)
+#     OrganizationUsersController.Invite
+POST /organizations/{orgId}/users/invite  [Api]
+#     ImportOrganizationUsersAndGroupsCommand.ImportAsync <- Public OrganizationController.Import
+POST /public/organization/import  [Api]
+#     ProviderService.CreateOrganizationAsync <- ProviderClientsController.CreateAsync, ProviderOrganizationsController.Post
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+#     Scim PostUserCommand.InviteScimOrganizationUserAsync (flag off) -> OrganizationService.InviteUserAsync: same Scim route as above

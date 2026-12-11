@@ -1,0 +1,17 @@
+# confidence: medium — the new scenes and the reworked factories have one short path (POST /seed); the CLI entries come only through the
+#   [EncryptProperty] attributes, read by reflection into CipherEncryption's static field-path list that every seeded cipher's encryption uses
+# Changed members: new scenes UserBankAccountCipherScene, UserDriversLicenseCipherScene, UserPassportCipherScene (ctor, SeedAsync, Request/Result);
+#   BankAccountCipherSeeder/DriversLicenseCipherSeeder/PassportCipherSeeder.Create (now take CipherSeed; their only callers are the new scenes, no callers at SHA^);
+#   CipherSeed.BankAccount/DriversLicense/Passport (new, read by those factories); BankAccountViewDto/DriversLicenseViewDto/PassportViewDto properties gain [EncryptProperty].
+# The scenes are registered by SeederApi's AddScenes assembly scan as keyed IScene: they reach IScene's callers (SceneExecutor <- SeedController), not startup.
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene.SeedAsync -> new scenes -> factories -> CipherEncryption.Encrypt
+POST /seed  [SeederApi]  # dev-only
+
+# Attribute/reflection: EncryptPropertyAttribute.GetFieldPaths<CipherViewDto>() now includes bankAccount.*, driversLicense.*, passport.* paths;
+#   it initialises CipherEncryption._fieldPathsJson, passed to RustSdkService.EncryptFields on every CipherEncryption.Encrypt call
+#   (Login/Card/Identity/SecureNote/SshKey factories <- CipherComposer.Compose, CreateCiphersStep, GenerateCiphersStep, GeneratePersonalCiphersStep, scenes).
+#   Those steps run from the recipes the SeederUtility commands execute (IndividualUserRecipe, OrganizationRecipe, PresetLoader).
+entry IndividualCommand.Execute  [CLI]
+entry OrganizationCommand.Execute  [CLI]
+entry PresetCommand.Execute  [CLI]

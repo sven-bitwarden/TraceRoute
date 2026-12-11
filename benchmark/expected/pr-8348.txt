@@ -1,0 +1,104 @@
+# confidence: medium — two shared base members with wide fan-out: every caller of BaseBillingController.Handle / Error.ServerError and every command deriving BaseBillingCommand<T>
+#   (HandleAsync) was enumerated with git grep at SHA and traced up to actions; IUpdateOrganizationSubscriptionCommand and IUpdateSecretsManagerSubscriptionCommand callers followed transitively
+# Changed members: BaseBillingController.Handle<T> (static -> instance, passes IncludeExceptionDetail), BaseBillingController.IncludeExceptionDetail (new),
+#   BaseBillingController.Error.ServerError (new includeExceptionDetail parameter, new body), BaseBillingCommand<T>.HandleAsync (Unmapped local function logs; ConflictException logged with exception).
+
+# --- Handle<T> callers: actions of BaseBillingController subclasses that return Handle(result) ---
+# PreviewInvoiceController
+POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]
+POST /billing/preview-invoice/premium/subscriptions/purchase  [Api]
+POST /billing/preview-invoice/premium/subscriptions/upgrade  [Api]
+# AccountBillingVNextController
+POST /account/billing/vnext/premium/checkout  [Api]
+POST /account/billing/vnext/credit/bitpay  [Api]
+PUT /account/billing/vnext/payment-method  [Api]
+POST /account/billing/vnext/subscription  [Api]
+POST /account/billing/vnext/subscription/reinstate  [Api]
+PUT /account/billing/vnext/subscription/storage  [Api]
+POST /account/billing/vnext/upgrade  [Api]
+GET /account/billing/vnext/discounts  [Api]
+POST /account/billing/vnext/portal-session  [Api]
+# OrganizationBillingVNextController
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/credit/bitpay  [Api]
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]
+# ProviderBillingVNextController
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]
+POST /providers/{providerId:guid}/billing/vnext/credit/bitpay  [Api]
+PUT /providers/{providerId:guid}/billing/vnext/payment-method  [Api]
+# SelfHostedAccountBillingVNextController
+POST /account/billing/vnext/self-host/license  [Api]
+
+# --- Error.ServerError() (signature/body changed; no-exception call returns the same model): BaseProviderController.TryGetBillableProviderAsync <- ProviderBillingController ---
+GET /providers/{providerId:guid}/billing/invoices  [Api]
+GET /providers/{providerId:guid}/billing/invoices/{invoiceId}  [Api]
+GET /providers/{providerId:guid}/billing/subscription  [Api]
+
+# --- BaseBillingCommand<T>.HandleAsync: every Run of the 19 derived commands; routes not already above ---
+# IReinstateSubscriptionCommand <- Billing OrganizationsController.PostReinstate
+POST /organizations/{id:guid}/reinstate  [Api]
+# IBulkSyncCohortAssignmentsCommand <- Admin OrganizationPlanMigrationCohortAssignmentsController.Upload
+POST /migration-cohort-assignments  [Admin]
+# IUpgradeOrganizationPlanVNextCommand <- UpgradeOrganizationPlanCommand.UpgradePlanAsync <- Billing OrganizationsController.PostUpgrade
+POST /organizations/{id:guid}/upgrade  [Api]
+
+# --- IUpdateOrganizationSubscriptionCommand.Run (derives BaseBillingCommand), its callers transitively ---
+# AddSecretsManagerSubscriptionCommand.RunAsync <- PostSubscribeSecretsManagerAsync
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# BillingHelpers.AdjustStorageAsync <- OrganizationService.AdjustStorageAsync <- AdminConsole OrganizationsController.PostStorage, public OrganizationController.UpdatePasswordManagerAsync
+POST /organizations/{id}/storage  [Api]
+PUT /public/organization/subscription  [Api]
+# OrganizationService.AdjustSeatsAsync(private) <- UpdateSubscription / AdjustSeatsAsync(Guid) / InviteUsersAsync / AutoAddSeatsAsync
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/seat  [Api]
+# PostSmSubscription -> AdjustOrganizationSeatsForSmTrialAsync -> UpdateSubscription; also UpdateSecretsManagerSubscriptionCommand
+POST /organizations/{id}/sm-subscription  [Api]
+# InviteUsersAsync <- OrganizationUsersController.Invite, ProviderService.CreateOrganizationAsync, ImportOrganizationUsersAndGroupsCommand.AddNewUsers
+POST /organizations/{orgId}/users/invite  [Api]
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+POST /public/organization/import  [Api]
+# AutoAddSeatsAsync <- Accept/ConfirmOrganizationInviteLinkCommand.TryExpandSeatsAsync
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+# AutoAddSeatsAsync / AdjustSeatsAsync <- InviteStagedOrganizationUsersCommand.ReserveSeatsAsync / ReleaseSeatsAsync (+ UpdateSecretsManagerSubscriptionCommand)
+POST /organizations/{orgId}/users/send-invite  [Api]
+# AutoAddSeatsAsync <- RestoreOrganizationUserCommand (v1) RestoreUserAsync / RestoreUsersAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+# AutoAddSeatsAsync <- CreateSponsorshipCommand.CreateSponsorshipAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+# SetUpSponsorshipCommand.SetUpSponsorshipAsync <- OrganizationSponsorshipsController.RedeemSponsorship
+POST /organization/sponsorship/redeem  [Api]
+# BulkUpdateOrganizationSubscriptionsCommand <- OrganizationSubscriptionUpdateJob
+entry OrganizationSubscriptionUpdateJob.ExecuteJobAsync  [Quartz job]
+
+# --- UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> FinalizeSubscriptionAdjustmentAsync -> IUpdateOrganizationSubscriptionCommand.Run ---
+# ServiceAccountsController.CreateAsync (autoscale SM service accounts)
+POST /organizations/{organizationId}/service-accounts  [Api]
+# OrganizationUsersController.BulkEnableSecretsManagerAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# UpdateOrganizationUserCommand (v2).TryEnablingSecretsManagerAsync <- OrganizationUsersController.Put, public MembersController.Put
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+# InviteOrganizationUsersCommand.AdjustSecretsManagerSeatsAsync / RevertSecretsManagerChangesAsync <- InviteImportedOrganizationUsersAsync (public MembersController.Post), InviteScimOrganizationUserAsync (Scim)
+POST /public/members  [Api]
+
+# --- Scim ---
+# PostUserCommand.PostUserAsync -> OrganizationService.InviteUserAsync -> InviteUsersAsync, or InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync
+POST /v2/{organizationId}/users  [Scim]
+# Put / PatchUserCommand.HandleActiveOperationAsync -> RestoreOrganizationUserCommand.RestoreUserAsync(systemUser) -> AutoAddSeatsAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# --- Sso ---
+# AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync / PromoteStagedOrgUserAndSendInviteAsync -> EnsureSeatAvailableAsync -> AutoAddSeatsAsync / AdjustSeatsAsync
+GET /Account/ExternalCallback  [Sso]

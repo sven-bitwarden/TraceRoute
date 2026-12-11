@@ -1,0 +1,17 @@
+# confidence: high — dev-only tooling: the changed Seeder pipeline (steps, EntityRegistry, RecipeExecutor, result records) runs only through the SeederUtility CLI's recipes; AppHost is a standalone dev program (git grep at SHA)
+# Changed members: Seeder: SeedCredentials / SeededUserCredentials / OrganizationApiCredentials (new); OrganizationSeedResult, UserSeedResult, PipelineExecutionResult (+Credentials, From copies it);
+#   EntityRegistry.UserCredentials (new) + Clear; RecipeExecutor.ExecuteAsync (builds SeedCredentials); CreateIndividualUserStep / CreateOwnerStep / CreateRosterStep / CreateUsersStep .Execute (record credentials).
+#   SeederUtility: PresetCommand (RunOrganizationPresetAsync / RunIndividualPresetAsync, new PrintOrganizationSummary / PrintUserSummary), PresetArgs.Output (description only),
+#   ConsoleOutput.PrintCredentialsJson (new), ServiceCollectionExtension.ConfigureServices (console logging to stderr).
+#   AppHost: AppHost.cs top-level statements (+ConfigureSeederApi, +WarnWhenConfiguredPathsMissing), SeederApiResource / ConfiguredPathWarnings (new). Docs/README/CLAUDE.md: no code.
+# The changed steps are created only by RecipeBuilder*Extensions, executed by RecipeOrchestrator -> RecipeExecutor, used only by OrganizationRecipe / IndividualUserRecipe,
+#   which only SeederUtility's commands construct. SeederApi's scenes don't use the recipe pipeline (no reference in util/SeederApi or the scenes).
+
+# --- SeederUtility CLI: every command -> SeederServiceFactory -> ServiceCollectionExtension.ConfigureServices (logging change); recipes -> RecipeExecutor / changed steps
+entry IndividualCommand.ExecuteAsync  [CLI]
+entry OrganizationCommand.ExecuteAsync  [CLI]
+# preset: also the JSON output branch, PrintCredentialsJson
+entry PresetCommand.ExecuteAsync  [CLI]
+
+# --- AppHost (dev-only Aspire orchestrator): top-level statements -> ConfigureSeederApi, WarnWhenConfiguredPathsMissing
+entry Program.Main  [startup, AppHost]  # dev-only

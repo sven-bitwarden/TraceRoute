@@ -1,0 +1,15 @@
+# confidence: high — dev-only SeederApi: the changed authentication handler is its default scheme (Startup: AddAuthentication(Basic).AddScheme<..., BasicAuthenticationHandler>, app.UseAuthentication), so every SeederApi request runs it
+# Changed members: BasicAuthenticationHandler ctor (with logic: builds the accounts dictionary from SeederSettings.Accounts) and HandleAuthenticateAsync (multi-account lookup);
+#   SeederSettings.Accounts / BasicAuth (new; Username/Password removed) — bound from configuration, read only by the handler. dev/secrets.json.example: config sample.
+# Framework callback: AuthenticationMiddleware authenticates the default scheme on every request, creating the handler (ctor runs) each time.
+
+# [Authorize] controllers: the changed credential check decides access
+POST /seed  [SeederApi]  # dev-only
+DELETE /seed/batch  [SeederApi]  # dev-only
+DELETE /seed/{playId}  [SeederApi]  # dev-only
+DELETE /seed  [SeederApi]  # dev-only
+POST /query  [SeederApi]  # dev-only
+# [AllowAnonymous] InfoController: the handler is still constructed (ctor with logic) and HandleAuthenticateAsync returns NoResult early
+GET /alive  [SeederApi]  # dev-only
+GET /now  [SeederApi]  # dev-only
+GET /version  [SeederApi]  # dev-only

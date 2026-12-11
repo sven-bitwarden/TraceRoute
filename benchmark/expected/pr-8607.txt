@@ -1,0 +1,26 @@
+# confidence: high — new commands/queries are reached only through AccessConnectorEndpointsHandler; the changed group wiring in PamEndpointsExtensions is fully enumerated; PAM is mapped only in Api (non-OSS)
+# Changed members: AccessConnectorEndpointsHandler (all eight handlers now implemented via new commands/queries), AccessConnectorEndpoints.MapAccessConnectorEndpoints (lambdas take ClaimsPrincipal),
+# request/response models (RegisterAccessConnectorRequestModel, AssignAccessConnectorTargetRequestModel, PamAccessConnectorResponseModel, PamAccessConnectorDetailResponseModel, RegisterAccessConnectorResponseModel,
+# PamRotationJobResponseModel / PamRotationAttemptResponseModel ctors, only built by PamAccessConnectorDetailResponseModel), new commands/queries/PamPlanGuard (reached via the handler),
+# PamEndpointsExtensions.WithPamAccessConnectorMachineDefaults (Policies.AccessConnector + new AccessConnectorHeartbeatEndpointFilter), ServiceCollectionExtensions.AddPamServices (new registrations + AddPamRotationServices helper),
+# Api Startup.ConfigureServices (Configure<PamRotationOptions>: options setup -> startup entry)
+entry Startup.ConfigureServices  [startup, Api]
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]
+
+# Admin surface: /organizations/{orgId:guid}/access-connectors (AccessConnectorEndpointsHandler + models)
+minimal-api GET /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/disable  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments/{targetSystemId:guid}  [Api]
+
+# Connector-facing surface: WithPamAccessConnectorMachineDefaults (new policy + heartbeat filter) on /access-connectors
+minimal-api GET /access-connectors/rotation/jobs  [Api]
+minimal-api POST /access-connectors/rotation/jobs/{id:guid}/claim  [Api]
+minimal-api GET /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+minimal-api PUT /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/success  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/failure  [Api]

@@ -1,0 +1,34 @@
+# confidence: medium — MembersController.Put moves to the v2 update command; BaseAdminConsoleController's MapError was refactored (now delegates to MapErrorPublic), which reaches every action of its subclasses that calls Handle(...)
+# Changed members: BaseAdminConsoleController.HandlePublic (new), MapError (refactored to delegate to MapErrorPublic), MapErrorPublic (new);
+#   MembersController: base class Controller -> BaseAdminConsoleController, ctor takes v2 IUpdateOrganizationUserCommand (dependency-only), Put (rewritten onto v2 UpdateUserAsync + HandlePublic);
+#   MemberUpdateRequestModel: Email/Name (new, validated), ToOrganizationUser (removed), nullable annotations; MemberCreateRequestModel: Email now `new`, ToOrganizationUser override removed;
+#   MemberBaseModel: #nullable line only; v1 IUpdateOrganizationUserCommand/UpdateOrganizationUserCommand + registration removed (only caller at ced49fb785^ was MembersController.Put).
+# MembersController's base-class switch adds no filters/overrides (BaseAdminConsoleController only has static helpers), so its other actions are left out.
+
+# --- Public MembersController ---
+# Put -> v2 IUpdateOrganizationUserCommand.UpdateUserAsync -> HandlePublic -> MapErrorPublic; model binding of MemberUpdateRequestModel (new Email/Name)
+PUT /public/members/{id}  [Api]
+# model binding: MemberCreateRequestModel (Email hides base Email, inherits new Name; removed override)
+POST /public/members  [Api]
+
+# --- BaseAdminConsoleController.Handle(...) -> MapError (changed) in subclasses ---
+# OrganizationUsersController
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+POST /organizations/users/invite-link/invite  [Api]
+# OrganizationInviteLinksController
+GET /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link  [Api]
+PUT /organizations/{orgId}/invite-link/support-confirm  [Api]
+DELETE /organizations/{orgId}/invite-link  [Api]
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+POST /organizations/invite-link/status  [Api]
+POST /organizations/invite-link/policies  [Api]
+POST /organizations/invite-link/validate-email-domain  [Api]
+# ProviderClientsController derives from BaseAdminConsoleController but calls no Handle.

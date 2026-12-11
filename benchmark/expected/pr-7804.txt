@@ -1,0 +1,8 @@
+# confidence: high — two changed members, each with a short, fully enumerated caller chain at 9e0c5d4f0c
+# Changed members: RotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync (master password mutation now via IMasterPasswordService.PrepareUpdateExistingMasterPasswordAsync; ctor change is dependency-only),
+# EF UserRepository.UpdateUserKeyAndEncryptedDataV2Async (now persists LastPasswordChangeDate)
+
+# PasswordChangeAndRotateUserAccountKeysAsync <- AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# EF UpdateUserKeyAndEncryptedDataV2Async <- all four IRotateUserAccountKeysCommand methods; Master/Tde/KeyConnector variants via RotateUserKeysAsync
+POST /accounts/key-management/rotate-user-keys  [Api]

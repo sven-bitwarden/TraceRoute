@@ -1,0 +1,55 @@
+# confidence: medium — schedule-ownership classification changed and schedule creation moved into SubscriptionScheduleCreator (now tags managing_system); callers enumerated with a name+receiver-type call graph plus git grep of every caller, hand-checked.
+# Changed members:
+#   SubscriptionScheduleOwnershipMapper.Map/MapSchedule/ManagingSystemOf/... (moved to Subscriptions.Schedules; new Unrecognized/PersonalPriceIncrease/BusinessPriceIncrease classes)
+#     callers (all changed too): AnnualUpgradeLineMapper.MapOrNull, RedeemAnnualUpgradeOfferCommand.Run, GetPendingAnnualUpgradeQuery.Run,
+#     UpdateOrganizationSubscriptionCommand.Run (+HasRequiredExpansions, Resolve*PhasePlansAsync), StripePaymentService.ApplySchedulePhase2DataAsync
+#   PriceIncreaseScheduler.SchedulePersonalPriceIncrease / ScheduleBusinessPriceIncrease -> new SubscriptionScheduleCreator.CreateWithPhasesAsync
+#   New registration AddTransient<ISubscriptionScheduleCreator, SubscriptionScheduleCreator> reaches only its new callers (above); StripeConstants additions are only read by changed code.
+# Paths:
+#   StripePaymentService.GetSubscriptionAsync -> ApplySchedulePhase2DataAsync: org subscription GET, license routes, user license, InviteUsersPasswordManagerValidator, OrganizationService.CanScaleAsync
+#   IUpdateOrganizationSubscriptionCommand.Run <- OrganizationService.AdjustSeatsAsync/UpdateSubscription/AutoAddSeatsAsync, AddSecretsManagerSubscriptionCommand,
+#     UpgradeOrganizationPlanVNextCommand, SetUpSponsorshipCommand, UpdateSecretsManagerSubscriptionCommand, BulkUpdateOrganizationSubscriptionsCommand (job)
+#   IPriceIncreaseScheduler.Schedule* <- UpcomingInvoiceHandler / SubscriptionUpdatedHandler (Stripe webhook), SubscriberService.ResumeFromUnpaidCancellationAsync (Admin edits),
+#     ReinstateSubscriptionCommand, BusinessPlanMigrationCoordinator (SendInvoicePriceMigrationJob)
+entry OrganizationSubscriptionUpdateJob.ExecuteJobAsync  [Quartz job]
+entry SendInvoicePriceMigrationJob.ExecuteJobAsync  [Quartz job]
+GET /account/billing/vnext/license  [Api]
+GET /Account/ExternalCallback  [Sso]
+GET /licenses/organization/{id}  [Api]
+GET /licenses/user/{id}  [Api]
+GET /organizations/{id:guid}/license  [Api]
+GET /organizations/{id:guid}/subscription  [Api]
+GET /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer  [Api]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+POST /account/billing/vnext/subscription/reinstate  [Api]
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/redeem  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organizations/{id:guid}/reinstate  [Api]
+POST /organizations/{id:guid}/seat  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/upgrade  [Api]
+POST /organizations/{id}/sm-subscription  [Api]
+POST /organizations/{id}/storage  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]
+POST /organizations/{organizationId}/service-accounts  [Api]
+POST /organizations/{orgId}/users/send-invite  [Api]
+POST /Organizations/Edit  [Admin]
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+POST /Providers/Edit  [Admin]
+POST /public/members  [Api]
+POST /public/members/{id}/restore  [Api]
+POST /stripe/webhook  [Billing]
+POST /Tools/GenerateLicense  [Admin]
+POST /Users/Edit  [Admin]
+POST /v2/{organizationId}/users  [Scim]
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PUT /public/members/{id}  [Api]
+PUT /public/organization/subscription  [Api]
+PUT /v2/{organizationId}/users/{id}  [Scim]

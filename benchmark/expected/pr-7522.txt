@@ -1,0 +1,247 @@
+# confidence: medium — the cipher side is fully enumerated, but RelayPushEngine/NotificationHubPushEngine.PushAsync (new NonMobileOnly early return) run under every IPushNotificationService push, so every route that sends any push is listed; that fan-out was enumerated by grep through many services and may miss a few deep paths
+# Changed members: FeatureFlagKeys.OrgCipherPushFanout (new const); IPushEngine.PushCipherAsync / IPushNotificationService.PushCipherAsync, PushSyncCipherCreate/Update/DeleteAsync and every engine's PushCipherAsync (removed; at <sha>^ only CipherService called them);
+#   RelayPushEngine.PushAsync and NotificationHubPushEngine.PushAsync (new NonMobileOnly check), PushNotification<T>.NonMobileOnly (new property);
+#   new ICipherSyncPushService/CipherSyncPushService (+ registration in SharedWeb AddBaseServices), new ICollectionCipherRepository.GetCollectionIdsByCipherIdAsync / GetUserIdsByCollectionIdsAsync (Dapper + EF) and their procs;
+#   CipherService: SaveAsync, SaveDetailsAsync, UploadFileForExistingAttachmentAsync, CreateAttachmentForDelayedUploadAsync, CreateAttachmentAsync, ValidateCipherAttachmentFile, GetAttachmentDownloadDataAsync,
+#   DeleteAsync, DeleteAttachmentAsync (+ private overload), ShareAsync, SaveCollectionsAsync, SoftDeleteAsync, RestoreAsync, ValidateBulkCollectionAssignmentAsync, StorageBytesRemainingForCipherAsync (via ValidateCipherEditForAttachmentAsync),
+#   ValidateChangeInCollectionsAsync, GetCollectionIdsForPushAsync (new); the ctor only adds a dependency (reaches nothing by itself). ICipherService: nullability annotations only.
+# CipherService methods that push through IPushNotificationService (DeleteManyAsync, MoveManyAsync, SaveFolderAsync, DeleteFolderAsync, ShareManyAsync, SoftDeleteManyAsync, RestoreManyAsync) reach the changed engines too.
+# Not reached: CipherService.CreateAttachmentShareAsync, PurgeAsync, DeleteAttachmentsForOrganizationAsync (unchanged, no push); PushController /push/send uses IPushRelayer.RelayAsync (unchanged).
+# SaveUserAsync(user, push) pushes only when push is true: only callers passing push: true are listed.
+
+# --- Api: CiphersController (CipherService, ArchiveCiphersCommand/UnarchiveCiphersCommand push) ---
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/bulk-collections  [Api]
+PUT /ciphers/{id}/archive  [Api]
+PUT /ciphers/archive  [Api]
+DELETE /ciphers/{id}  [Api]
+POST /ciphers/{id}/delete  [Api]
+DELETE /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/delete-admin  [Api]
+DELETE /ciphers  [Api]
+POST /ciphers/delete  [Api]
+DELETE /ciphers/admin  [Api]
+POST /ciphers/delete-admin  [Api]
+PUT /ciphers/{id}/delete  [Api]
+PUT /ciphers/{id}/delete-admin  [Api]
+PUT /ciphers/delete  [Api]
+PUT /ciphers/delete-admin  [Api]
+PUT /ciphers/{id}/unarchive  [Api]
+PUT /ciphers/unarchive  [Api]
+PUT /ciphers/{id}/restore  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+PUT /ciphers/restore  [Api]
+PUT /ciphers/restore-admin  [Api]
+PUT /ciphers/move  [Api]
+POST /ciphers/move  [Api]
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+POST /ciphers/{id}/attachment/v2  [Api]
+# RenewFileUploadUrl -> ValidateCipherEditForAttachmentAsync -> StorageBytesRemainingForCipherAsync (null checks added)
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+# AzureValidateFile -> ValidateCipherAttachmentFile (changed)
+POST /ciphers/attachment/validate/azure  [Api]
+
+# --- Api: FoldersController (CipherService.SaveFolderAsync/DeleteFolderAsync push) ---
+POST /folders  [Api]
+PUT /folders/{id}  [Api]
+POST /folders/{id}  [Api]
+DELETE /folders/{id}  [Api]
+POST /folders/{id}/delete  [Api]
+DELETE /folders/all  [Api]
+
+# --- Api: EmergencyAccessService.GetAttachmentDownloadAsync -> CipherService.GetAttachmentDownloadDataAsync (changed) ---
+GET /emergency-access/{id}/{cipherId}/attachment/{attachmentId}  [Api]
+
+# ======== Every push: IPushNotificationService (MultiServicePushNotificationService.PushAsync) -> IPushEngine.PushAsync -> RelayPushEngine/NotificationHubPushEngine.PushAsync (changed) ========
+
+# --- Api: OrganizationUsersController ---
+# InitPendingOrganizationCommand.InitPendingOrganizationAsync -> SendNotificationsAsync -> PushSyncOrgKeysAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# AcceptOrgUserCommand.AcceptOrgUserByEmailTokenAsync / AcceptOrgUserByOrgIdAsync -> AcceptOrgUserAsync -> IPushAutoConfirmNotificationCommand.PushAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# ConfirmOrganizationUserCommand.ConfirmUserAsync/ConfirmUsersAsync -> DeleteAndPushUserRegistrationAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+# AdminRecoverAccountCommand (v1, v2).RecoverAccountAsync -> PushLogOutAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]
+# RemoveOrganizationUserCommand -> RepositoryRemoveUserAsync/RemoveUsersInternalAsync -> DeleteAndPushUserRegistrationAsync
+DELETE /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}/remove  [Api]
+DELETE /organizations/{orgId}/users  [Api]
+POST /organizations/{orgId}/users/remove  [Api]
+# DeleteClaimedOrganizationUserAccountCommand -> HandleUserDeletionsAsync -> PushLogOutAsync
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+# RevokeOrganizationUserCommand v1/v2, SelfRevokeOrganizationUserCommand -> PushSyncOrgKeysAsync
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+PUT /organizations/{orgId}/users/revoke  [Api]
+PATCH /organizations/{orgId}/users/revoke  [Api]
+# RestoreOrganizationUserCommand.RestoreUserAsync/RestoreUsersAsync -> PushSyncOrgKeysAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+# (Bulk)AutomaticallyConfirmOrganizationUser(s)Command -> PushSyncOrganizationKeysAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+POST /organizations/{orgId}/users/bulk-auto-confirm  [Api]
+# AcceptOrganizationInviteLinkCommand.AcceptAsync -> PerformPostAcceptSideEffectsAsync -> IPushAutoConfirmNotificationCommand.PushAsync
+POST /organizations/users/invite-link/accept  [Api]
+
+# --- Api: OrganizationsController (AdminConsole) ---
+# CloudOrganizationSignUpCommand.SignUpOrganizationAsync -> SignUpAsync -> PushSyncOrgKeysAsync
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# RemoveOrganizationUserCommand.UserLeaveAsync
+POST /organizations/{id}/leave  [Api]
+# SsoConfigService.SaveAsync -> ISavePolicyCommand.SaveAsync -> UpsertPolicyAsync -> PushPolicyUpdateToClients
+POST /organizations/{id:guid}/sso  [Api]
+# OrganizationUpdateCollectionManagementCommand.UpdateAsync -> PushSyncOrganizationCollectionManagementSettingsAsync
+PUT /organizations/{id}/collection-management  [Api]
+
+# --- Api: EmergencyAccessController ---
+# EmergencyAccessService.FinishRecoveryTakeoverAsync / PasswordAsync -> IRemoveOrganizationUserCommand.RemoveUserAsync
+POST /emergency-access/{id}/password  [Api]
+# Also GET /emergency-access/{id}/... above; the emergency-access jobs (SendNotificationsAsync, HandleTimedOutRequestsAsync) only send mail.
+
+# --- Api: PoliciesController / public PoliciesController: ISavePolicyCommand.SaveAsync -> UpsertPolicyAsync -> PushPolicyUpdateToClients ---
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]
+# VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> EnableSingleOrganizationPolicyAsync -> ISavePolicyCommand.SaveAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# ValidateOrganizationDomainJob -> OrganizationDomainService.ValidateOrganizationsDomainAsync -> SystemVerifyOrganizationDomainAsync -> SaveAsync
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+
+# --- Api: public MembersController ---
+# IRemoveOrganizationUserCommand.RemoveUserAsync; v2 RevokeUsersAsync; RestoreUserAsync
+DELETE /public/members/{id}  [Api]
+POST /public/members/{id}/revoke  [Api]
+POST /public/members/{id}/restore  [Api]
+
+# --- Scim: v2 UsersController (RestoreUserAsync / v2 RevokeUsersAsync; PatchUserCommand -> restore/revoke v1; RemoveUserAsync) ---
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+DELETE /v2/{organizationId}/users/{id}  [Scim]
+
+# --- Api: auth requests (AuthRequestService.CreateAuthRequestAsync -> PushAuthRequestAsync; UpdateAuthRequestAsync -> PushAuthRequestResponseAsync; UpdateOrganizationAuthRequestCommand.UpdateAsync) ---
+POST /auth-requests  [Api]
+POST /auth-requests/admin-request  [Api]
+PUT /auth-requests/{id}  [Api]
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]
+POST /organizations/{orgId}/auth-requests/deny  [Api]
+POST /organizations/{orgId}/auth-requests  [Api]
+
+# --- Api: AccountsController ---
+# UserService.ChangeEmailAsync -> PushLogOutAsync
+POST /accounts/email  [Api]
+# SelfServicePasswordChangeCommand.ChangePasswordAsync / UserService.ChangePasswordAsync -> PushLogOutAsync
+POST /accounts/password  [Api]
+# FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1 -> AcceptOrgUserCommand.AcceptOrgUserAsync -> PushAutoConfirmNotificationCommand.PushAsync
+POST /accounts/set-password  [Api]
+# ChangeKdfCommand.ChangeKdfAsync -> PushLogOutAsync / PushSyncSettingsAsync
+POST /accounts/kdf  [Api]
+# UserService.RefreshSecurityStampAsync -> PushLogOutAsync
+POST /accounts/security-stamp  [Api]
+# UserService.SaveUserAsync(user, push: true) -> PushSyncSettingsAsync
+PUT /accounts/avatar  [Api]
+POST /accounts/avatar  [Api]
+# UserService.DeleteAsync -> PushLogOutAsync
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover-token  [Api]
+# ReplaceAdminSetTemporaryPasswordCommand / UserService.UpdateTempPasswordAsync -> PushLogOutAsync
+PUT /accounts/update-temp-password  [Api]
+# TdeOffboardingPasswordCommand -> PushLogOutAsync
+PUT /accounts/update-tde-offboarding-password  [Api]
+
+# --- Api: AccountsKeyManagementController ---
+# RegenerateUserAsymmetricKeysCommand -> PushSyncSettingsAsync
+POST /accounts/key-management/regenerate-keys  [Api]
+# RotateUserAccountKeysCommand.* -> HandlePushNotificationAsync -> PushLogOutAsync
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+# SetKeyConnectorKeyCommand / UserService.SetKeyConnectorKeyAsync -> AcceptOrgUserByOrgSsoIdAsync -> AcceptOrgUserAsync -> push
+POST /accounts/set-key-connector-key  [Api]
+
+# --- Api: SettingsController: SaveUserAsync(..., true) -> PushSyncSettingsAsync ---
+PUT /settings/domains  [Api]
+POST /settings/domains  [Api]
+
+# --- Api: billing (CreatePremiumCloudHosted/SelfHostedSubscriptionCommand -> PushSyncVaultAsync; UpgradePremiumToOrganizationCommand -> SendPremiumStatusNotificationAsync; SelfHostedOrganizationSignUpCommand -> PushSyncOrgKeysAsync) ---
+POST /account/billing/vnext/subscription  [Api]
+POST /account/billing/vnext/upgrade  [Api]
+POST /account/billing/vnext/self-host/license  [Api]
+POST /organizations/licenses/self-hosted  [Api]
+
+# --- Api: NotificationsController (MarkNotificationDeleted/ReadCommand -> PushNotificationStatusAsync) ---
+PATCH /notifications/{id}/delete  [Api]
+PATCH /notifications/{id}/read  [Api]
+
+# --- Api: SecurityTaskController (MarkTaskAsCompletedCommand -> MarkNotificationsForTaskAsDeletedCommand -> PushRefreshSecurityTasksAsync; CreateManyTaskNotificationsCommand -> CreateNotificationCommand + PushRefreshSecurityTasksAsync) ---
+PATCH /tasks/{taskId:guid}/complete  [Api]
+POST /tasks/{orgId:guid}/bulk-create  [Api]
+
+# --- Api: ImportCiphersController (ImportCiphersCommand -> PushSyncVaultAsync) ---
+POST /ciphers/import  [Api]
+POST /ciphers/import-organization  [Api]
+
+# --- Api: SendsController (SendAuthorizationService.AccessAsync, AnonymousSendCommand / NonAnonymousSendCommand push, direct PushSyncSendUpdateAsync) ---
+POST /sends/access/{id}  [Api]
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]
+POST /sends/file/validate/azure  [Api]
+POST /sends/access  [Api]
+POST /sends/access/file/{fileId}  [Api]
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+POST /sends/{id}/file/{fileId}  [Api]
+PUT /sends/{id}  [Api]
+PUT /sends/{id}/remove-password  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+DELETE /sends/{id}  [Api]
+# Admin DeleteSendsJob -> NonAnonymousSendCommand.DeleteSendAsync -> PushSyncSendDeleteAsync
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]
+
+# --- Api jobs / Identity: LicensingService.ProcessUserValidationAsync -> DisablePremiumAsync -> PushAsync (self-hosted) ---
+entry ValidateUsersJob.ExecuteJobAsync  [Quartz job]
+entry ProfileService.GetProfileDataAsync  [IdentityServer]
+# UserClientProvider.GetAsync (keyed IClientProvider) -> ILicensingService.ValidateUserPremiumAsync
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer]
+
+# --- Billing: Stripe events -> StripeEventProcessor -> CheckoutSessionCompleted/PaymentSucceeded/SetupIntentSucceeded/SubscriptionDeleted/SubscriptionUpdated handlers -> IPushNotificationAdapter -> PushAsync ---
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# feature-flag key list (OrgCipherPushFanout added) -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
+GET /config  [Api]
+
+# Dead (no production callers): ChangeEmailCommand, CreateNotificationStatusCommand, UpdateNotificationCommand. OrganizationService injects IPushNotificationService but never calls it.

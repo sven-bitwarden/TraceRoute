@@ -1,0 +1,80 @@
+# confidence: medium — eight mail methods (C# and .hbs copy), each traced through its senders by grep at SHA; the seat-limit mails fan out through
+#   OrganizationService.AdjustSeatsAsync/AutoAddSeatsAsync/InviteUsersAsync and the SM subscription command, so a missed indirect caller is possible
+# Changed members: HandlebarsMailService.SendOrganizationMaxSeatLimitReachedEmailAsync, SendLicenseExpiredAsync, SendProviderUpdatePaymentMethod,
+#   BulkSendFamiliesForEnterpriseOfferEmailAsync (SponsorOrgName), SendFamiliesForEnterpriseSponsorshipRevertingEmailAsync, SendSecretsManagerMaxSeatLimitReachedEmailAsync,
+#   SendSecretsManagerMaxServiceAccountLimitReachedEmailAsync, SendFamiliesForEnterpriseRemoveSponsorshipsEmailAsync (offerAcceptanceDate parameter removed; also
+#   IMailService/NoopMailService); their .hbs templates (OrganizationSeatsMaxReached, OrganizationSmSeatsMaxReached, OrganizationSmServiceAccountsMaxReached,
+#   LicenseExpired.text, Provider/ProviderUpdatePaymentMethod, FamiliesForEnterprise Offer*/RemovedFromFamilyUser/SponsorshipReverting); view models
+#   (OrganizationSeatsMaxReachedViewModel/OrganizationServiceAccountsMaxReachedViewModel.OrganizationName, FamiliesForEnterpriseRemoveOfferViewModel.OfferAcceptanceDate removed,
+#   ProviderUpdatePaymentMethodViewModel.PaymentMethodUrl); CoreHelpers.PreventEmailAutoLinking (new, used only by these mails);
+#   FreeFamiliesForEnterprisePolicyEventHandler.NotifiesUserWithApplicablePoliciesAsync.
+
+# === Password Manager seat limit (SendOrganizationMaxSeatLimitReachedEmailAsync) ===
+# OrganizationService.AdjustSeatsAsync (private) <- public AdjustSeatsAsync, UpdateSubscription, InviteUsersAsync, AutoAddSeatsAsync
+# Billing OrganizationsController.PostSeat -> AdjustSeatsAsync; PostSubscription -> UpdateSubscription; PostSmSubscription -> AdjustOrganizationSeatsForSmTrialAsync -> UpdateSubscription (+ SM command below)
+POST /organizations/{id:guid}/seat  [Api]
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id}/sm-subscription  [Api]
+# Public OrganizationController.PostSubscriptionAsync -> UpdatePasswordManagerAsync -> UpdateSubscription; UpdateSecretsManagerAsync -> SM command
+PUT /public/organization/subscription  [Api]
+# OrganizationService.InviteUsersAsync <- OrganizationUsersController.Invite, ImportOrganizationUsersAndGroupsCommand.AddNewUsers, ProviderService.CreateOrganizationAsync, Scim PostUserCommand
+POST /organizations/{orgId}/users/invite  [Api]
+POST /public/organization/import  [Api]
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# InviteOrganizationUsersCommand.InviteOrganizationUsersAsync -> SendAdditionalEmailsAsync -> NotifyOwnersIfPasswordManagerMaxSeatLimitReachedAsync
+#   <- InviteImportedOrganizationUsersAsync (Public MembersController.Post), InviteScimOrganizationUserAsync (Scim PostUserCommand)
+POST /public/members  [Api]
+POST /v2/{organizationId}/users  [Scim]
+# AutoAddSeatsAsync <- AcceptOrganizationInviteLinkCommand / ConfirmOrganizationInviteLinkCommand (TryExpandSeatsAsync)
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+# AutoAddSeatsAsync <- RestoreOrganizationUserCommand (v1) RestoreUserAsync/RestoreUsersAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+# Scim UsersController.Put (restore) / Patch -> PatchUserCommand.HandleActiveOperationAsync -> RestoreUserAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# AutoAddSeatsAsync <- CreateSponsorshipCommand.CreateSponsorshipAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync / PromoteStagedOrgUserAndSendInviteAsync -> EnsureSeatAvailableAsync -> AutoAddSeatsAsync/AdjustSeatsAsync
+GET /Account/ExternalCallback  [Sso]
+
+# === Secrets Manager seat / machine-account limits (UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> ValidateAutoScaleLimitsAsync) ===
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+POST /organizations/{orgId}/service-accounts  [Api]
+# UpdateOrganizationUserCommand (v1 UpdateUserAsync and v2 TryEnablingSecretsManagerAsync)
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+# (also reached through OrganizationService.InviteUsersAsync and InviteOrganizationUsersCommand.AdjustSecretsManagerSeatsAsync, PostSmSubscription and PUT /public/organization/subscription, listed above)
+
+# === License expired (LicensingService.DisableOrganizationAsync / DisablePremiumAsync, self-hosted) ===
+entry ValidateOrganizationsJob.ExecuteJobAsync  [Quartz job]
+entry ValidateUsersJob.ExecuteJobAsync  [Quartz job]
+# ValidateUserPremiumAsync -> ProcessUserValidationAsync -> DisablePremiumAsync <- ProfileService.GetProfileDataAsync, UserClientProvider.GetAsync (keyed IClientProvider "user")
+entry ProfileService.GetProfileDataAsync  [IdentityServer, Identity]
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]
+
+# === Provider update payment method (RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider -> ResetOrganizationBillingAsync) ===
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
+POST /ProviderOrganizations/Delete  [Admin]
+
+# === Families for Enterprise offer (SendSponsorshipOfferCommand.SendSponsorshipOfferAsync / BulkSendSponsorshipOfferAsync) ===
+# CreateSponsorship (listed above), ResendSponsorshipOffer, Sync (bulk offers)
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
+POST /organization/sponsorship/sync  [Api]
+
+# === Sponsorship reverting (ValidateSponsorshipCommand.ValidateSponsorshipAsync -> CancelSponsorshipAsync) <- UpcomingInvoiceHandler <- StripeEventProcessor ===
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# === Sponsorship removed (FreeFamiliesForEnterprisePolicyEventHandler, IOnPolicyPreUpdateEvent for FreeFamiliesSponsorshipPolicy) <- SavePolicyCommand.SaveAsync ===
+#   Only callers that can pass that policy type: VerifyOrganizationDomainCommand and SsoConfigService pass constant other types (keyed dispatch, as in #9021).
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]

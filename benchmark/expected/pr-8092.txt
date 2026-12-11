@@ -1,0 +1,18 @@
+# confidence: high — one setup method changed, called only from nine hosts' Startup.ConfigureServices; it configures ASP.NET data protection (framework service setup), so the startup entries are the answer
+# Changed members: DataProtectionServiceCollectionExtensions.AddCustomDataProtectionServices (SharedWeb; keys now persisted to blob storage before the
+#   certificate step, new StorageManaged early return, dev early return moved up);
+#   GlobalSettings.DataProtectionSettings.KeyProtectionPolicy (new property, bound from configuration, read only by AddCustomDataProtectionServices) and
+#   nested enum KeyProtectionPolicyType (new).
+# AddCustomDataProtectionServices calls services.AddDataProtection() and configures how the key ring is persisted/protected: not a registration of a
+#   solution service, so per the DI-registration rule it reaches the startup of each host that calls it (every IDataProtector user in those hosts
+#   depends on it at runtime; not enumerated as routes).
+
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, SeederApi]

@@ -1,0 +1,19 @@
+# confidence: high — two request models' Salt validation attribute and two validator methods; every model that nests them and every caller of the validator was enumerated by git grep at SHA
+# Changed members: MasterPasswordAuthenticationDataRequestModel.Salt and MasterPasswordUnlockDataRequestModel.Salt ([Required(AllowEmptyStrings = false)]: model binding/validation),
+#   KdfSettingsValidator.ValidateAuthenticationAndUnlockData and ValidateKdfAndSaltAgreement (reject empty salt).
+# Validator callers: IValidatableObject.Validate of ChangeKdfRequestModel, PasswordRequestModel, SetInitialPasswordRequestModel, UpdateTdeOffboardingPasswordRequestModel,
+#   UpdateTempPasswordRequestModel, EmergencyAccessPasswordRequestModel, RegisterFinishRequestModel (model validation), and ChangeKdfCommand.ChangeKdfAsync.
+# The same request models nest the changed models (model binding), plus UnlockMethodRequestModel.MasterPasswordUnlockData inside RotateUserKeysRequestModel.
+
+# Api AccountsController
+POST /accounts/kdf  [Api]
+POST /accounts/password  [Api]
+POST /accounts/set-password  [Api]
+PUT /accounts/update-tde-offboarding-password  [Api]
+PUT /accounts/update-temp-password  [Api]
+# EmergencyAccessController.Password binds EmergencyAccessPasswordRequestModel
+POST /emergency-access/{id}/password  [Api]
+# AccountsKeyManagementController.RotateUserKeysAsync binds RotateUserKeysRequestModel -> UnlockMethodRequestModel -> MasterPasswordUnlockDataRequestModel (binding only)
+POST /accounts/key-management/rotate-user-keys  [Api]
+# Identity AccountsController.PostRegisterFinish binds RegisterFinishRequestModel
+POST /accounts/register/finish  [Identity]

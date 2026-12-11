@@ -1,0 +1,104 @@
+# confidence: medium — the C# behaviour change is small (revoke/restore now go through new RevokeMany/RestoreMany procs), but the OrganizationUser write procs now also write RevocationReason, so every OrganizationUser create/replace path counts (via SQL); all ~25 write call sites were found by grep at ec01e81b05 on every IOrganizationUserRepository receiver name and walked to entry points
+# Changed members: OrganizationUser.RevocationReason, OrganizationUserOrganizationDetails.RevocationReason, OrganizationUserUserDetails.RevocationReason (new properties), RevocationReason enum (new);
+#   RevokeNonCompliantOrganizationUserCommand.RevokeNonCompliantOrganizationUsersAsync and v2 RevokeOrganizationUserCommand.RevokeValidUsersAsync (RevokeManyByIdAsync -> RevokeManyAsync);
+#   IOrganizationUserRepository.RevokeManyAsync / RestoreManyAsync (new; RevokeManyByIdAsync removed); Dapper + EF OrganizationUserRepository.RevokeAsync / RestoreAsync (now wrap RevokeManyAsync / RestoreManyAsync);
+#   EF GetManyDetailsByOrganizationAsync_vNext projection, OrganizationUserOrganizationDetailsViewQuery, OrganizationUserUserDetailsViewQuery (read RevocationReason).
+#   SQL: table OrganizationUser (new column), procs OrganizationUser_Create, _CreateMany, _CreateManyWithCollectionsAndGroups (file renamed to match the proc name), _CreateWithCollections, _Update, _UpdateMany,
+#   _UpdateWithCollections (new param/column), OrganizationUser_RevokeMany / _RestoreMany (new), views OrganizationUserOrganizationDetailsView / OrganizationUserUserDetailsView (new column).
+#   Migrator scripts and EF migrations only mirror src/Sql.
+# Dapper methods naming the changed procs: Repository<OrganizationUser,Guid>.CreateAsync/ReplaceAsync ({Table}_Create/_Update), OrganizationUserRepository.CreateAsync(obj, collections), ReplaceAsync(obj, collections),
+#   CreateManyAsync(OrganizationUser) (_CreateMany), ReplaceManyAsync/UpsertManyAsync (_UpdateMany), CreateManyAsync(CreateOrganizationUser) (_CreateManyWithCollectionsAndGroups), BuildConfirmOwnerAction (_Update),
+#   RevokeManyAsync (_RevokeMany, also via RevokeAsync), RestoreManyAsync (_RestoreMany, also via RestoreAsync).
+# excluded (judgement, as for other added columns): the views and OrganizationUserView now return RevocationReason into the entity/detail models, but nothing outside the repositories reads it and no action
+#   returns these types, so pure read paths are not listed; the value only flows back into the write procs below.
+
+# --- Revoke / restore (C# change + new procs)
+# v1 RevokeOrganizationUserCommand.RepositoryRevokeUserAsync -> RevokeAsync -> RevokeManyAsync
+PUT /organizations/{orgId}/users/{id}/revoke  [Api]
+PATCH /organizations/{orgId}/users/{id}/revoke  [Api]
+# v2 RevokeOrganizationUserCommand.RevokeUsersAsync -> RevokeValidUsersAsync -> RevokeManyAsync
+PUT /organizations/{orgId}/users/revoke  [Api]
+PATCH /organizations/{orgId}/users/revoke  [Api]
+POST /public/members/{id}/revoke  [Api]
+# SelfRevokeOrganizationUserCommand -> RevokeAsync
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+# RestoreOrganizationUserCommand (v1) RestoreUserAsync / RestoreUsersAsync -> RestoreAsync / RestoreManyAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+# Scim: Put -> RestoreUserAsync / v2 RevokeUsersAsync; Patch -> PatchUserCommand.HandleActiveOperationAsync (restore / v1 revoke) and HandleExternalIdOperationAsync (ReplaceAsync)
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# RevokeNonCompliantOrganizationUserCommand <- v2 AdminRecoverAccountCommand.CheckPoliciesOnTwoFactorRemovalAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# RevokeNonCompliantOrganizationUserCommand <- UserService.CheckPoliciesOnTwoFactorRemovalAsync <- DisableTwoFactorProviderAsync
+DELETE /two-factor/authenticator  [Api]
+PUT /two-factor/disable  [Api]
+POST /two-factor/disable  [Api]
+PUT /organizations/{id}/two-factor/disable  [Api]
+POST /organizations/{id}/two-factor/disable  [Api]
+# ... <- UserService.RecoverTwoFactorAsync <- TwoFactorAuthenticationValidator.VerifyTwoFactorAsync <- BaseRequestValidator.ValidateTwoFactorAsync
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer]
+# RevokeNonCompliantOrganizationUserCommand <- SingleOrgPolicyEventHandler / TwoFactorAuthenticationPolicyEventHandler.RevokeNonCompliantUsersAsync <- SavePolicyCommand.SaveAsync
+#   (dispatched by policy type at runtime; listed for every SavePolicyCommand caller)
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /organizations/{orgId}/policies/{type}/vnext  [Api]
+PUT /public/policies/{type}  [Api]
+# SsoConfigService.SaveAsync -> SavePolicyCommand (SingleOrg)
+POST /organizations/{id:guid}/sso  [Api]
+# VerifyOrganizationDomainCommand -> EnableSingleOrganizationPolicyAsync -> SavePolicyCommand (SingleOrg)
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
+
+# --- Everything below is # via SQL (OrganizationUser write procs now write RevocationReason)
+# OrganizationUsersController: Invite -> OrganizationService.InviteUsersAsync -> CreateAsync(obj, collections) / CreateManyAsync
+POST /organizations/{orgId}/users/invite  [Api]
+# AcceptInit -> InitPendingOrganizationCommand -> BuildConfirmOwnerAction
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+# Accept -> AcceptOrgUserByEmailTokenAsync -> AcceptOrgUserAsync -> ReplaceAsync; OrganizationService.UpdateUserResetPasswordEnrollmentAsync -> ReplaceAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+# PutResetPasswordEnrollment -> UpdateUserResetPasswordEnrollmentAsync / AcceptOrgUserByOrgIdAsync -> ReplaceAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]
+# Confirm / BulkConfirm -> ConfirmOrganizationUserCommand.SaveChangesToDatabaseAsync -> ReplaceManyAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]
+POST /organizations/{orgId}/users/confirm  [Api]
+# Put -> UpdateOrganizationUserCommand.UpdateUserAsync -> ReplaceAsync(obj, collections)
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+# BulkEnableSecretsManagerAsync -> ReplaceManyAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# Public members Post -> OrganizationService.InviteUserAsync / InviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> CreateManyAsync
+POST /public/members  [Api]
+# Public import -> ImportOrganizationUsersAndGroupsCommand: UpdateExistingUsers (UpsertManyAsync) + AddNewUsers -> InviteUsersAsync
+POST /public/organization/import  [Api]
+# Sign-up: CloudOrganizationSignUpCommand.SignUpOrganizationAsync -> SignUpAsync -> CreateAsync
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# SelfHostedOrganizationSignUpCommand.SignUpAsync -> CreateAsync
+POST /organizations/licenses/self-hosted  [Api]
+# Billing OrganizationsController.TryGrantOwnerAccessToSecretsManagerAsync -> ReplaceAsync
+POST /organizations/{id:guid}/upgrade  [Api]
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# UpgradePremiumToOrganizationCommand.Run -> SaveOrganizationAsync -> CreateAsync
+POST /account/billing/vnext/upgrade  [Api]
+# ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# set-password: FinishSsoJitProvisionMasterPasswordCommand / SetInitialMasterPasswordCommandV1 -> AcceptOrgUserAsync -> ReplaceAsync
+POST /accounts/set-password  [Api]
+# set-key-connector-key: SetKeyConnectorKeyCommand / UserService.SetKeyConnectorKeyAsync -> AcceptOrgUserByOrgSsoIdAsync -> AcceptOrgUserAsync
+POST /accounts/set-key-connector-key  [Api]
+# Scim Post -> PostUserCommand -> OrganizationService.InviteUserAsync / InviteOrganizationUsersCommand.InviteScimOrganizationUserAsync
+POST /v2/{organizationId}/users  [Scim]
+# Sso ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> CreateAsync / ReplaceAsync
+GET /Account/ExternalCallback  [Sso]
+# Admin ToolsController.PromoteAdmin (POST) -> ReplaceAsync
+POST /Tools/PromoteAdmin  [Admin]
+# Admin ProvidersController.CreateOrganization (POST) -> ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync -> CreateAndInviteOwnerAsync -> CreateAsync
+POST /Providers/CreateOrganization  [Admin]

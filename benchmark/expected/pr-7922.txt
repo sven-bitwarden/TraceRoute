@@ -1,0 +1,15 @@
+# confidence: high — one private path in OrganizationDataOwnershipPolicyEventHandler; SavePolicyCommand is the only caller of IOnPolicyPostUpdateEvent handlers, and only two of its callers can save an OrganizationDataOwnership policy
+# Changed members: OrganizationDataOwnershipPolicyEventHandler.UpsertDefaultCollectionsForUsersAsync (org lookup via ability cache), OrganizationUsesMyItemsAsync (new);
+#   primary ctor swaps IOrganizationRepository for IOrganizationAbilityCacheService (dependency-only: reaches nothing by itself).
+# Path: ISavePolicyCommand.SaveAsync -> SavePolicyCommand.ExecutePostUpsertSideEffectAsync -> IOnPolicyPostUpdateEvent handler for the policy type
+#   (OrganizationDataOwnership) -> ExecutePostUpsertSideEffectAsync -> UpsertDefaultCollectionsForUsersAsync. Requires OrganizationModelOwnershipPolicyModel metadata,
+#   built only by PolicyDataValidator.ValidateAndDeserializeMetadata for PolicyType.OrganizationDataOwnership.
+
+# PoliciesController.Put -> SavePolicyRequest.ToSavePolicyModelAsync (metadata) -> SaveAsync
+PUT /organizations/{orgId}/policies/{type}  [Api]
+# Public PoliciesController.Put -> PolicyUpdateRequestModel.ToSavePolicyModel (metadata) -> SaveAsync
+PUT /public/policies/{type}  [Api]
+
+# Left out (keyed dispatch: constant policy types that never select this handler, and no metadata, so EmptyMetadataModel):
+#   VerifyOrganizationDomainCommand.EnableSingleOrganizationPolicyAsync (PolicyType.SingleOrg) and its domain-verification routes/job
+#   SsoConfigService.SaveAsync (SingleOrg, ResetPassword, RequireSso) and its SSO-config routes

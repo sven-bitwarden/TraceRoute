@@ -1,0 +1,66 @@
+# confidence: high — two changed members with fully enumerated users: the CipherMiniResponseModel(Cipher, ...) constructor (base of every cipher response model) and CiphersController's private Fido2 check
+# Changed members: CipherMiniResponseModel ctor (logic: field assignments moved before an early return for blob-encrypted data),
+#   CiphersController.ValidateClientVersionForFido2CredentialSupport (private), Cipher.IsDataBlobEncrypted (new; called only by the two changed members).
+# The ctor is reached through `new CipherMiniResponseModel`, and through `: base(...)` from CipherResponseModel, CipherDetailsResponseModel and
+#   CipherMiniDetailsResponseModel (all in CipherResponseModel.cs; no other subclasses in src). Wrappers that build them: EmergencyAccessViewResponseModel,
+#   OrganizationExportResponseModel, SyncResponseModel, DeleteAttachmentResponseModel, AttachmentUploadDataResponseModel, OptionalCipherDetailsResponseModel.
+# Routes below are tagged: (ctor) = reached via the response-model constructor, (fido2) = calls ValidateClientVersionForFido2CredentialSupport.
+
+# --- CiphersController [Route("ciphers")] ---
+GET /ciphers/{id}  [Api]
+# (ctor) CipherMiniDetailsResponseModel
+GET /ciphers/{id}/admin  [Api]
+GET /ciphers/{id}/details  [Api]
+# obsolete alias -> GetDetails
+GET /ciphers/{id}/full-details  [Api]
+GET /ciphers  [Api]
+POST /ciphers  [Api]
+# PostCreate -> Get (ctor)
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+# (fido2 + ctor)
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]
+GET /ciphers/organization-details  [Api]
+GET /ciphers/organization-details/assigned  [Api]
+PUT /ciphers/{id}/partial  [Api]
+POST /ciphers/{id}/partial  [Api]
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+# OptionalCipherDetailsResponseModel.Cipher = new CipherDetailsResponseModel (ctor)
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+PUT /ciphers/{id}/archive  [Api]
+PUT /ciphers/archive  [Api]
+PUT /ciphers/{id}/unarchive  [Api]
+PUT /ciphers/unarchive  [Api]
+PUT /ciphers/{id}/restore  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+PUT /ciphers/restore  [Api]
+PUT /ciphers/restore-admin  [Api]
+# PutShareMany: (fido2 + ctor)
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+# AttachmentUploadDataResponseModel.CipherResponse / CipherMiniResponse (ctor)
+POST /ciphers/{id}/attachment/v2  [Api]
+POST /ciphers/{id}/attachment  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+# DeleteAttachmentResponseModel.Cipher = new CipherMiniResponseModel (ctor)
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+
+# --- other controllers, via wrapper response models (ctor) ---
+# EmergencyAccessController.ViewCiphers -> EmergencyAccessViewResponseModel -> new CipherResponseModel
+POST /emergency-access/{id}/view  [Api]
+# OrganizationExportController.Export -> OrganizationExportResponseModel -> new CipherMiniDetailsResponseModel
+GET /organizations/{organizationId}/export  [Api]
+# SyncController.Get -> SyncResponseModel -> new CipherDetailsResponseModel
+GET /sync  [Api]
+
+# Not reached: RenewFileUploadUrl builds AttachmentUploadDataResponseModel without a cipher model.

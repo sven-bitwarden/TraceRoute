@@ -1,0 +1,17 @@
+# confidence: high — new scaffold minimal-API group (handler bodies throw NotImplementedException, still reachable), mapped by PamEndpointsExtensions.MapPamEndpoints (Api Startup.Configure); nothing else changed
+# Changed members: AccessRequestEndpoints.MapAccessRequestEndpoints (new), AccessRequestEndpointsHandler (new, all methods), PamEndpointsExtensions.MapPamEndpoints (maps /access-requests),
+#   new models AccessDecisionRequestModel (bound by decision), AccessRequestDetailsResponseModel / AccessRequestDecisionResponseModel / AccessLeaseResponseModel, enums
+#   AccessDecisionVerdict / AccessLeaseStatus / AccessRequestStatus / DeciderKind; Pam AddPamServices: AddScoped<AccessRequestEndpointsHandler> (new service, reaches only the new routes).
+# The existing groups' routes are unchanged (MapPamEndpoints only adds a line); the test change is test-only.
+
+# /access-requests (MapGroup("/access-requests").WithPamDefaults().MapAccessRequestEndpoints())
+minimal-api GET /access-requests/inbox  [Api]
+minimal-api GET /access-requests/history  [Api]
+minimal-api GET /access-requests/mine  [Api]
+minimal-api GET /access-requests/{id:guid}  [Api]
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]  # changed: maps the new group; served by Api (Startup.Configure)

@@ -1,0 +1,20 @@
+# confidence: high — two private methods with short, fully enumerated caller chains (IPriceIncreaseScheduler has one implementation; IStripeEventProcessor's only callers are the two Billing controllers)
+# Changed members: PriceIncreaseScheduler.ResolvePhase2ForPremiumAsync, ResolvePhase2ForFamiliesAsync (private; null period end check, phase 2 EndDate);
+#   GetBitwardenSubscriptionQuery.GetSchedulePhase2DiscountAsync (private; skips a phase 2 that has already started).
+
+# --- PriceIncreaseScheduler: ResolvePhase2For*Async <- ResolvePhase2Async <- (a) Schedule, (b) IPriceIncreaseScheduler.ResolvePhase2Async callers
+# (a) Schedule <- SubscriptionUpdatedHandler.RemovePendingCancellationAsync <- HandleAsync; UpcomingInvoiceHandler.AlignOrganizationSubscriptionConcernsAsync
+#     and AlignPremiumUsersSubscriptionConcernsAsync <- HandleAsync; both handlers <- StripeEventProcessor.ProcessEventAsync <- StripeController.PostWebhook / RecoveryController.ProcessEventsAsync
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+# (b) ResolvePhase2Async <- ReinstateSubscriptionCommand.Run (IReinstateSubscriptionCommand) <- Api Billing controllers
+# AccountsController.PostReinstateAsync
+POST /accounts/reinstate-premium  [Api]
+# OrganizationsController.PostReinstate
+POST /organizations/{id:guid}/reinstate  [Api]
+# AccountBillingVNextController.ReinstateSubscriptionAsync
+POST /account/billing/vnext/subscription/reinstate  [Api]
+# (other IPriceIncreaseScheduler callers use only Release, which is unchanged: SubscriberService, UpgradePremiumToOrganizationCommand, SetUpSponsorshipCommand)
+
+# --- GetBitwardenSubscriptionQuery.GetSchedulePhase2DiscountAsync <- GetPremiumCartAsync <- Run (IGetBitwardenSubscriptionQuery) <- AccountBillingVNextController.GetSubscriptionAsync
+GET /account/billing/vnext/subscription  [Api]

@@ -1,0 +1,6 @@
+# confidence: high — one query method and its response record; IGetOrganizationWarningsQuery has a single caller (git grep at SHA)
+# Changed members: GetOrganizationWarningsQuery.Run (sets ScheduledPriceIncrease), GetScheduledPriceIncreaseWarningAsync (new, private), primary ctor (+3 dependencies only: reaches nothing by itself),
+#   OrganizationWarnings.ScheduledPriceIncrease + ScheduledPriceIncreaseWarning (new, serialized in the response).
+
+# OrganizationBillingVNextController.GetWarningsAsync -> IGetOrganizationWarningsQuery.Run; returns OrganizationWarnings (serialization)
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]

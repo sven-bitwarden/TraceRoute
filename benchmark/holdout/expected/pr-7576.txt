@@ -1,0 +1,12 @@
+# confidence: high — Seeder-only: organization collection-management overrides (OrganizationOverrides) threaded from CLI args/presets through the recipe pipeline into CreateOrganizationStep, and PlanFeatures.Apply no longer sets those defaults.
+# Changed members:
+#   PlanFeatures.Apply (defaults removed) and new ApplyOrganizationOverrides; OrganizationSeeder.Create calls Apply
+#   CreateOrganizationStep (ctor/FromFixture/FromParams/Execute), RecipeBuilderExtensions.UseOrganization/CreateOrganization, PresetLoader.BuildRecipe/ToOverrides,
+#   RecipeOrchestrator.Execute(OrganizationVaultOptions), OrganizationVaultOptions.Overrides, SeedPresetOrganization settings, OrganizationArgs (CLI options)
+# Paths:
+#   OrganizationCommand -> OrganizationRecipe.Seed(options) -> RecipeOrchestrator.Execute -> CreateOrganizationStep -> OrganizationSeeder.Create -> PlanFeatures.Apply
+#   PresetCommand -> OrganizationRecipe.Seed(preset) -> PresetLoader.BuildRecipe -> UseOrganization/CreateOrganization -> CreateOrganizationStep
+#   IndividualCommand's path (Execute(IndividualUserOptions)) creates no organization; OrganizationWithUsersRecipe (the other OrganizationSeeder.Create caller) has no production caller,
+#   and no SeederApi scene uses PlanFeatures or CreateOrganizationStep at this commit.
+entry OrganizationCommand.ExecuteAsync  [CLI]
+entry PresetCommand.ExecuteAsync  [CLI]

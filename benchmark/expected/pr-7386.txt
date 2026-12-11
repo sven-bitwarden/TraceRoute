@@ -1,0 +1,44 @@
+# confidence: high — four changed entry methods with a handful of callers each; walk checked by hand (receiver-name matches like providerOrganizationRepository / deleteCommand.DeleteAsync excluded)
+# Changed members (non-test):
+#   OrganizationDeleteCommand.DeleteAsync (now deletes the org's Send files); ctor only adds a dependency.
+#   UserService.DeleteAsync(User) (deletes the user's Send files, also before deleting a sole-owned org); DeleteAsync(User, token) calls it. ctor dependency-only.
+#   NonAnonymousSendCommand.DeleteSendAsync (deletes the file first, tolerates bad data).
+#   AzureSendFileStorageService / LocalSendStorageService.DeleteFilesForOrganizationAsync / DeleteFilesForUserAsync (now enumerate Sends): called only from the two above.
+#   ISendRepository + Dapper/EF SendRepository: new GetManyByOrganizationIdAsync / GetManyFileSends*Async + new procs: used only by the storage services.
+#   EF OrganizationRepository.DeleteAsync (deletes the org's Sends) and SQL Organization_DeleteById (via the {Table}_DeleteById template of Repository<Organization>.DeleteAsync).
+#   Core.csproj adds Azure.Storage.Blobs.Batch (used by the Azure storage service above). Migrator scripts mirror src/Sql. .github/renovate.json5: tooling.
+
+# --- OrganizationDeleteCommand.DeleteAsync ---
+DELETE /organizations/{id}  [Api]
+POST /organizations/{id}/delete  [Api]
+POST /organizations/{id}/delete-recover-token  [Api]
+
+# --- UserService.DeleteAsync(User) / DeleteAsync(User, token) ---
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]
+POST /accounts/delete-recover-token  [Api]
+
+# --- NonAnonymousSendCommand.DeleteSendAsync (also via ConfirmFileSize / UploadFileToExistingSendAsync when the size check fails) ---
+DELETE /sends/{id}  [Api]
+POST /sends/file/validate/azure  [Api]
+POST /sends/{id}/file/{fileId}  [Api]
+entry DeleteSendsJob.ExecuteJobAsync  [Quartz job]
+
+# --- IOrganizationRepository.DeleteAsync (Organization_DeleteById / EF override) ---
+# Admin OrganizationsController.Delete
+POST /Organizations/Delete  [Admin]
+# sign-up rollbacks: CloudOrganizationSignUpCommand.SignUpOrganizationAsync
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# ProviderClientOrganizationSignUpCommand <- ProviderService.CreateOrganizationAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# ResellerClientOrganizationSignUpCommand <- Admin ProvidersController.CreateOrganization (POST)
+POST /Providers/CreateOrganization  [Admin]
+# SelfHostedOrganizationSignUpCommand.SignUpAsync
+POST /organizations/licenses/self-hosted  [Api]
+# SeederApi DestroySceneCommand / DestroyBatchScenesCommand
+DELETE /seed  [SeederApi]
+DELETE /seed/batch  [SeederApi]
+DELETE /seed/{playId}  [SeederApi]
+entry DeleteOldPlayDataJob.ExecuteJobAsync  [Quartz job]

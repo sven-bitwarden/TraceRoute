@@ -1,0 +1,13 @@
+# confidence: high — small host-level change: two version endpoints swapped for the SDK's MapVersionEndpoint minimal API, plus UseBitwardenSdk in EventsProcessor
+# Changed members: Events InfoController.GetVersion (removed, GET ~/version); Events Startup.Configure (MapVersionEndpoint added);
+#   EventsProcessor Startup.Configure (inline MapGet("/version") replaced by MapVersionEndpoint); EventsProcessor Program.Main (.UseBitwardenSdk()).
+
+# --- Events: removed controller action (as of SHA^), now served by the SDK minimal API mapped in Startup.Configure ---
+GET /version  [Events]
+minimal-api GET /version  [Events]
+entry Startup.Configure  [startup, Events]
+
+# --- EventsProcessor: inline /version minimal API replaced by MapVersionEndpoint; Program.Main registers the SDK (IBitwardenEnvironment) ---
+minimal-api GET /version  [EventsProcessor]
+entry Startup.Configure  [startup, EventsProcessor]
+entry Program.Main  [startup, EventsProcessor]

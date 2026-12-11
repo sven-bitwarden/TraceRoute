@@ -1,0 +1,9 @@
+# confidence: high — dev-only Seeder change; every changed member runs only in the preset recipe path (PresetLoader -> RecipeBuilder steps), whose only entry is the SeederUtility preset command (git grep at SHA)
+# Changed members: SizeHistogram.Draw (refactor; same draws), Quantiles (new), LogUniform (takes u); DefaultCollectionSizing (new enum); SeedPresetDefaultCollections.Sizing / TargetActiveItems (new, deserialized from preset JSON);
+#   PresetLoader (passes Sizing), PresetValidator.Validate (sizing name check), RecipeBuilderExtensions.AddDefaultCollections (+sizing), CreateDefaultCollectionsStep (ctor +sizing, quantile/target sizing logic).
+#   Preset JSON fixtures, schema and docs are data/docs.
+# Paths: CreateDefaultCollectionsStep <- AddDefaultCollections <- PresetLoader; SizeHistogram.Draw <- CreateShapedCollectionsStep / CreateShapedGroupsStep <- AddShaped* <- PresetLoader;
+#   PresetLoader.RegisterRecipe <- RecipeOrchestrator.ExecuteAsync(presetName, ...) <- OrganizationRecipe / IndividualUserRecipe .SeedAsync(presetName...) <- PresetCommand only.
+#   IndividualCommand / OrganizationCommand use the options overloads, which add none of these steps. SeederApi does not use the recipe pipeline.
+
+entry PresetCommand.ExecuteAsync  [CLI]

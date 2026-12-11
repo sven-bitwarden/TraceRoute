@@ -1,0 +1,8 @@
+# confidence: high — the change is confined to Sso AccountController.ExternalCallback and the private helper only it calls; the new exception and URL builder are used only there (git grep at SHA)
+# Changed members: AccountController.ExternalCallback (catches SsoAuthnRequiresInviteAcceptanceException, signs out the external cookie, redirects),
+#   AccountController.CreateUserAndOrgUserConditionallyAsync (private; throws the new exception for invited users instead of Exception with an i18n message),
+#   SsoAuthnRequiresInviteAcceptanceException (new), SsoRedirectUrlBuilder (new: BuildLoginRedirectUrl, ErrorCodes).
+#   SharedResources.en.resx: removes AcceptInviteBeforeUsingSSO, whose only reader was the removed line in CreateUserAndOrgUserConditionallyAsync.
+
+# AccountController has no route attributes: conventional /{controller}/{action}
+GET /Account/ExternalCallback  [Sso]

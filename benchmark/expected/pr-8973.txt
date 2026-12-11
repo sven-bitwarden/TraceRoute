@@ -1,0 +1,5 @@
+# confidence: high — dev-only Seeder addition: a new scene, registered by AddScenes' scanning as a keyed IScene, run only by SeederApi's SceneExecutor (git grep at SHA)
+# Changed members: UserAuthRequestScene (new; SeedAsync, Request/Result), AuthRequestSeeder.CreatePending (new, used only by the scene). regression.md: docs.
+# Scanned registration: UserAuthRequestScene reaches what calls IScene, i.e. SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> GetKeyedService<IScene>(templateName).
+
+POST /seed  [SeederApi]  # dev-only

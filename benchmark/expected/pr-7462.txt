@@ -1,0 +1,8 @@
+# confidence: high — one request model, one command, one action; all enumerated by grep at 94fd9af1f5
+# Changed members: PremiumCloudHostedSubscriptionRequest.FromMarketing (new, [MarketingInitiativeValidation]) + ToDomain;
+#   PremiumSubscriptionPurchase.FromMarketing (new); StripeConstants.MetadataKeys.TrialInitiationPath (new const);
+#   CreatePremiumCloudHostedSubscriptionCommand.Run (passes FromMarketing) and private CreateSubscriptionAsync (new parameter, new metadata).
+
+# AccountBillingVNextController.CreateSubscriptionAsync binds PremiumCloudHostedSubscriptionRequest (model binding/validation),
+#   calls ToDomain, then ICreatePremiumCloudHostedSubscriptionCommand.Run -> CreateSubscriptionAsync
+POST /account/billing/vnext/subscription  [Api]

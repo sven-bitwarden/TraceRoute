@@ -1,0 +1,72 @@
+# confidence: medium — one changed command, but it is the shared Stripe subscription updater for organizations, so the caller tree is wide;
+#   every caller of IUpdateOrganizationSubscriptionCommand.Run was enumerated by git grep at cd22c6c2ab and walked up to routes
+# Changed members (all in UpdateOrganizationSubscriptionCommand): Run (the schedule branch, inside its HandleAsync lambda), ResolvePhasePlansAsync,
+#   BuildUpdatedPhases, IsPostMigrationPhase (private helpers only Run reaches).
+# Run's callers: BillingHelpers.AdjustStorageAsync, OrganizationService (private AdjustSeatsAsync), BulkUpdateOrganizationSubscriptionsCommand,
+#   AddSecretsManagerSubscriptionCommand.RunAsync, UpgradeOrganizationPlanVNextCommand.Run, SetUpSponsorshipCommand.SetUpSponsorshipAsync,
+#   UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync (FinalizeSubscriptionAdjustmentAsync).
+# Runtime feature flags decide some of these paths; static over-approximation lists them all.
+
+# --- Api Billing OrganizationsController [Route("organizations")]
+# UpgradeOrganizationPlanCommand.UpgradePlanAsync -> IUpgradeOrganizationPlanVNextCommand.Run -> Run
+POST /organizations/{id:guid}/upgrade  [Api]
+# UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync; also AdjustOrganizationSeatsForSmTrialAsync -> OrganizationService.UpdateSubscription
+POST /organizations/{id}/sm-subscription  [Api]
+# OrganizationService.UpdateSubscription -> AdjustSeatsAsync (private) -> Run
+POST /organizations/{id:guid}/subscription  [Api]
+# AddSecretsManagerSubscriptionCommand.RunAsync -> Run
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+# OrganizationService.AdjustSeatsAsync(Guid) -> AdjustSeatsAsync (private) -> Run
+POST /organizations/{id:guid}/seat  [Api]
+
+# --- Api AdminConsole OrganizationsController: OrganizationService.AdjustStorageAsync -> BillingHelpers.AdjustStorageAsync -> Run
+POST /organizations/{id}/storage  [Api]
+
+# --- Public API OrganizationController (Billing): UpdatePasswordManagerAsync (UpdateSubscription, AdjustStorageAsync) and UpdateSecretsManagerAsync
+PUT /public/organization/subscription  [Api]
+
+# --- Sponsorship: SetUpSponsorshipCommand.SetUpSponsorshipAsync <- OrganizationSponsorshipsController.RedeemSponsorship
+POST /organization/sponsorship/redeem  [Api]
+# CreateSponsorshipCommand.CreateSponsorshipAsync -> OrganizationService.AutoAddSeatsAsync -> AdjustSeatsAsync (private) -> Run
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+
+# --- Invites: OrganizationService.InviteUsersAsync -> SaveUsersSendInvitesAsync -> AutoAddSeatsAsync / AdjustSeatsAsync (revert)
+#     and UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+POST /organizations/{orgId}/users/invite  [Api]
+POST /public/organization/import  [Api]
+# ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# InviteOrganizationUsersCommand.InviteOrganizationUsersAsync -> AdjustSecretsManagerSeatsAsync / RevertSecretsManagerChangesAsync -> UpdateSubscriptionAsync
+#   <- InviteImportedOrganizationUsersAsync <- Public MembersController.Post
+POST /public/members  [Api]
+#   <- InviteScimOrganizationUserAsync <- Scim PostUserCommand (also OrganizationService.InviteUserAsync on the flag-off path)
+POST /v2/{organizationId}/users  [Scim]
+
+# --- Secrets Manager seat updates: UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+# OrganizationUsersController.BulkEnableSecretsManagerAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# UpdateOrganizationUserCommand.UpdateUserAsync <- OrganizationUsersController.Put, Public MembersController.Put
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+# ServiceAccountsController.CreateAsync
+POST /organizations/{organizationId}/service-accounts  [Api]
+
+# --- Seat autoscaling: OrganizationService.AutoAddSeatsAsync -> AdjustSeatsAsync (private) -> Run
+# AcceptOrganizationInviteLinkCommand.AcceptAsync / ConfirmOrganizationInviteLinkCommand.ConfirmAsync -> TryExpandSeatsAsync
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+# RestoreOrganizationUserCommand (v1) RestoreUserAsync / RestoreUsersAsync -> RepositoryRestoreUserAsync / AutoAddSeatsAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+# Scim PatchUserCommand.HandleActiveOperationAsync -> RestoreUserAsync
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> AutoAddSeatsAsync / AdjustSeatsAsync(Guid)
+GET /Account/ExternalCallback  [Sso]
+
+# --- Job: OrganizationSubscriptionUpdateJob -> IBulkUpdateOrganizationSubscriptionsCommand.BulkUpdateOrganizationSubscriptionsAsync -> Run
+entry OrganizationSubscriptionUpdateJob.ExecuteJobAsync  [Quartz job]

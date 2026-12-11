@@ -1,0 +1,16 @@
+# confidence: high — rename of VNextSavePolicyCommand to SavePolicyCommand, removal of the deprecated ISavePolicyCommand/IPolicyValidator/IPostSavePolicySideEffect path, and the policy validators folded into event handlers; everything runs only from ISavePolicyCommand.SaveAsync, whose four callers changed with it.
+# Changed members:
+#   SavePolicyCommand (was VNextSavePolicyCommand).SaveAsync and helpers; ISavePolicyCommand now the vNext contract
+#   Policy event handlers (SingleOrg, RequireSso, ResetPassword, TwoFactorAuthentication, FreeFamiliesForEnterprise, BlockClaimedDomainAccountCreation,
+#     OrganizationDataOwnership, AutomaticUserConfirmation, MaximumVaultTimeout, OrganizationUserNotification, UriMatchDefault, Organization*):
+#     ValidateAsync/side-effect methods now take SavePolicyModel; reached only through IPolicyEventHandlerFactory in SavePolicyCommand
+#   Callers: Api PoliciesController.PutVNext (and Put, which calls it), Public PoliciesController.Put, VerifyOrganizationDomainCommand.EnableSingleOrganizationPolicyAsync,
+#     SsoConfigService.SaveAsync
+#   Removed IPolicyValidator / IPostSavePolicySideEffect / old SavePolicyCommand and their registrations: their only consumer was the removed command.
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /organizations/{orgId}/policies/{type}/vnext  [Api]
+PUT /public/policies/{type}  [Api]
+POST /organizations/{id:guid}/sso  [Api]
+# VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync / SystemVerifyOrganizationDomainAsync -> EnableSingleOrganizationPolicyAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]

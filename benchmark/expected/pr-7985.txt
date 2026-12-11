@@ -1,0 +1,15 @@
+# confidence: high — authorization changes; the new requirement decorates one action, the refactored create check runs only for BulkCollectionOperations.Create, the removed GroupAuthorizationHandler was dead at eeb1c26d97^
+# Changed members: GroupsController.GetOrganizationGroups ([Authorize<MemberOrProviderRequirement>] -> [Authorize<OrganizationCollectionManagementAccessRequirement>]);
+#   OrganizationCollectionManagementAccessRequirement + OrganizationCollectionManagementAccessHandler (new; registered in AddAdminConsoleAuthorizationHandlers in place of GroupAuthorizationHandler);
+#   CollectionPermissions.CanCreate (new); BulkCollectionAuthorizationHandler.CanCreateAsync (now delegates to CollectionPermissions.CanCreate);
+#   GroupAuthorizationHandler, GroupOperations/GroupOperationRequirement, OrganizationUserUserMiniDetailsOperations (removed; nothing built or read those requirements at eeb1c26d97^, so the handler never acted);
+#   OrganizationUsersController: doc comment only.
+
+# attribute: [Authorize<OrganizationCollectionManagementAccessRequirement>] -> OrganizationCollectionManagementAccessHandler.HandleRequirementAsync -> CollectionPermissions.CanCreate
+GET /organizations/{orgId}/groups  [Api]
+
+# AuthorizeAsync(..., BulkCollectionOperations.Create) -> BulkCollectionAuthorizationHandler.HandleRequirementAsync -> CanCreateAsync -> CollectionPermissions.CanCreate
+# CollectionsController.Post
+POST /organizations/{orgId}/collections  [Api]
+# ImportCiphersController.PostImportOrganization -> CheckOrgImportPermissionAsync
+POST /ciphers/import-organization  [Api]

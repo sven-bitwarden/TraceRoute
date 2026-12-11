@@ -1,0 +1,11 @@
+# confidence: high — three small refactors, each with one or two grepped callers
+# Changed members: OrganizationExportController.Export (parallel reads, ExportManagedCollections authorized only when needed);
+#   OrganizationCiphersQuery.GetAllOrganizationCiphers (parallel reads; also called by GetOrganizationCiphersByCollectionIds);
+#   ImportCiphersCommand.ImportIntoOrganizationalVaultAsync (collection ids as a HashSet)
+
+# OrganizationExportController.Export (also -> GetOrganizationCiphersByCollectionIds -> GetAllOrganizationCiphers for managed exports)
+GET /organizations/{organizationId}/export  [Api]
+# CiphersController.GetOrganizationCiphers -> IOrganizationCiphersQuery.GetAllOrganizationCiphers (includeMemberItems path)
+GET /ciphers/organization-details  [Api]
+# ImportCiphersController.PostImportOrganization -> IImportCiphersCommand.ImportIntoOrganizationalVaultAsync
+POST /ciphers/import-organization  [Api]

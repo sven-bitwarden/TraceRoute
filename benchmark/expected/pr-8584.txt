@@ -1,0 +1,13 @@
+# confidence: medium — a large PR that is almost entirely new, uncalled persistence code (PAM rotation domain, repositories, schema); the one existing member with changed behaviour is
+#   EF AccessLeaseRepository.CreateFromApprovedRequestAsync (retry loop moved into the new SerializableRetry helper)
+# Changed members: new PAM entities/enums/models (Pam.Domain), IPamAccessConnectorRepository / IPamRotationConfigRepository / IPamRotationJobRepository / IPamTargetSystemRepository and their Dapper + EF
+#   implementations and DI registrations, EF models + DatabaseContext DbSets/OnModelCreating for the new entities, SerializableRetry (new), CipherDatabaseContextExtensions.CipherUpdateDataAsync (new),
+#   CipherDataUpdateResult (new); IAccessLeaseRepository.ExpireDueAsync + Dapper/EF implementations (new); EF AccessLeaseRepository.CreateFromApprovedRequestAsync (refactored onto SerializableRetry),
+#   IsSerializationFailure / MaxMintAttempts (removed, moved); existing PAM enums: doc comments only; all src/Sql files are new (tables, views, procedures, incl. ApiKey_ReadById and Cipher_UpdateData).
+# Dead code at 07aeab1830 (no production callers): the four new repositories (only registered), ExpireDueAsync, CipherUpdateDataAsync. New DI registrations reach only those.
+#   New procedures are named only by the new repositories; ApiKey_ReadById matches Repository<ApiKey>.GetByIdAsync's {Table}_ReadById template, but nothing calls GetByIdAsync on an ApiKey repository (via SQL: nothing).
+#   New entities' DbSets are read only by the new EF repositories.
+
+# EF AccessLeaseRepository.CreateFromApprovedRequestAsync -> SerializableRetry.RunAsync <- ActivateAccessRequestCommand.ActivateAsync <- AccessRequestEndpointsHandler.Activate
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]

@@ -1,0 +1,15 @@
+# confidence: high — one call chain: Sso SsoAuthenticationMiddleware.Invoke -> Saml2OptionsExtensions.CouldHandleAsync -> (new) NotifyWhenRsa15Deprecated -> inspector/notifier/command; no controller action calls any changed member
+# Changed members: Saml2OptionsExtensions.CouldHandleAsync (calls NotifyWhenRsa15Deprecated instead of recording a metric), NotifyWhenRsa15Deprecated (new);
+#   Saml2EncryptedAssertionInspector.UsesRsa15KeyTransport (replaces TryRecordUnsupportedKeyTransportAlgorithms), ReadEnvelopeKeyEncryptionAlgorithms (new),
+#   ReadKeyEncryptionAlgorithms / ReadAlgorithm (was ClassifyAlgorithm); Saml2AssertionMetrics (removed, with its TryAddSingleton in Sso Startup.ConfigureServices);
+#   ISaml2Rsa15DeprecationNotifier / Saml2Rsa15DeprecationNotifier (new), ISaml2Rsa15DeprecationNoticeCommand / Saml2Rsa15DeprecationNoticeCommand (new, Core),
+#   Saml2Rsa15DeprecationMailView/Mail + .hbs templates (new, used only by the command); Sso ServiceCollectionExtensions (registrations for the two new services);
+#   ISsoSettings/GlobalSettings.SsoSettings.Rsa15DeprecationEmailCooldownInDays (new; read only by NotifyWhenRsa15Deprecated and the command). .mjml source is not code.
+# DI: the removed Saml2AssertionMetrics registration reaches what resolved it at SHA^ (the inspector, under the middleware); the added registrations are
+#   for new services whose only caller is NotifyWhenRsa15Deprecated, so no startup entry.
+
+# --- Sso middleware (runs on every Sso request; the changed code runs only for SAML schemes, on POSTs to the ACS under /saml2/{scheme}) ---
+entry SsoAuthenticationMiddleware.Invoke  [middleware]
+
+# Not controller routes: the Sustainsys.Saml2 handler endpoints (/saml2/{scheme}/Acs) are served from inside SsoAuthenticationMiddleware.Invoke.
+#   The background email send (Task.Run in Saml2Rsa15DeprecationNotifier.TryQueue) is not a separate entry point.

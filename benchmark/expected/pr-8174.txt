@@ -1,0 +1,13 @@
+# confidence: high — the change is confined to the two key-rotation actions, their request models, the account-recovery rotation validator and RotateUserAccountKeysCommand (git grep at SHA)
+# Changed members: OrganizationUserRotationValidator.ValidateAsync (new input type OrganizationAccountRecoveryRotationData, V1->V2 upgrade handling),
+#   OrganizationAccountRecoveryRotationData / OrganizationUserAccountRecoveryRequestModel (new), CommonUnlockDataRequestModel / UnlockDataRequestModel .OrganizationAccountRecoveryUnlockData (type changed; model binding),
+#   ResetPasswordWithOrgIdRequestModel (removed; at SHA^ used only by those two models, the validator and Api Startup),
+#   AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync / ToBaseDataModelAsync (build the new validator input), ctor/field (validator type swap: dependency-only),
+#   Api Startup.ConfigureServices: AddScoped<IRotationValidator<OrganizationAccountRecoveryRotationData, ...>, OrganizationUserRotationValidator> (registration: reaches the validator's callers, the two actions below),
+#   RotateUserAccountKeysCommand.UpdateAccountKeysAsync / BaseRotateUserAccountKeysAsync (use User.HasV2KeyShape instead of the removed private IsV2EncryptionUser).
+# User.HasV2KeyShape: private -> public only (body unchanged), no behaviour change; its new callers are the changed members above.
+
+# PasswordChangeAndRotateUserAccountKeysAsync: binds RotateUserAccountKeysAndDataRequestModel.AccountUnlockData (UnlockDataRequestModel), calls the validator and the command
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# RotateUserKeysAsync: binds RotateUserKeysRequestModel.UnlockData (CommonUnlockDataRequestModel), ToBaseDataModelAsync -> validator; command's Master/Tde/KeyConnector rotations -> BaseRotateUserAccountKeysAsync
+POST /accounts/key-management/rotate-user-keys  [Api]

@@ -312,3 +312,104 @@
 7427	a42eb6c31b	PM-22228 Added Phishing events (#7427)
 7999	3a88797650	[PM-38749] Add endpoint to update SupportsConfirmation and inviteBlob (#7999)
 7816	12bf230ad4	[PM-39129] Add UsePam organization capability (#7816)
+# draw 14: 100 PRs merged 2026-04-01 to 2026-12-11 not drawn before, draw.py seed 20261218 (PRs 51-150 of the draw), blind
+8766	939a66c743	[PM-39770] refactor: Extract mail delivery into MailDelivery library (#8766)
+8035	cd22c6c2ab	[PM-40537] fix: Only rewrite Stripe schedules for plan-migration organizations (
+7735	9b3e01e09c	[PM-38224] Add claimed domain functionality to seeder (#7735)
+7951	ddcbd36f4a	[PM-40245] Add google favicon API to icon service lookups (#7951)
+8681	2cf6d8ebf5	[PM-45476] fix: Reject Privileged Controls organizations when attaching to a pro
+9120	f02e603b72	[QA-2832] feat: Add PAM access request seeder scenes (#9120)
+8406	5036ace5ab	[PM-16095] Fix up messages for Teams error messages for seat counts (#8406)
+8131	3a6dc3b08b	fix copy (#8131)
+8092	f5e940c0c1	Add KeyProtectionPolicy env var for FIPS services (#8092)
+9168	174a1e90a1	[PM-48050] Accept COSE UnsignedSharedKey in EncryptedString Attribute (#9168)
+7113	7e02832672	[PM-31885] Consolidate all Send policies to a single policy (#7113)
+8526	673dc79bea	[PM-43246] feat: accept Privileged Controls in the trial verification email (#85
+7462	94fd9af1f5	[PM-32853] Add Trial Initiation Metadata for Marketing or Product (#7462)
+8299	1fc6913c9d	[PM-42891] - Add route param enforcement. (#8299)
+7661	eacafaecfe	[PM-33951] feat(admin-console): Add bulk confirmation and pending auto-confirmat
+7659	970cacdc29	[PM-38273] feat(admin-console): Add InjectOrganizationAttribute and Organization
+9174	c4226af49c	[PM-48106] feat: Add the new cipher types to the named type mixes (#9174)
+7692	a2e4b8d8cc	Auth/PM-32102 - (1) Create ConvertUserToKeyConnectorCommand  (2) Remove salt and
+7667	e10eb5e0fb	PM-37727: Fix exceptions when serialzing blob-encrypted ciphers (#7667)
+8382	235a5783cd	PM-45357 - PM-45358 -  Introduce CurrentUser library & adopt it in FoldersContro
+8818	59e03bec2b	[PAM-639] PAM: Seeder scenes for access connector end-to-end tests (#8818)
+8540	4f51a9d374	[PM-40106] feat: Read Privileged Controls pricing and seat minimums from the pri
+7987	f07a3145b7	Seeder/add parameterized org seeding (#7987)
+9056	8d356603bd	Switching user confirmation (non-sso) code over to the factory methods. Added cr
+7375	1fac799e3d	fix(billing): display schedule phase 2 discount on premium subscription page (#7
+7734	2ed2ab6413	[PM-38165] Improve Data Protection error handling and constrain plaintext input 
+8208	9c449fd616	[PM-39925] feat: scaffold the Bit.Subscription.* and Bit.Invoicing libraries for
+8637	0f02a03b33	[PM-45192] chore: Move Infrastructure provider code to Providers/ (#8637)
+8105	75b515851b	[PM-41259] Scaffold PAM cipher-lease endpoints (#8105)
+7855	f71b1046d3	[PM-33402] Remove Feature-Flagged Logic: pm-33398-refactor-members-invite-org-us
+8267	6ba6612fbd	[PM-42319] - Add Inject Collection (#8267)
+9150	461b8142b1	[PM-48538] fix: Unblock member management and reseller organization creation wit
+8606	d4d1ffc459	(B4b) [PAM-291] Access Connectors: token issuance (#8606)
+7529	cdfb54e71b	Implement feature flag for fetching new policies and organization details in Syn
+9032	cc3ec2b76d	[PM-47811] refactor: Return only report fields from the collections access endpo
+8336	2fe59bfbba	Resolve Item-Scoped Discounts for Subscription Preview (#8336)
+8658	0850efddd1	[PM-45359] refactor: read user id through ICurrentUserContext in org authz handl
+8337	2294b786bc	[PM-39927] Subscription preview fixes (#8337)
+7804	9e0c5d4f0c	Auth/PM-38811 - KM - Update RotateUserAccountKeysCommand to use MasterPasswordSe
+8607	16bb178f09	(A9) [PAM-193] Access Connectors: API (#8607)
+7983	ad319f07aa	[PM-40336] Access Rules: API (#7983)
+8150	550a16bd1a	QA-2270: add OrganizationGroupScene to the seeder (#8150)
+8819	d3a8a10904	[QA-2865] - Seed OIDC_SSO_TDE_Org (#8819)
+8348	f78e03f796	[PM-42560] fix: Gate billing exception detail behind IsDevelopment (#8348)
+8652	a8a354bef2	[PM-45333] Add event logging to item-type Sends (#8652)
+8174	f6e6dc0397	Let the organization rotate the account recovery key (#8174)
+7628	59ded309df	feat(kdf-settings-validator): Enforce salt cannot be empty string. (#7628)
+7408	c04ee9c0a9	fix(billing): handle cross-product Phase 2 price overlay for Families 2019 (#740
+8175	ef0a8e9010	QA-2279: add OrganizationEventScene to the seeder (#8175)
+8002	643e3aa631	[PM-40526] Access Leasing: persistence & schema (#8002)
+7790	c14e112e67	[PM-37228] feat: Add scheduled price increase to organization warnings (#7790)
+7675	8540c6f0c1	[PM-36678] Add custom user check (#7675)
+7785	c4887bf75d	Auth/PM-38742 - SSO Invited Existing User Flow Improvement - Redirect on error  
+8164	f956e583ff	feat: wire-in key-id setting (#8164)
+8275	51ddc31c9c	[PM-39099] - Removing feature flag for no mp admin change member email code. (#8
+7618	9548272fce	Allow key rotation for Key Connector users (#7618)
+8258	394fcc7e31	[PM-40514] Add UseRiskInsights Org ability check in all Access Intelligence v1 e
+8538	0361590df0	[PM-44516] Add support for additional item-type Send metadata fields (#8538)
+7915	edb31aa651	add OrgUserInviteQuery (#7915)
+8066	f1a20cae30	[PM-41079] Extract SSRF protection into src/Libraries/SsrfProtection (#8066)
+8404	e1f32b96a3	Update equivalent domains list. (#8404)
+7302	28902acec8	Auth/Innovation/PM-4517 - Device Management - Add Last Activity Date (#7302)
+7522	1d755021f4	[PM-36158] - Fix org cipher push notifications to fan out per authorized user (#
+9115	30cc088eb4	[PM-43403] feat: Output seeded credentials as JSON from presets (#9115)
+7686	ee07462d28	[PM-37084] Business Aware Schedule Recovery and Cancellation (#7686)
+7826	a90f111646	[PM-34393] Add event logging for organization invite link actions (#7826)
+7845	d60d6e33d7	[PM-38769] Fix OrganizationConnectionsController logic (#7845)
+7992	38eaee5b25	[PM-40525] PAM access rule evaluation engine (#7992)
+8134	1b40072db0	Files for @bitwarden/team-auth-dev (#8134)
+7959	264cda57e9	[PM-33046] Remove legacy in-memory application cache services (#7959)
+8506	5a48c7fde5	[PM-39077] feat: Add extend trial option to the Admin portal (#8506)
+7424	bd7e8bb248	[PM-31894] remove storage reconciliation job and flags (#7424)
+8791	8da186ad73	[PM-45978] feat: Seed default-collection sizes deterministically (#8791)
+8104	14ad8df78b	Add PendingProtection for safe protect-cert rotation when secrets land before no
+7995	6798f54bd8	[PM-40440] fix: Include Secrets Manager and storage in plan-change tax preview (
+8077	d356c73716	[PM-41065] Arch/seeder api additional auth accounts (#8077)
+9142	63ab67961e	[PM-48559] Add framework for marking Auth owned WebAuthn credentials that need u
+8973	884fb11a26	[QA-2830] Add auth request Seeder scene (#8973)
+8322	54cc00bad2	[PM-40416] feat: Add Premium to organization upgrade invoice preview endpoint (#
+7893	5b4ac6ec4d	[PM-39798] Scaffold PAM access-request endpoints (#7893)
+7392	45ac58b7b5	[PM-34146] Add `GetManyConfirmedAcceptedByUserIdAsync(Guid userId)` to the `IPol
+8520	4975097eec	[PAM-290] Access Connectors: identity contract (#8520)
+7662	e5419a7662	[PM-37597] Set Automatic Tax and Prevent Tax Exempt Mutations (#7662)
+8251	b482412efd	[PC-42433] Handle Seat Expansion for Staged Users (#8251)
+8584	07aeab1830	[PAM-192] PAM Rotation: domain, persistence & schema (#8584)
+7871	d56caf6a88	[PM-38928] - Add name, email to org user update (#7871)
+8820	3185b44e50	[PM-46145] feat: Keep Privileged Controls sales-assisted while PAM billing suppo
+7922	6a71ed01e8	[PM-32699] Utilize cache to check ability of useMyItems if available (#7922)
+7386	535fa15825	[PM-33501] Prevent orphaned Sends during user and org deletion (#7386)
+8343	a9af3a3c36	[PM-43061] Gate Previews Endpoint with isOrganizationManagedByProvider Callback 
+7352	9e49955045	[PM-31909] Remove m3 flagged logic (#7352)
+7693	f3db5d75d7	[PM-37595] Use New OrganizationUserStatusType Columns (#7693)
+7985	eeb1c26d97	[PM-18747] Add more protections to endpoints on backend so regular members can't
+9082	96ec322514	consolidated group member access validation between create and update. (#9082)
+8448	8b73cad595	[PAM-186] Access Requests: API (#8448)
+8427	ae47d2b06d	[PM-40673] (Auth) Two Factor Remember Token Updates (Part 1) (#8427)
+8281	ced49fb785	[PM-38935] - Moved MembersController to v2 Update. (#8281)
+7773	b4ca763dee	Auth/PM-38648 - Refactor device last-activity cache to use configurable TTL (#77
+8920	ea03aa514b	[PAM-80] PAM Rotation: retry access-end triggers that fail after a lease ends (#
+8684	6eacefaf63	[PM-43273] feat: Add the Privileged Controls purchase endpoint (#8684)

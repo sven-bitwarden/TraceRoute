@@ -1,0 +1,21 @@
+# confidence: high — five commands, each with one DI-resolved interface and one controller caller (git grep at SHA), plus one new case in Events' CollectController.Post
+# Changed members: AcceptOrganizationInviteLinkCommand.AcceptAsync (logs OrganizationUser_InviteLinkAccepted), CreateOrganizationInviteLinkCommand.CreateAsync,
+#   UpdateOrganizationInviteLinkCommand.UpdateAsync, DeleteOrganizationInviteLinkCommand.DeleteAsync, RefreshOrganizationInviteLinkCommand.RefreshAsync (each loads the org and logs an event);
+#   their primary constructors gain IOrganizationRepository / IEventService (dependency-only: nothing by itself); EventType (6 new values, used only by the changed code);
+#   Events CollectController.Post (new case Organization_InviteLinkClientCopied).
+
+# IAcceptOrganizationInviteLinkCommand.AcceptAsync <- OrganizationUsersController.AcceptInviteLink
+POST /organizations/users/invite-link/accept  [Api]
+
+# OrganizationInviteLinksController ([Route("organizations/{orgId}/invite-link")])
+# Create -> ICreateOrganizationInviteLinkCommand.CreateAsync
+POST /organizations/{orgId}/invite-link  [Api]
+# Update -> IUpdateOrganizationInviteLinkCommand.UpdateAsync
+PUT /organizations/{orgId}/invite-link  [Api]
+# Delete -> IDeleteOrganizationInviteLinkCommand.DeleteAsync
+DELETE /organizations/{orgId}/invite-link  [Api]
+# Refresh -> IRefreshOrganizationInviteLinkCommand.RefreshAsync
+POST /organizations/{orgId}/invite-link/refresh  [Api]
+
+# Events: CollectController.Post accepts the new client-side event type
+POST /collect  [Events]
