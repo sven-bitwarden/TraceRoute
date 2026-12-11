@@ -89,4 +89,26 @@ public class SqlObjectsTests
 
         Assert.Equal(column, added?.Single());
     }
+
+    [Theory]
+    [InlineData("CREATE NONCLUSTERED INDEX [IX_Item_Name]\n    ON [dbo].[Item] ([Name] ASC)\n    INCLUDE ([Id]);", true)]
+    [InlineData("-- speeds up the name lookup\nCREATE INDEX [IX_Item_Name] ON [dbo].[Item] ([Name]);", true)]
+    [InlineData("CREATE UNIQUE NONCLUSTERED INDEX [IX_Item_Name] ON [dbo].[Item] ([Name]);", false)]
+    [InlineData("CREATE CLUSTERED INDEX [IX_Item_Name] ON [dbo].[Item] ([Name]);", false)]
+    [InlineData("CREATE NONCLUSTERED INDEX [IX_Item_Name] ON [dbo].[Item] ([Name]);\nGO\n\nALTER TABLE [dbo].[Item] ADD [Note] INT NULL;", false)]
+    public void OnlyIndexes_IsANewNonUniqueNonclusteredIndexAndNothingElse(string batch, bool only)
+    {
+        const string table = "CREATE TABLE [dbo].[Item] (\n    [Id] INT NOT NULL,\n    [Name] NVARCHAR (50) NULL\n);\nGO\n";
+
+        Assert.Equal(only, SqlObjects.OnlyIndexes(table, $"{table}\n{batch}\nGO\n"));
+        Assert.Equal(only, SqlObjects.OnlyIndexes($"{table}\n{batch}\nGO\n", table));
+    }
+
+    [Fact]
+    public void OnlyIndexes_NeedsAChange()
+    {
+        const string table = "CREATE TABLE [dbo].[Item] ([Id] INT NOT NULL);\nGO\n";
+
+        Assert.False(SqlObjects.OnlyIndexes(table, table + "-- a comment\n"));
+    }
 }

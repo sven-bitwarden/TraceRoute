@@ -16,20 +16,61 @@ public static partial class Registrations
     /// The service type a statement registers, for each call in its chain (<c>services.AddScoped&lt;IA, A&gt;().AddScoped&lt;IB, B&gt;();</c>);
     /// null when anything in it isn't a registration. A type may be an error type: one that doesn't bind.
     /// </summary>
-    public static List<ITypeSymbol>? ServicesIn(StatementSyntax statement, SemanticModel model)
+    public static List<ITypeSymbol>? ServicesIn(StatementSyntax statement, SemanticModel model) => ServicesIn(statement, model, []);
+
+    static List<ITypeSymbol>? ServicesIn(StatementSyntax statement, SemanticModel model, HashSet<ISymbol> helpers)
     {
         var services = new List<ITypeSymbol>();
         var expression = (statement as ExpressionStatementSyntax)?.Expression;
-        while (expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call)
+        var calls = 0;
+        for (; expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call; calls++)
         {
-            if (ServiceOf(call, model) is not { } service)
+            if (ServiceOf(call, model) is { } service)
+            {
+                services.Add(service);
+            }
+            else if (HelperServices(call, model, helpers) is { } registered)
+            {
+                services.AddRange(registered);
+            }
+            else
             {
                 return null;
             }
-            services.Add(service);
             expression = access.Expression;
         }
-        return services.Count > 0 && expression is not InvocationExpressionSyntax ? services : null;
+        return calls > 0 && expression is not InvocationExpressionSyntax ? services : null;
+    }
+
+    /// <summary>
+    /// The services a call to one of the solution's registration helpers registers (<c>services.AddOrganizationServices()</c>):
+    /// every statement of the helper is a registration or a call to another such helper (a final <c>return services;</c>
+    /// aside). Null otherwise. A helper the call no longer binds to (a removed statement's, bound in the new code) registers
+    /// nothing here: its removal is a change of its own.
+    /// </summary>
+    static List<ITypeSymbol>? HelperServices(InvocationExpressionSyntax call, SemanticModel model, HashSet<ISymbol> helpers)
+    {
+        var symbol = model.GetSymbolInfo(call).Symbol;
+        if (symbol is null && model.IsSpeculativeSemanticModel)
+        {
+            return [];
+        }
+        if (symbol is not IMethodSymbol method || !helpers.Add((method.ReducedFrom ?? method).OriginalDefinition)
+            || method.DeclaringSyntaxReferences is not [var reference] || reference.GetSyntax() is not MethodDeclarationSyntax { Body: { } body })
+        {
+            return null;
+        }
+        var helperModel = model.Compilation.GetSemanticModel(reference.SyntaxTree);
+        var services = new List<ITypeSymbol>();
+        foreach (var statement in body.Statements.Where(s => s is not ReturnStatementSyntax { Expression: IdentifierNameSyntax }))
+        {
+            if (ServicesIn(statement, helperModel, helpers) is not { } registered)
+            {
+                return null;
+            }
+            services.AddRange(registered);
+        }
+        return services;
     }
 
     /// <summary>

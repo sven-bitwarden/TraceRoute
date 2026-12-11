@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using TraceRoute.Analysis;
 
 namespace TraceRoute.Tracing.Seeds;
@@ -22,14 +23,19 @@ public sealed class ServiceRegistrationSeed : MemberSeed
         });
 
     /// <summary>
-    /// The services a method's changed statements register, when each statement it adds or removes is a DI registration
-    /// of a service of the solution's: what calls those services is what the change affects, not every request to the
+    /// The services a method's changed statements register (all of them, for a method added or removed whole), when each
+    /// statement it adds or removes is a DI registration, or a call to a helper that only registers, of a service of the solution's: what calls those services is what the change affects, not every request to the
     /// hosts that run the method. Null otherwise. A removed registration of a type that's gone adds nothing: the code
     /// that called the service changed too.
     /// </summary>
     static List<INamedTypeSymbol>? RegisteredServices(MemberChange change, SemanticModel model)
     {
-        if (MemberDiff.ChangedStatements(change.OldNode, change.NewNode, model) is not { Count: > 0 } statements)
+        var statements = change is { OldNode: null } or { NewNode: null } // a whole helper added or removed
+            ? (change.OldNode ?? change.NewNode) is MethodDeclarationSyntax { Body: { } body }
+                ? [.. body.Statements.Where(s => s is not ReturnStatementSyntax { Expression: IdentifierNameSyntax }).Select(s => (s, model))]
+                : null
+            : MemberDiff.ChangedStatements(change.OldNode, change.NewNode, model);
+        if (statements is not { Count: > 0 })
         {
             return null;
         }

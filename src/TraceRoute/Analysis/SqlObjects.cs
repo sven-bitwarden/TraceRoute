@@ -83,6 +83,35 @@ public static partial class SqlObjects
             WithoutComments(text).Split('\n').Select(line => line.Trim().TrimEnd(',').TrimEnd()).Where(line => line.Length > 0).ToHashSet();
     }
 
+    /// <summary>
+    /// Whether every batch a change adds or removes creates a non-unique nonclustered index: that changes how fast
+    /// a query runs, not what it returns (#8933's index reached 520 routes through every procedure reading the table). A
+    /// unique index can reject writes, and a clustered one reorders the table, so those still count. A table script
+    /// drops an index by losing its batch; a <c>DROP INDEX</c> can't show whether it was unique.
+    /// </summary>
+    public static bool OnlyIndexes(string? before, string? after)
+    {
+        if (before is null || after is null)
+        {
+            return false;
+        }
+        var (old, @new) = (Batches(before), Batches(after));
+        var changed = @new.Where(b => !old.Remove(b)).Concat(old).ToList();
+        return changed.Count > 0 && changed.All(b => Index().IsMatch(b));
+
+        static List<string> Batches(string text) =>
+            [.. Go().Split(WithoutComments(text)).Select(b => Whitespace().Replace(b, " ").Trim()).Where(b => b.Length > 0)];
+    }
+
+    [GeneratedRegex(@"^CREATE\s+(?:NONCLUSTERED\s+)?INDEX\s", RegexOptions.IgnoreCase)]
+    private static partial Regex Index();
+
+    [GeneratedRegex(@"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex Go();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
+
     [GeneratedRegex(@"\b(?:CREATE|ALTER)\s+(?:OR\s+ALTER\s+)?(?<kind>PROCEDURE|PROC|FUNCTION|VIEW|TABLE|TYPE)\s+(?:\[?\w+\]?\.)?\[?(?<name>\w+)\]?", RegexOptions.IgnoreCase)]
     private static partial Regex Definition();
 

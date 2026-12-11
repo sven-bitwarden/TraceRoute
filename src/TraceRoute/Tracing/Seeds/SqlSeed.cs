@@ -28,6 +28,10 @@ public sealed class SqlSeed : SeedMethodology
         {
             return Ignored("mirrors a changed database-project script");
         }
+        if (SqlObjects.OnlyIndexes(file.OldText, file.NewText))
+        {
+            return Ignored("only adds or removes non-unique indexes, which change how fast queries run, not what they return");
+        }
         // A new column reaches every reader only when code the PR didn't touch has a property of its name to fill.
         var columns = SqlObjects.AddedColumns(file.OldText, file.NewText);
         if (columns is not null && await change.Graph.References.NamedOutsideAsync(columns, change.Files.Changed))

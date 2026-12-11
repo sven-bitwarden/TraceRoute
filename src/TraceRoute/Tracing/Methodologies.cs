@@ -24,6 +24,7 @@ public static class Methodologies
         Seeds = Ordered<SeedMethodology>(
         [
             // A changed C# member: the most specific reading of the change first, the member itself last.
+            new ObsoleteSeed(),
             new ConstructorDependenciesSeed(),
             new EfConfigurationSeed(),
             new ServiceRegistrationSeed(),

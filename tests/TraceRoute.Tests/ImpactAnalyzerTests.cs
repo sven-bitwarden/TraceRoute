@@ -260,7 +260,7 @@ public class ImpactAnalyzerTests
             [Route("billing")]
             public abstract class BaseBillingController : ControllerBase { protected void Handle() { } }
             """;
-        var report = await AnalyzeChangeAsync(before, before.Replace("[Route(\"billing\")]", "[Route(\"billing\"), System.Obsolete]"), ("Api", "Api/C.cs", """
+        var report = await AnalyzeChangeAsync(before, before.Replace("[Route(\"billing\")]", "[Route(\"billing\"), System.Serializable]"), ("Api", "Api/C.cs", """
             using Microsoft.AspNetCore.Mvc;
             public class InvoicesController : Core.BaseBillingController { [HttpGet("invoices")] public void List() { } }
             """));
@@ -330,7 +330,7 @@ public class ImpactAnalyzerTests
             public sealed class InjectItemAttribute : System.Attribute { }
             public sealed class AuditedAttribute : System.Attribute { }
             """;
-        var report = await AnalyzeChangeAsync(before, before.Replace("public sealed class InjectItemAttribute", "[System.Obsolete] public sealed class InjectItemAttribute"),
+        var report = await AnalyzeChangeAsync(before, before.Replace("public sealed class InjectItemAttribute", "[System.AttributeUsage(System.AttributeTargets.All)] public sealed class InjectItemAttribute"),
             ("Api", "Api/C.cs", AttributeUsages));
 
         Assert.Equal(["GET /items/{id}"], RoutesOf(report));
@@ -363,6 +363,38 @@ public class ImpactAnalyzerTests
     }
 
     [Fact]
+    public async Task OnlyObsolete_ReachesNothing_ButAnObsoleteMemberThatAlsoChangesDoes()
+    {
+        const string before = """
+            namespace Core;
+            public abstract class ResponseModel { public string Object { get; set; } = ""; }
+            public class Notifier { public Task NotifyAsync() => Task.CompletedTask; public Task PingAsync() => Task.CompletedTask; }
+            """;
+        var after = before.Replace("public abstract class ResponseModel", "/// <summary>Old.</summary>\n[System.Obsolete(\"Use the new one.\")] public abstract class ResponseModel")
+            .Replace("public Task NotifyAsync()", "[System.Obsolete] public Task NotifyAsync()")
+            .Replace("public Task PingAsync() => Task.CompletedTask", "[System.Obsolete] public Task PingAsync() => Task.Delay(1)");
+        var report = await AnalyzeChangeAsync(before, after, ("Api", "Api/C.cs", """
+            using Microsoft.AspNetCore.Mvc;
+            public class ItemModel : Core.ResponseModel { }
+            public class ItemsController(Core.Notifier notifier) : ControllerBase
+            {
+                [HttpGet("items")] public ItemModel Get() => new();
+                [HttpPost("items")] public Task Post() => notifier.NotifyAsync();
+                [HttpPut("items")] public Task Put() => notifier.PingAsync();
+            }
+            """));
+
+        Assert.Equal(["PUT /items"], RoutesOf(report));
+        Assert.Equal(
+            [
+                "Notifier.NotifyAsync: only changes [Obsolete], which only changes compiler warnings",
+                "Notifier.PingAsync: ",
+                "ResponseModel: only changes [Obsolete], which only changes compiler warnings",
+            ],
+            report.Impacts.Select(i => $"{i.Change.Display}: {i.Note}").Order());
+    }
+
+    [Fact]
     public async Task UnroutedChanges_SayWhy()
     {
         const string before = """
@@ -371,7 +403,7 @@ public class ImpactAnalyzerTests
             public class Options { public int Retries { get; set; } }
             """;
         var after = before.Replace("public Command() { }", "public Command() { _ = 1; }").Replace("void Helper() { }", "void Helper() { _ = 1; }")
-            .Replace("public class Options", "[System.Obsolete] public class Options");
+            .Replace("public class Options", "public sealed class Options");
 
         var report = await AnalyzeChangeAsync(before, after);
 
@@ -971,6 +1003,21 @@ public class ImpactAnalyzerTests
     }
 
     [Fact]
+    public async Task AnEntitysNewProperty_ReachesWhatQueriesItsSet_NotEveryUseOfTheContext()
+    {
+        var report = await AnalyzeChangeAsync(EfContext, EfContext.Replace("public class Other { }", "public class Other { public string? IpAddress { get; set; } }"),
+            ("Core", "Core/Ef.cs", EfStubs),
+            ("Api", "Api/EfController.cs", EfRoutes),
+            ("Api", "Api/Ping.cs", """
+                using Microsoft.AspNetCore.Mvc;
+                public class Pinger { readonly Core.AppContext _context; public Pinger(Core.AppContext context) { _context = context; System.Console.WriteLine(); } public void Ping() { } }
+                public class PingController(Pinger pinger) : ControllerBase { [HttpGet("ping")] public void Ping() => pinger.Ping(); }
+                """));
+
+        Assert.Equal(["GET /others"], RoutesOf(report));
+    }
+
+    [Fact]
     public async Task EfMappingOfANewProperty_OnlyMattersToTheCodeThatUsesIt()
     {
         var after = EfContext
@@ -979,9 +1026,9 @@ public class ImpactAnalyzerTests
 
         var report = await AnalyzeChangeAsync(EfContext, after, ("Core", "Core/Ef.cs", EfStubs), ("Api", "Api/EfController.cs", EfRoutes));
 
-        Assert.Equal("changes only EF indexes, entities that are gone, or properties only one side has",
-            report.Impacts.Single(i => i.Change.Display == "AppContext.OnModelCreating").Note);
-        Assert.Empty(RoutesOf(report));
+        var mapping = report.Impacts.Single(i => i.Change.Display == "AppContext.OnModelCreating");
+        Assert.Equal("changes only EF indexes, entities that are gone, or properties only one side has", mapping.Note);
+        Assert.Empty(mapping.Routes);
     }
 
     [Fact]
@@ -1315,6 +1362,27 @@ public class ImpactAnalyzerTests
             report.Impacts.Select(i => $"{i.Change.Display}: {i.Note}").Order());
     }
 
+    [Fact]
+    public async Task AnAddedIndex_ReachesNothing()
+    {
+        const string table = "CREATE TABLE [dbo].[Item] ([Id] INT NOT NULL)\nGO\n";
+
+        var report = await AnalyzeSqlAsync(
+            [("Item_Read", "CREATE PROCEDURE [dbo].[Item_Read] AS SELECT * FROM [dbo].[Item]")],
+            [SqlChange("Sql/dbo/Tables/Item.sql", table, table + "CREATE NONCLUSTERED INDEX [IX_Item_Id] ON [dbo].[Item] ([Id])\nGO\n")],
+            ("Core", "Core/ItemRepository.cs", """
+                namespace Core;
+                public class ItemRepository { public Task ReadAsync() => Task.FromResult("[dbo].[Item_Read]"); }
+                """),
+            ("Api", "Api/ItemsController.cs", """
+                using Microsoft.AspNetCore.Mvc;
+                public class ItemsController(Core.ItemRepository items) : ControllerBase { [HttpGet("items")] public Task Get() => items.ReadAsync(); }
+                """));
+
+        Assert.Empty(RoutesOf(report));
+        Assert.Equal("only adds or removes non-unique indexes, which change how fast queries run, not what they return", Assert.Single(report.Impacts).Note);
+    }
+
     [Theory]
     [InlineData("public string Note { get; set; }", true)]
     [InlineData("", false)]
@@ -1595,7 +1663,7 @@ public class ImpactAnalyzerTests
     [Theory]
     [InlineData("services.AddSingleton<System.Collections.Generic.IComparer<string>, NameComparer>();")] // the framework resolves it
     [InlineData("System.Console.WriteLine();")] // no registration
-    [InlineData("services.AddCore();")] // another helper's registrations
+    [InlineData("services.AddCore();")] // a helper that calls itself
     public async Task OtherStatementsInRegistrationCode_StillReachTheHostsStartup(string statement)
     {
         var after = Services.Replace("services.AddScoped<IFooCommand, FooCommand>();", $"services.AddScoped<IFooCommand, FooCommand>(); {statement}");
@@ -1603,6 +1671,21 @@ public class ImpactAnalyzerTests
         var report = await AnalyzeChangeAsync(Services, after, Host);
 
         Assert.Equal("Startup.ConfigureServices [startup]", Reached(report));
+    }
+
+    /// <summary>#7534 renamed a helper and #7676 removed one: the call, the helper and its registrations all changed.</summary>
+    [Fact]
+    public async Task ARenamedRegistrationHelper_ReachesWhatCallsItsServices()
+    {
+        string WithHelper(string name) => Services.Replace(
+            "services.AddScoped<IFooCommand, FooCommand>();\n    }",
+            $"services.AddScoped<IFooCommand, FooCommand>();\n        services.{name}();\n    }}\n    static void {name}(this IServiceCollection services)\n    {{\n        services.TryAddScoped<IBarCommand, BarCommand>();\n    }}");
+
+        var report = await AnalyzeChangeAsync(WithHelper("AddBar"), WithHelper("AddBarQueries"), Host);
+
+        Assert.Equal(
+            ["CoreServices.AddBar: GET /bar", "CoreServices.AddBarQueries: GET /bar", "CoreServices.AddCore: GET /bar"],
+            report.Impacts.Select(i => $"{i.Change.Display}: {string.Join(", ", i.Routes.Select(r => r.Route.ToString()).Concat(i.EntryPoints.Select(e => e.Entry)))}").Order());
     }
 
     [Fact]

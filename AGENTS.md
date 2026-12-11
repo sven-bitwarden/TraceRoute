@@ -153,7 +153,9 @@ Order of work:
        registration and deserialization generics (`AddX<T>`, `Get<T>`, `Deserialize<T>`), lambda parameters, an
        endpoint's signature (actions, public methods of `*Handler`/`*Endpoints` types) and a *public* property or
        field, or a positional record parameter, that holds one (a nested model; serializers and binders don't see
-       private fields, which hold injected services). A type argument in a base list (`IUserRepository :
+       private fields, which hold injected services). An EF context's `DbSet<T>` is the exception: an entity comes
+       from the queries that read the set (`ModelHolderSite`), not from every use of the context, which every
+       repository's constructor takes (#8969: a new entity property reached 540 routes that way; 2026-12-11). A type argument in a base list (`IUserRepository :
        IRepository<User, Guid>`) reaches the base's members that take one (`CreateAsync(User)`), not every use of
        the derived type (`References.HandedTo`). A non-endpoint method's parameter, local or return type only passes an instance
        along, so it doesn't count: #8108's new `User.UserKeyId` reached 682 routes through every method taking a
@@ -176,8 +178,12 @@ Order of work:
      a changed method adds or removes is a DI registration of a solution service, the trace starts from those services'
      members, whatever method holds them (a `ServiceCollectionExtensions` helper, `Startup.ConfigureServices`). A new
      service's registration then reaches only the new code that calls it. A removed registration whose type is gone
-     adds nothing (its callers changed too). Any other statement (a call to another registration helper, options,
-     middleware, a framework service) traces the method as before: host-wide, since what it changes can't be pinned.
+     adds nothing (its callers changed too). A call to one of the solution's registration helpers counts as the
+     registrations it makes, when every statement of the helper is one (recursively), and a helper added or removed
+     whole starts from its services; a removed call whose helper is gone adds nothing, since the helper's removal is
+     traced itself (#7534 renamed a helper, #7676 removed one; 2026-12-11). Any other statement (options, a named
+     `HttpClient`, middleware, a framework service) traces the method as before: host-wide, since what it changes
+     can't be pinned.
      On the tuning set this was the largest single cause of host-wide selections (174 of 449 host-wide entries;
      #9025's two `TryAddScoped` lines selected six hosts' whole suites for one new action).
      - A type with none of those origins and no implicit callers (no framework generic base) comes from wherever
@@ -249,6 +255,10 @@ Order of work:
      where only a property of its name receives it. When the PR adds that property, its change is traced; when code
      the PR didn't touch already has one (#8647's `OrganizationKeyId`), every reader counts (`References.NamedOutsideAsync`).
      Any other change (a type, a removed column, a constraint, a join) reaches every script that names the object.
+   - A change whose only added or removed batches create **non-unique nonclustered indexes** is `ignored`
+     (`SqlObjects.OnlyIndexes`, 2026-12-11): an index changes how fast a query runs, not what it returns. #8933's new
+     index reached 520 routes through every procedure reading its table. A unique index can reject writes and a
+     clustered one reorders the table, so those are traced; so is a `DROP INDEX`, which can't show what it dropped.
    - A **Migrator script** (a `.sql` file outside the database projects) that defines an object a changed
      database-project script in the same PR also defines only mirrors it: `ignored` as "mirrors a changed
      database-project script", and traced through the `src/Sql` change.
@@ -357,6 +367,10 @@ binaries' `main`, `untraced`, `ignored`).
 
 ## Decisions
 
+- **`[Obsolete]` reaches nothing** (`ObsoleteSeed`, 2026-12-11): a member or declaration whose only change is adding,
+  removing or editing `[Obsolete]` is `ignored`, since the attribute only changes compiler warnings. #7868 deprecated
+  the base `ResponseModel` and reached 360 routes through every response model. A file whose usings changed is
+  still traced (names may bind elsewhere), and so is a member that changes besides the attribute.
 - **Constants listed by reflection** (`ReflectedFields`, 2026-12-10): a static field or constant reaches code that
   lists its type's fields (`typeof(T).GetFields`/`GetField`/`GetMembers`/`GetMember`). Before the server SDK's
   `[FlagKeyCollection]` (`FlagKey`), `FeatureFlagKeys.GetAllKeys` listed the flags that way: 3 silent misses and 2
