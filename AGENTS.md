@@ -280,6 +280,9 @@ binaries' `main`, `untraced`, `ignored`).
     step's callers.
   - The order steps return callers in decides which path a verbose chain shows and the order of `stopsAt`, not what
     is reached.
+  - Benchmarked identical (35 tuning, 15 holdout PRs) at +2.6% time. The fixpoint first ran over SCIP symbols as
+    dictionary keys: 200 ms of a 0.9 s trace on #1758 (six crate-wide Cargo walks of ~4,000 symbols, up to six passes).
+    `SdkTracer.Trace` numbers symbols as it reaches them and runs it over arrays: 12 ms.
 
 - **Names come from rust-analyzer**, not from us: `rust-analyzer scip` (stable toolchain's binary; the repo's pinned
   toolchain builds) writes a SCIP index of every definition (with its item's span) and reference, resolved through

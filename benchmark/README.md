@@ -268,6 +268,8 @@ Times are warm: a cold base commit takes 50-150 s to index, then about 1 s.
 | 2026-12-10 | Same, **holdout**, totals only ([per PR](results/2026-12-10-sdk-holdout-00a8a63.tsv)) | 746/13/540 | 58% | 98% | 1 | 2 s |
 | 2026-12-10 | Exports on both bindings, UniFFI's non-`pub` methods, lock file: only replaced packages; label fix #1194 ([per PR](results/2026-12-10-sdk-tuning-6e1a4af.tsv)) | 996/1/2204 | 31% | 100% | 1 | 2 s |
 | 2026-12-10 | Same, **holdout**, totals only ([per PR](results/2026-12-10-sdk-holdout-6e1a4af.tsv)) | 755/4/568 | 57% | 99% | 1 | 2 s |
+| 2026-12-10 | Refactor: each rule of the SDK trace a methodology class, exports record `needs`/`uses` (9ed7fc7); JSON identical apart from those; 17.45 s against 17.0 for the 35 PRs, warm ([per PR](results/2026-12-10-sdk-tuning-9ed7fc7.tsv)) | 996/1/2204 | 31% | 100% | 1 | 1 s |
+| 2026-12-10 | Same, **holdout**, totals only ([per PR](results/2026-12-10-sdk-holdout-9ed7fc7.tsv)) | 755/4/568 | 57% | 99% | 1 | 1 s |
 
 The silent-miss count went up from 4 to 10 at b1b50a7 because 3 PRs (#1194, #1204, #1614) stopped widening. Each had
 an item-level macro call that was `untraced`, and those are now traced from the items they define or ignored. Their
