@@ -18,7 +18,7 @@ namespace TraceRoute.Analysis;
 /// </summary>
 public static class ProjectCache
 {
-    const int Format = 2;
+    const int Format = 3;
 
     public static string Folder => Path.Combine(Sdk.SdkIndexer.Cache, "solutions");
 
@@ -50,7 +50,7 @@ public static class ProjectCache
         var path = Path.Combine(Folder, $"{key}.json");
         if (!File.Exists(path)) return null;
         var cached = JsonSerializer.Deserialize<Cached>(File.ReadAllText(path))!;
-        var known = cached.Projects.SelectMany(p => p.Documents.Concat(p.Generated)).ToHashSet();
+        var known = cached.Projects.SelectMany(p => p.Documents.Concat(p.Generated).Concat(p.Excluded)).ToHashSet();
         var documents = new Dictionary<CachedProject, List<string>>();
         foreach (var project in cached.Projects)
         {
@@ -61,7 +61,7 @@ public static class ProjectCache
         foreach (var added in sources.Where(s => !known.Contains(s)))
         {
             var owners = cached.Projects.Where(p => Globs(p.FilePath, added)).ToList();
-            if (owners.Any(p => !p.Globbed)) return null;
+            if (owners.Any(p => p.Excluded.Count > 0)) return null; // it might leave this one out too
             if (owners.Count > 0 && !SolutionLoader.IsGeneratedFile(added))
             {
                 owners.ForEach(p => documents[p].Add(added));
@@ -101,8 +101,9 @@ public static class ProjectCache
                 p.ParseOptions?.Features.ToDictionary() ?? [],
                 [.. documents.Where(File.Exists)], // a Compile item can name a file only a build makes
                 [.. all.Except(documents)],
-                // Its documents are exactly the C# files under its folder (build output aside): it takes new ones.
-                sources.Where(s => Globs(p.FilePath!, s)).ToHashSet().SetEquals(all.Where(d => !InBuildOutput(p.FilePath!, d))),
+                // C# files under its folder it doesn't compile (Compile Remove, default items off). With none, it takes new
+                // ones. Files from elsewhere (a package's content, a linked file) don't say: the Api projects all have one.
+                [.. sources.Where(s => Globs(p.FilePath!, s)).Except(all)],
                 [.. p.ProjectReferences.Select(r => solution.GetProject(r.ProjectId)?.FilePath).OfType<string>()],
                 [.. p.MetadataReferences.OfType<PortableExecutableReference>().Select(r => r.FilePath).OfType<string>()]);
         }).ToList();
@@ -125,6 +126,6 @@ public static class ProjectCache
 
     sealed record CachedProject(
         string Name, string AssemblyName, string FilePath, string? OutputFilePath, int OutputKind, bool AllowUnsafe, int Nullable, int LanguageVersion,
-        List<string> Symbols, Dictionary<string, string> Features, List<string> Documents, List<string> Generated, bool Globbed,
+        List<string> Symbols, Dictionary<string, string> Features, List<string> Documents, List<string> Generated, List<string> Excluded,
         List<string> ProjectReferences, List<string> MetadataReferences);
 }

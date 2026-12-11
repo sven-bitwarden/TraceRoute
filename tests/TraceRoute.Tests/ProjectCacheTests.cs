@@ -77,8 +77,8 @@ public sealed class ProjectCacheTests : IDisposable
     [Fact]
     public void AFileAddedToAProjectThatDoesntGlobItsFolder_IsAMiss_SoMSBuildRuns()
     {
-        Write("Shared/Linked.cs", "namespace Shared; class Linked { }");
-        Saved(("Core", "Core/Command.cs"), ("Core", "Shared/Linked.cs")); // a linked file: Core's documents aren't its folder
+        Write("Core/Excluded.cs", "namespace Core; class Excluded { }"); // on disk, not compiled: a Compile Remove
+        Saved(("Core", "Core/Command.cs"));
         Write("Core/New.cs", "namespace Core; class New { }");
 
         var withTheNewFile = Sources();
@@ -86,6 +86,18 @@ public sealed class ProjectCacheTests : IDisposable
 
         Assert.Null(ProjectCache.TryLoad("key", withTheNewFile));
         Assert.NotNull(ProjectCache.TryLoad("key", Sources())); // nothing added: still a hit
+    }
+
+    [Fact]
+    public void AFileFromOutsideItsFolder_DoesntStopAProjectTakingNewFiles()
+    {
+        Write("Shared/Linked.cs", "namespace Shared; class Linked { }");
+        Saved(("Api", "Api/Controller.cs"), ("Api", "Shared/Linked.cs")); // a linked file, or a package's content file
+        Write("Api/New.cs", "namespace Api; class New { }");
+
+        var api = ProjectCache.TryLoad("key", Sources())!.Value.Solution.Projects.Single();
+
+        Assert.Equal(["Controller.cs", "Linked.cs", "New.cs"], api.Documents.Select(d => d.Name).Order());
     }
 
     Solution Saved(params (string Project, string Path)[] files)
