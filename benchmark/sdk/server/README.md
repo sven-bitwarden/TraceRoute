@@ -26,7 +26,7 @@ benchmark/sdk/server/score.py benchmark /tmp/sdk-out
 
 Exports ok/missed/false. "Selected" is the mean share of the 189 exports a PR selects.
 
-| Date | What | Mapping (180 routes) | End to end (250 tuning PRs) | Selected |
+| Date | What | Mapping (180 routes) | End to end (PRs as stated) | Selected |
 |---|---|---|---|---|
 | 2026-12-11 | First score, tool 9381c08 (server outputs of db9df9f) | 246/7/33: recall 97%, precision 88% | 1385/3372/1241: recall 29%, precision 53% | 5% |
 | 2026-12-11 | Hand-written requests are operations; a server trace's whole hosts and IdentityServer entries reach the SDK | 253/0/33: 100%, 88% | 4637/120/4253: 97%, 52% | 18% |

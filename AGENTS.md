@@ -739,6 +739,21 @@ Tried and not worth it, or not possible:
   showed (added files dropped, then host projects never hitting). `JOBS=6` is no faster than 4 on this 36 GB machine.
   `--show-filtered-out` showed the narrowings cut no expected route; `FlagKey` found 11 routes with none false.
 
+- **Draw 14 and holdout g** (2026-12-11, 100 + 50 PRs merged 2026-04 to 2026-12; the old holdout e-f joined tuning, so
+  400 tuning PRs; rows in `benchmark/README.md`). First blind score: routes 1344/57/4079, widen on 5. What it found,
+  and what was added for it, judged by expected gain, cost and how specific to the server it is: minimal-API routes
+  (571 label lines unscored before; general), handler lambdas merged into one walk node (`SymbolIdentity`, a real bug;
+  a first fix by source position made 21 PRs select half the suite, since positions move between base and head),
+  AutoMapper profiles (6 widening PRs; AutoMapper is common), Migrator drops and index scripts (3 widening; the server's
+  own layout), `.example` files (3; general), parameterless or `[JsonConstructor]` constructors (#7845; general),
+  deserialization writing properties (#8538; general), `ServiceDescriptor`/`if` registrations (#7959, #7617; general).
+  Not done, each one or two PRs: `TimeProvider` and other framework registrations (#7302), `Repository.UpsertAsync`
+  reaching every repository for a new entity (#8427: 484 false), implicit operators, exception constructors (#8087),
+  `GlobalSettings` readers (#9142), a property no code reads reaching every origin of its type (#8164), moved types
+  (#8637). Silent misses left (tuning): #8002 (5; its label says two methods delete organizations, which their code
+  doesn't: for the user), #9087 (6), #7927 (2), #7816 (2), #7113 (1; enum binding, labels inconsistent). The handler
+  registration labels disagree (#7389, #8472 list startup; #7985, #8343 don't).
+  SDK end to end on those outputs: recall 100% (6457/0/7749), mean 18% of exports.
 Open, most costly first:
 - **Razor views** (out of scope for now, the user's decision of 2026-12-11: the e2e work targets API endpoints, not
   Admin's or Sso's pages) reach their host's whole suite. Measured then: 88 of 250 tuning PRs select Admin's or Sso's
