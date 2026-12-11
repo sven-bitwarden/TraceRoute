@@ -11,6 +11,7 @@
 # JOBS=n splits the PRs over n checkouts run side by side: <server-worktree> and shared clones of it next to it
 # (<server-worktree>-job2...), made on first use. Runs then compete for CPU, so their times are inflated: measure
 # time with the default, JOBS=1.
+# TRACE_ARGS="..." passes more options to every run, such as --show-filtered-out.
 set -euo pipefail
 
 server=$(cd "${1:?usage: [JOBS=n] run.sh <server-worktree> [out-dir] [suite-dir]}" && pwd)
@@ -43,7 +44,7 @@ trace() {
       restored=$sha
     fi
     start=$(date +%s)
-    "$tool" --repo "$worktree" -v --json "$out/pr-$pr.json" "$sha^" "$sha" > "$out/pr-$pr.stdout.txt" 2> "$out/pr-$pr.stderr.txt" || echo "PR $pr: exit $?" >&2
+    "$tool" --repo "$worktree" -v ${TRACE_ARGS:-} --json "$out/pr-$pr.json" "$sha^" "$sha" > "$out/pr-$pr.stdout.txt" 2> "$out/pr-$pr.stderr.txt" || echo "PR $pr: exit $?" >&2
     echo "$(( $(date +%s) - start ))" > "$out/pr-$pr.seconds"
     echo "PR $pr: $(cat "$out/pr-$pr.seconds") s" >&2
   done

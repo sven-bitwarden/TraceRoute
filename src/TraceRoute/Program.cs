@@ -116,7 +116,8 @@ try
             repoRoot,
             IsExcluded,
             options.MaxDepth,
-            options.Without);
+            options.Without,
+            options.ShowFilteredOut);
 
         report = await analyzer.AnalyzeAsync(files, log, cancel.Token);
         log.WriteLine($"Done in {clock.Elapsed.TotalSeconds:0.0} s. Time inside each methodology:");

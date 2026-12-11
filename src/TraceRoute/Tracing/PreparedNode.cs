@@ -3,9 +3,15 @@ using Microsoft.CodeAnalysis;
 namespace TraceRoute.Tracing;
 
 /// <summary>A node about to be stepped from, and what narrowings prepared for it.</summary>
-public sealed class PreparedNode(WalkNode node)
+/// <param name="KeepFilteredOut">
+/// The walk shows what narrowings filter out (<c>--show-filtered-out</c>): a narrowing tags the steps it would remove
+/// with <see cref="Step.FilteredOutBy"/> and the walk goes on through them.
+/// </param>
+public sealed class PreparedNode(WalkNode node, bool keepFilteredOut)
 {
     public WalkNode Node => node;
+
+    public bool KeepFilteredOut => keepFilteredOut;
 
     /// <summary>Every type an <see cref="WalkNode.As"/> object can have, when the solution knows them all (see <see cref="Narrowings.ClosedWorldNarrowing"/>).</summary>
     public IReadOnlyList<INamedTypeSymbol>? RuntimeTypes { get; set; }

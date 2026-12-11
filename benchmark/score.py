@@ -21,7 +21,9 @@ method that maps them (a "minimal API" entry point).
 --all-routes`) that CI would run: the routes listed plus every route of a host-wide host, or all of them when the PR
 widens. Next to it, the share the expected file selects (its routes plus its startup entries' hosts). It's what the tool
 saves: a selection that runs most of the suite saves little, however precise its routes are.
-"ignored" counts where traces ended in dead code or migrations. A "# draw" comment line in prs.tsv starts a new
+"ignored" counts where traces ended in dead code or migrations. "Needs" credits each methodology with the routes every
+path to them takes it on (found / false): without it they wouldn't be there. With `--show-filtered-out` output,
+"filtered out" counts the expected routes a narrowing cut (recall it costs) and the false ones it removed, by narrowing. A "# draw" comment line in prs.tsv starts a new
 group, and each group gets its own totals. PRs without an expected file or an output are skipped.
 """
 import json
@@ -60,10 +62,12 @@ def actual(path):
     if "exports" in result:  # the SDK's
         routes = {f"{e['name']}  [{e['binding']}]" for e in result["exports"]} | {f"*  [{h}]" for h in result["hosts"]}
         entries = {f"{e['name']}  [{e['kind']}]" for e in result["entryPoints"]}
-        return routes, entries, result["untraced"], result.get("ignored", []), set(result["hosts"])
+        return routes, entries, result["untraced"], result.get("ignored", []), set(result["hosts"]), {}, {}
     routes = {route(f"{e['verb']} {e['template']}  [{e['host']}]") for e in result["endpoints"]}
     entries = {f"{e['name']}  [{e['kind']}, {e['host']}]" for e in result["hosts"] + result["entryPoints"]}
-    return routes, entries, result["untraced"], result.get("ignored", []), {e["host"] for e in result["hosts"]}
+    needs = {route(f"{e['verb']} {e['template']}  [{e['host']}]"): e.get("needs", []) for e in result["endpoints"]}
+    cut = {route(f"{e['verb']} {e['template']}  [{e['host']}]"): e["filteredOutBy"] for e in (result.get("filteredOut") or {}).get("endpoints", [])}
+    return routes, entries, result["untraced"], result.get("ignored", []), {e["host"] for e in result["hosts"]}, needs, cut
 
 
 def inventory(bench):
@@ -102,6 +106,7 @@ def main():
     universe = inventory(bench)
     groups = [["all", [0] * 7, 0, 0, [], [], []]]
     rows = []
+    needs_ok, needs_false, cut_true, cut_false = Counter(), Counter(), Counter(), Counter()
     show = print if not holdout else (lambda *_: None)
     show(f"{'PR':>5}  {'routes ok/missed/false':>22}  {'precision':>9}  {'recall':>6}  {'entries ok/missed/extra':>23}  {'minimal API':>14}  {'untraced':>8}  {'ignored':>7}  {'suite':>11}  {'time':>5}")
     for line in (bench / "prs.tsv").read_text().splitlines():
@@ -113,7 +118,7 @@ def main():
         if not (bench / "expected" / f"pr-{pr}.txt").exists() or not (out / f"pr-{pr}.json").exists():
             continue
         exp_routes, exp_minimal, exp_entries = expected(bench / "expected" / f"pr-{pr}.txt")
-        act_routes, act_entries, untraced, ignored, host_wide = actual(out / f"pr-{pr}.json")
+        act_routes, act_entries, untraced, ignored, host_wide, needs, cut = actual(out / f"pr-{pr}.json")
         seconds = (out / f"pr-{pr}.seconds").read_text().strip() if (out / f"pr-{pr}.seconds").exists() else "?"
 
         ok, missed, false = exp_routes & act_routes, exp_routes - act_routes, act_routes - exp_routes
@@ -121,6 +126,10 @@ def main():
             ok |= {r for r in missed if r.endswith(tuple(f"[{h}]" for h in host_wide))}
             missed -= ok
             false -= {f"*  [{h}]" for h in host_wide if any(r.endswith(f"[{h}]") for r in exp_routes)}
+        for r in act_routes:
+            (needs_ok if r in exp_routes else needs_false).update(needs.get(r, []))
+        for r, narrowings in cut.items():
+            (cut_true if r in exp_routes else cut_false).update(narrowings)
         e_ok = {e for e in exp_entries if any(same_entry(e, a) for a in act_entries)}
         e_missed = exp_entries - e_ok
         e_extra = {a for a in act_entries if not any(same_entry(e, a) for e in exp_entries)}
@@ -148,6 +157,8 @@ def main():
             for label, items in (("missed", missed), ("false", false), ("missed entry", e_missed), ("extra entry", e_extra)):
                 for item in sorted(items):
                     print(f"         {label}: {item}")
+            for item in sorted(r for r in cut if r in exp_routes):
+                print(f"         cut by {', '.join(cut[item])}: {item}")
             for kind, remarks in (("untraced", untraced), ("ignored", ignored)):
                 for reason, n in sorted(Counter(u["reason"] for u in remarks).items()):
                     print(f"         {kind}: {n} x {reason}")
@@ -165,6 +176,10 @@ def main():
                      f"median {sorted(suites)[len(suites) // 2]:.0%}, half or more on {sum(s >= 0.5 for s in suites)} of {prs} PRs (expected {sum(s >= 0.5 for s in ideal)})") if suites else ""
             print(f"{name}: routes {ok}/{missed}/{false} (precision {ratio(ok, ok + false)}, recall {ratio(ok, ok + missed)}), "
                   f"silent misses {silent}, entries {e_ok}/{e_missed}/{e_extra}, widen on {widen} of {prs} PRs{slowest}{suite}")
+    if needs_ok or needs_false:
+        print("needs (routes found/false): " + ", ".join(f"{m} {needs_ok[m]}/{needs_false[m]}" for m in sorted(needs_ok | needs_false, key=lambda m: -(needs_ok[m] + needs_false[m]))))
+    if cut_true or cut_false:
+        print("filtered out (expected routes cut/false routes removed): " + ", ".join(f"{m} {cut_true[m]}/{cut_false[m]}" for m in sorted(cut_true | cut_false)))
 
 
 if __name__ == "__main__":

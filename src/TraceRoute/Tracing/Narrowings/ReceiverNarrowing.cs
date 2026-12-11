@@ -11,7 +11,7 @@ public sealed class ReceiverNarrowing : NarrowingMethodology
     {
         if (!step.CanBe(step.Caller.Receiver!))
         {
-            step.Nodes = [];
+            step.FilterOut(this, step.Caller.Receiver);
         }
     }
 }

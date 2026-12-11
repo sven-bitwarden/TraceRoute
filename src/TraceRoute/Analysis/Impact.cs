@@ -35,13 +35,20 @@ public sealed record Finding(string Reason, IReadOnlyList<string> Members)
 /// <param name="EntryPoints">Entry points other than controller actions that reach the change.</param>
 /// <param name="Untraced">Where the trace ran out without knowing what reaches the change: gaps a test selection must widen for.</param>
 /// <param name="Ignored">Where it ran out because the code can't run in production (dead code, migrations).</param>
+/// <param name="FilteredOutRoutes">
+/// With <c>--show-filtered-out</c>: routes only steps a narrowing filtered out reach, their <see cref="RouteHit.Needs"/>
+/// and <see cref="RouteHit.Uses"/> including those narrowings; null without it.
+/// </param>
+/// <param name="FilteredOutEntryPoints">Likewise for entry points.</param>
 public sealed record Impact(
     MemberChange Change,
     string File,
     IReadOnlyList<RouteHit> Routes,
     IReadOnlyList<EntryHit> EntryPoints,
     IReadOnlyList<Finding> Untraced,
-    IReadOnlyList<Finding> Ignored)
+    IReadOnlyList<Finding> Ignored,
+    IReadOnlyList<RouteHit>? FilteredOutRoutes = null,
+    IReadOnlyList<EntryHit>? FilteredOutEntryPoints = null)
 {
     /// <summary>Why the walk found less than it might have, in one line; null when every path ended at a route or entry point.</summary>
     public string? Note => Untraced.Concat(Ignored).Select(f => f.ToString()).ToList() is { Count: > 0 } notes ? string.Join("; ", notes) : null;

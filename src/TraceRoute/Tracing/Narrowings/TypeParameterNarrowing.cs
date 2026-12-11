@@ -22,11 +22,19 @@ public sealed class TypeParameterNarrowing : NarrowingMethodology
     {
         var parameter = (ITypeParameterSymbol)step.Caller.Receiver!;
         var definition = step.Caller.Symbol.ContainingType.OriginalDefinition;
-        step.Settle(Symbols.SelfAndBases(step.From.As!)
+        List<WalkNode> nodes = [.. Symbols.SelfAndBases(step.From.As!)
             .Where(t => parameter.ConstraintTypes.All(c => c is not INamedTypeSymbol constraint || Symbols.IsBase(constraint, t)))
             .Select(t => definition.Construct([.. definition.TypeParameters.Select(p => SymbolIdentity.Instance.Equals(p, parameter) ? t : (ITypeSymbol)p)]))
             .Select(constructed => constructed.GetMembers(step.Caller.Symbol.Name).FirstOrDefault(m => SymbolIdentity.Instance.Equals(m.OriginalDefinition, step.Caller.Symbol.OriginalDefinition)))
             .OfType<ISymbol>()
-            .Select(member => new WalkNode(member, null)));
+            .Select(member => new WalkNode(member, null))];
+        if (nodes.Count > 0)
+        {
+            step.Settle(nodes);
+        }
+        else
+        {
+            step.FilterOut(this); // no type the parameter allows: as without this narrowing, the receiver narrowing decides
+        }
     }
 }

@@ -21,29 +21,33 @@ public sealed class ParameterNarrowing : NarrowingMethodology
     public override void Run(StepCandidate step) =>
         step.Nodes = [.. step.Nodes.Select(n => n with { Passed = new Passing(step.Caller.Parameter!.Ordinal, step.From.As!) })];
 
-    public override async Task<List<(WalkNode Node, TraceMethodology FoundBy)>> FilterAsync(
-        WalkNode from, List<(WalkNode Node, TraceMethodology FoundBy)> steps, CallerGraph graph, CancellationToken ct)
+    public override async Task<List<Step>> FilterAsync(PreparedNode from, List<Step> steps, CallerGraph graph, CancellationToken ct)
     {
-        if (from.Passed is not { } passed)
+        if (from.Node.Passed is not { } passed)
         {
             return steps;
         }
-        var arguments = await graph.ArgumentsAsync(from.Symbol, passed.Ordinal, ct);
-        var kept = new List<(WalkNode, TraceMethodology)>();
-        foreach (var (caller, foundBy) in steps)
+        var arguments = await graph.ArgumentsAsync(from.Node.Symbol, passed.Ordinal, ct);
+        var kept = new List<Step>();
+        foreach (var step in steps)
         {
+            var caller = step.Node;
             var sites = arguments.Where(a => SymbolIdentity.Instance.Equals(a.Caller.OriginalDefinition, caller.Symbol.OriginalDefinition)).ToList();
             var possible = sites.Where(a => a.Type is null || Symbols.CanBeBoth(a.Type, passed.Type)).ToList();
             if (sites.Count > 0 && possible.Count == 0)
             {
+                if (from.KeepFilteredOut)
+                {
+                    kept.Add(step with { Node = caller with { Passed = null }, FilteredOutBy = step.FilteredOutBy ?? this });
+                }
                 continue;
             }
             var passedOn = possible.Select(a => a.PassedOn).ToList();
-            kept.Add((possible.Count > 0 && passedOn.All(p => p is { ContainingSymbol: IMethodSymbol method }
+            kept.Add(possible.Count > 0 && passedOn.All(p => p is { ContainingSymbol: IMethodSymbol method }
                     && SymbolIdentity.Instance.Equals(method.OriginalDefinition, caller.Symbol.OriginalDefinition)
                     && p.Ordinal == passedOn[0]!.Ordinal)
-                ? caller with { Passed = passed with { Ordinal = passedOn[0]!.Ordinal } }
-                : caller, foundBy));
+                ? step with { Node = caller with { Passed = passed with { Ordinal = passedOn[0]!.Ordinal } } }
+                : step);
         }
         return kept;
     }

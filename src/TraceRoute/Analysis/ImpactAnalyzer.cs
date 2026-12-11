@@ -15,7 +15,9 @@ namespace TraceRoute.Analysis;
 /// </summary>
 /// <param name="isExcluded">Takes a repo-relative path; its changes are counted, not traced.</param>
 /// <param name="without">Methodologies switched off (see <see cref="CallerGraph"/>); a seed switched off leaves its changes to the next one.</param>
-public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution, string repoRoot, Func<string, bool> isExcluded, int maxDepth, Rules without = default)
+/// <param name="showFilteredOut">Also report what only steps a narrowing filtered out reach (see <see cref="CallerGraph"/>).</param>
+public sealed class ImpactAnalyzer(
+    Solution baseSolution, Solution headSolution, string repoRoot, Func<string, bool> isExcluded, int maxDepth, Rules without = default, bool showFilteredOut = false)
 {
     public MethodologyTimings Timings { get; } = new();
 
@@ -26,8 +28,8 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
         {
             diffs[file] = await DiffAsync(file, ct);
         }
-        var baseGraph = new CallerGraph(baseSolution, Properties(ChangeKind.Removed), without, Timings);
-        var headGraph = new CallerGraph(headSolution, Properties(ChangeKind.Added), without, Timings);
+        var baseGraph = new CallerGraph(baseSolution, Properties(ChangeKind.Removed), without, Timings, showFilteredOut);
+        var headGraph = new CallerGraph(headSolution, Properties(ChangeKind.Added), without, Timings, showFilteredOut);
         var changedFiles = new ChangedFiles(repoRoot, files);
         var traces = new List<Task<Impact>>();
         var outOfScope = 0;
@@ -145,6 +147,8 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
     {
         var routes = new List<RouteHit>();
         var entryPoints = new List<EntryHit>();
+        List<RouteHit>? filteredRoutes = showFilteredOut ? [] : null;
+        List<EntryHit>? filteredEntryPoints = showFilteredOut ? [] : null;
         var deadEnds = new List<DeadEnd>();
         var depthLimited = false;
         foreach (var start in starts)
@@ -152,7 +156,16 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
             var reach = await graph.FindReachAsync(start, maxDepth, ct);
             deadEnds.AddRange(reach.DeadEnds);
             depthLimited |= reach.DepthLimited;
-            foreach (var hit in reach.Actions)
+            await AddAsync(reach.Actions, reach.EntryPoints, routes, entryPoints);
+            if (reach.FilteredOut is { } filtered)
+            {
+                await AddAsync(filtered.Actions, filtered.EntryPoints, filteredRoutes!, filteredEntryPoints!);
+            }
+        }
+
+        async Task AddAsync(IReadOnlyList<Hit> actions, IReadOnlyList<Hit> entries, List<RouteHit> routeHits, List<EntryHit> entryHits)
+        {
+            foreach (var hit in actions)
             {
                 var chain = hit.Chain.Select(Symbols.Display).ToList();
                 var (needs, uses) = Seeded(hit);
@@ -160,13 +173,13 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
                 foreach (var controller in await Controllers.ExposingControllersAsync(action, graph.Solution, ct))
                 {
                     var label = $"{Symbols.TypeName(controller)}.{action.Name}";
-                    routes.AddRange(Controllers.RoutesFor(controller, action, Host(graph.Solution, controller)).Select(route => new RouteHit(route, label, chain, needs, uses)));
+                    routeHits.AddRange(Controllers.RoutesFor(controller, action, Host(graph.Solution, controller)).Select(route => new RouteHit(route, label, chain, needs, uses)));
                 }
             }
-            foreach (var hit in reach.EntryPoints)
+            foreach (var hit in entries)
             {
                 var (needs, uses) = Seeded(hit);
-                entryPoints.Add(new EntryHit(Symbols.Display(hit.Root), EntryPoint.Kind(hit.Root)!, Host(graph.Solution, hit.Root), [.. hit.Chain.Select(Symbols.Display)], needs, uses));
+                entryHits.Add(new EntryHit(Symbols.Display(hit.Root), EntryPoint.Kind(hit.Root)!, Host(graph.Solution, hit.Root), [.. hit.Chain.Select(Symbols.Display)], needs, uses));
             }
         }
 
@@ -187,7 +200,10 @@ public sealed class ImpactAnalyzer(Solution baseSolution, Solution headSolution,
         {
             untraced.Add(new Finding("cut off at the maximum depth", []));
         }
-        return new Impact(change, file, routes, entryPoints, untraced, Findings(ignored: true));
+        // A route another start reaches without a filtered step isn't filtered out.
+        return new Impact(change, file, routes, entryPoints, untraced, Findings(ignored: true),
+            filteredRoutes?.Where(f => !routes.Any(r => r.Route == f.Route)).ToList(),
+            filteredEntryPoints?.Where(f => !entryPoints.Any(e => (e.Entry, e.Kind, e.Host) == (f.Entry, f.Kind, f.Host))).ToList());
     }
 
     static string Host(Solution solution, ISymbol symbol) =>

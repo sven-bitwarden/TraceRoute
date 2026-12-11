@@ -21,7 +21,11 @@ public sealed record Hit(IReadOnlyList<ISymbol> Chain, Rules Needs, Rules Uses)
 /// <param name="EntryPoints">Other entry points that reach it (see <see cref="EntryPoint"/>).</param>
 /// <param name="DeadEnds">Callers nothing calls that aren't actions or entry points: where the walk ran out.</param>
 /// <param name="DepthLimited">The walk stopped somewhere because it hit the maximum depth, not because it ran out of callers.</param>
-public sealed record Reach(IReadOnlyList<Hit> Actions, IReadOnlyList<Hit> EntryPoints, IReadOnlyList<DeadEnd> DeadEnds, bool DepthLimited);
+/// <param name="FilteredOut">With <c>--show-filtered-out</c>: the actions and entry points only steps a narrowing filtered out reach.</param>
+public sealed record Reach(IReadOnlyList<Hit> Actions, IReadOnlyList<Hit> EntryPoints, IReadOnlyList<DeadEnd> DeadEnds, bool DepthLimited, FilteredOut? FilteredOut = null);
+
+/// <summary>What only steps a narrowing filtered out reach: each hit's <see cref="Hit.Needs"/> and <see cref="Hit.Uses"/> include those narrowings.</summary>
+public sealed record FilteredOut(IReadOnlyList<Hit> Actions, IReadOnlyList<Hit> EntryPoints);
 
 /// <param name="Reason">Why nothing reaches it, e.g. "nothing calls it" or "named in a Razor view".</param>
 /// <param name="Ignored">It provably can't run in production (dead code), so it's no gap in the trace.</param>
@@ -39,7 +43,12 @@ public sealed record DeadEnd(ISymbol Symbol, string Reason, bool Ignored);
 /// <param name="newProperties">The properties (<c>Type.Name</c>) only this side of the change declares.</param>
 /// <param name="without">Methodologies switched off, to measure what they find or remove (<c>--without</c>). They still
 /// run, so what runs when nothing else finds callers is unchanged; only their steps are dropped.</param>
-public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProperties = null, Rules without = default, MethodologyTimings? timings = null)
+/// <param name="showFilteredOut">
+/// Also walk again keeping what narrowings filter out (<c>--show-filtered-out</c>), to report what only that reaches. The
+/// walk itself, and so the reach, is the same either way.
+/// </param>
+public sealed class CallerGraph(
+    Solution solution, IReadOnlySet<string>? newProperties = null, Rules without = default, MethodologyTimings? timings = null, bool showFilteredOut = false)
 {
     readonly ConcurrentDictionary<ISymbol, Lazy<Task<IReadOnlyList<Caller>>>> _callers = new(SymbolIdentity.Instance);
     readonly ConcurrentDictionary<ISymbol, Lazy<Task<IReadOnlyList<ISymbol>>>> _decorated = new(SymbolIdentity.Instance);
@@ -63,9 +72,24 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
     /// </summary>
     public async Task<Reach> FindReachAsync(ISymbol start, int maxDepth, CancellationToken ct)
     {
+        var reach = await WalkAsync(start, maxDepth, keepFilteredOut: false, ct);
+        if (!showFilteredOut)
+        {
+            return reach;
+        }
+        var wider = await WalkAsync(start, maxDepth, keepFilteredOut: true, ct);
+        var reached = reach.Actions.Concat(reach.EntryPoints).Select(h => h.Root).ToHashSet(SymbolIdentity.Instance);
+        return reach with
+        {
+            FilteredOut = new([.. wider.Actions.Where(h => !reached.Contains(h.Root))], [.. wider.EntryPoints.Where(h => !reached.Contains(h.Root))]),
+        };
+    }
+
+    async Task<Reach> WalkAsync(ISymbol start, int maxDepth, bool keepFilteredOut, CancellationToken ct)
+    {
         var first = new WalkNode(start, start is { IsStatic: false, ContainingType: { } owner } and not INamedTypeSymbol ? owner : null);
         var parents = new Dictionary<WalkNode, WalkNode?>(WalkNode.Comparer) { [first] = null };
-        var steps = new Dictionary<WalkNode, List<(WalkNode From, TraceMethodology FoundBy)>>(WalkNode.Comparer);
+        var steps = new Dictionary<WalkNode, List<(WalkNode From, Step Step)>>(WalkNode.Comparer);
         var reported = new HashSet<ISymbol>(SymbolIdentity.Instance);
         List<(WalkNode Node, bool Action)> roots = [];
         List<DeadEnd> deadEnds = [];
@@ -94,7 +118,7 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
             }
 
             var callers = await Task.WhenAll(level.Select(node => CallersAsync(node.Symbol, ct)));
-            var stepped = await Task.WhenAll(level.Zip(callers).Select(n => StepAsync(n.First, n.Second, ct)));
+            var stepped = await Task.WhenAll(level.Zip(callers).Select(n => StepAsync(n.First, n.Second, keepFilteredOut, ct)));
             var next = new List<WalkNode>();
             foreach (var ((node, found), toCallers) in level.Zip(callers).Zip(stepped))
             {
@@ -102,12 +126,12 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
                 {
                     deadEnds.Add(DeadEndOf(node.Symbol));
                 }
-                foreach (var (caller, foundBy) in toCallers)
+                foreach (var step in toCallers)
                 {
-                    (CollectionsMarshal.GetValueRefOrAddDefault(steps, caller, out _) ??= []).Add((node, foundBy));
-                    if (parents.TryAdd(caller, node))
+                    (CollectionsMarshal.GetValueRefOrAddDefault(steps, step.Node, out _) ??= []).Add((node, step));
+                    if (parents.TryAdd(step.Node, node))
                     {
-                        next.Add(caller);
+                        next.Add(step.Node);
                     }
                 }
             }
@@ -123,15 +147,15 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
     /// The nodes the steps from <paramref name="from"/> to its callers lead to, after the narrowings: each prepares the
     /// node, then runs on each step in order, then filters the steps together.
     /// </summary>
-    async Task<List<(WalkNode Node, TraceMethodology FoundBy)>> StepAsync(WalkNode from, IReadOnlyList<Caller> callers, CancellationToken ct)
+    async Task<List<Step>> StepAsync(WalkNode from, IReadOnlyList<Caller> callers, bool keepFilteredOut, CancellationToken ct)
     {
         var narrowings = Methodologies.Narrowings.Where(n => !without.Has(n)).ToList();
-        var prepared = new PreparedNode(from);
+        var prepared = new PreparedNode(from, keepFilteredOut);
         foreach (var narrowing in narrowings)
         {
             await Timings.TimeAsync(narrowing, async () => { await narrowing.PrepareAsync(prepared, this, ct); return 0; });
         }
-        var stepped = new List<(WalkNode Node, TraceMethodology FoundBy)>();
+        var stepped = new List<Step>();
         foreach (var caller in callers.Where(c => !without.Has(c.FoundBy)))
         {
             var step = new StepCandidate(prepared, caller);
@@ -144,12 +168,12 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
                     return before > 0 && step.Nodes.Count == 0 ? 1 : 0;
                 });
             }
-            stepped.AddRange(step.Nodes.Select(node => (node, caller.FoundBy)));
+            stepped.AddRange(step.Nodes.Select(node => new Step(node, caller.FoundBy, step.FilteredOutBy)));
         }
         foreach (var narrowing in narrowings)
         {
             var before = stepped.Count;
-            stepped = await Timings.TimeAsync(narrowing, () => narrowing.FilterAsync(from, stepped, this, ct), kept => before - kept.Count);
+            stepped = await Timings.TimeAsync(narrowing, () => narrowing.FilterAsync(prepared, stepped, this, ct), kept => before - kept.Count);
         }
         return stepped;
     }
@@ -159,7 +183,7 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
     /// path takes: a fixpoint over the steps, since calls can be recursive. A member reached as several nodes (as
     /// different types) needs what all of them need.
     /// </summary>
-    static (Dictionary<ISymbol, Rules> Needs, Dictionary<ISymbol, Rules> Uses) RulesOf(WalkNode first, IEnumerable<WalkNode> nodes, Dictionary<WalkNode, List<(WalkNode From, TraceMethodology FoundBy)>> steps)
+    static (Dictionary<ISymbol, Rules> Needs, Dictionary<ISymbol, Rules> Uses) RulesOf(WalkNode first, IEnumerable<WalkNode> nodes, Dictionary<WalkNode, List<(WalkNode From, Step Step)>> steps)
     {
         var order = nodes.ToList();
         var needs = order.ToDictionary(n => n, n => n == first ? default : Rules.All, WalkNode.Comparer);
@@ -171,10 +195,11 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
             {
                 var need = node == first ? default : Rules.All;
                 var use = default(Rules);
-                foreach (var (from, foundBy) in steps[node])
+                foreach (var (from, step) in steps[node])
                 {
-                    need = need.And(needs[from].With(foundBy));
-                    use = use.Or(uses[from].With(foundBy));
+                    var rules = step.FilteredOutBy is { } filter ? new Rules().With(step.FoundBy).With(filter) : new Rules().With(step.FoundBy);
+                    need = need.And(needs[from].Or(rules));
+                    use = use.Or(uses[from].Or(rules));
                 }
                 changed |= need != needs[node] || use != uses[node];
                 (needs[node], uses[node]) = (need, use);

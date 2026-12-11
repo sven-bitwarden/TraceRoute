@@ -46,6 +46,29 @@ public class JsonReportTests
     }
 
     [Fact]
+    public void FilteredOut_ListsWhatOnlyNarrowedStepsReach_ByTheNarrowingThatRemovedThem_AndOnlyWhenAsked()
+    {
+        var impact = Traced("Query.Run", "Core/Query.cs", [Hit("GET", "/cipher", "QueriesController.Cipher", ["Call"])]) with
+        {
+            FilteredOutRoutes =
+            [
+                Hit("GET", "/count", "QueriesController.Count", ["Call", "ParameterNarrowing"]),
+                Hit("GET", "/cipher", "QueriesController.Cipher", ["Call", "ReceiverNarrowing"]), // another start reaches it: not filtered out
+            ],
+            FilteredOutEntryPoints = [],
+        };
+
+        var json = Write(new ImpactReport([impact], 0));
+
+        Assert.Equal(
+            """{"endpoints":[{"host":"Api","verb":"GET","template":"/count","actions":["QueriesController.Count"],"changes":["Query.Run"],"""
+            + """ "needs":["Call","ParameterNarrowing"],"uses":["Call","ParameterNarrowing"],"filteredOutBy":["ParameterNarrowing"]}],"entryPoints":[]}""".Replace(" \"", "\""),
+            JsonSerializer.Serialize(json.GetProperty("filteredOut")));
+        Assert.False(json.GetProperty("endpoints")[0].TryGetProperty("filteredOutBy", out _));
+        Assert.False(Write(new ImpactReport([impact with { FilteredOutRoutes = null, FilteredOutEntryPoints = null }], 0)).TryGetProperty("filteredOut", out _));
+    }
+
+    [Fact]
     public void StartupIsHostWide_OtherEntryPointsAreListedApart()
     {
         var report = new ImpactReport(

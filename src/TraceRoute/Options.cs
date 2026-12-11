@@ -16,7 +16,8 @@ public sealed record Options(
     string? SdkPath = null,
     bool NoCache = false,
     bool AllRoutes = false,
-    Tracing.Rules Without = default)
+    Tracing.Rules Without = default,
+    bool ShowFilteredOut = false)
 {
     public const string Usage = """
         Usage:
@@ -38,6 +39,8 @@ public sealed record Options(
           --sdk <dir>         also list the SDK exports (sdk-internal at <dir>, as checked out) that call the routes found
           --routes <file>     server routes for an SDK repo: TraceRoute's JSON, or "VERB /template  [Host]" lines; - reads stdin
           --without <rules>   switch off rules of the walk (comma-separated, e.g. Serializer,ParameterNarrowing), to measure them
+          --show-filtered-out also list, under filteredOut in the JSON, what only steps a narrowing removed reach, and which
+                              narrowing removed them (filteredOutBy); the selection itself is unchanged
           -h, --help          show this help
         """;
 
@@ -46,7 +49,7 @@ public sealed record Options(
     public static Options? Parse(string[] args)
     {
         string? repo = null, solution = null, json = null, routes = null, sdk = null;
-        var (includeTests, verbose, maxDepth, noCache, allRoutes) = (false, false, 64, false, false);
+        var (includeTests, verbose, maxDepth, noCache, allRoutes, showFilteredOut) = (false, false, 64, false, false, false);
         var without = new Tracing.Rules();
         var positional = new List<string>();
 
@@ -65,6 +68,7 @@ public sealed record Options(
                 case "--include-tests": includeTests = true; break;
                 case "--no-cache": noCache = true; break;
                 case "--all-routes": allRoutes = true; break;
+                case "--show-filtered-out": showFilteredOut = true; break;
                 case "-v" or "--verbose": verbose = true; break;
                 case "--without":
                     without = Tracing.Rules.Of(Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(name =>
@@ -91,6 +95,6 @@ public sealed record Options(
             _ => throw new ArgumentException("Expected a diff file, or one or two commits."),
         };
         var repoPath = Path.GetFullPath(repo ?? Directory.GetCurrentDirectory());
-        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json, routes, sdk, noCache, allRoutes, without);
+        return new Options(changes.Diff, changes.Base, changes.Head, repoPath, solution, includeTests, maxDepth, verbose, json, routes, sdk, noCache, allRoutes, without, showFilteredOut);
     }
 }

@@ -17,6 +17,25 @@ public sealed class StepCandidate(PreparedNode from, Caller caller)
 
     public void Settle(IEnumerable<WalkNode> nodes) => (Nodes, Settled) = ([.. nodes], true);
 
+    /// <summary>The narrowing that filtered the step out, when the walk keeps such steps (see <see cref="PreparedNode.KeepFilteredOut"/>).</summary>
+    public NarrowingMethodology? FilteredOutBy { get; private set; }
+
+    /// <summary>
+    /// Removes the step, or when the walk keeps what narrowings filter out, tags it and leaves its nodes. When the walked
+    /// type ruled out <paramref name="type"/> only because the solution knows all its subtypes, the closed world filtered it.
+    /// </summary>
+    public void FilterOut(NarrowingMethodology by, ITypeSymbol? type = null)
+    {
+        if (!from.KeepFilteredOut)
+        {
+            Nodes = [];
+            return;
+        }
+        FilteredOutBy ??= type is not null && from.RuntimeTypes is not null && Symbols.CanBeBoth(type, From.As!)
+            ? Methodologies.Get<Narrowings.ClosedWorldNarrowing>()
+            : by;
+    }
+
     /// <summary>
     /// Whether an object of <paramref name="type"/> can be the walked one: closed-world when the solution knows every
     /// subtype of <see cref="WalkNode.As"/>, otherwise any type that's a base or subtype of it, or an unsealed interface pair.

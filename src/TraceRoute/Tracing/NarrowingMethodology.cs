@@ -19,6 +19,5 @@ public abstract class NarrowingMethodology : TraceMethodology
     }
 
     /// <summary>All the steps from <paramref name="from"/>, after each was narrowed.</summary>
-    public virtual Task<List<(WalkNode Node, TraceMethodology FoundBy)>> FilterAsync(WalkNode from, List<(WalkNode Node, TraceMethodology FoundBy)> steps, CallerGraph graph, CancellationToken ct) =>
-        Task.FromResult(steps);
+    public virtual Task<List<Step>> FilterAsync(PreparedNode from, List<Step> steps, CallerGraph graph, CancellationToken ct) => Task.FromResult(steps);
 }

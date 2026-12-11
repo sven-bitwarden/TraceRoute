@@ -144,12 +144,16 @@ public class ImpactAnalyzerTests
     static Task<ImpactReport> AnalyzeChangeAsync(int maxDepth, string before, string after, params (string Project, string Path, string Source)[] others) =>
         AnalyzeChangeAsync(maxDepth, default, before, after, others);
 
-    static async Task<ImpactReport> AnalyzeChangeAsync(int maxDepth, Rules without, string before, string after, params (string Project, string Path, string Source)[] others)
+    static Task<ImpactReport> AnalyzeChangeAsync(int maxDepth, Rules without, string before, string after, params (string Project, string Path, string Source)[] others) =>
+        AnalyzeChangeAsync(maxDepth, without, showFilteredOut: false, before, after, others);
+
+    static async Task<ImpactReport> AnalyzeChangeAsync(
+        int maxDepth, Rules without, bool showFilteredOut, string before, string after, params (string Project, string Path, string Source)[] others)
     {
         const string path = "Core/Changed.cs";
         var baseSolution = TestSolution.Create([("Core", path, before), .. others, ("Core", "Core/Mvc.cs", TestSolution.MvcStubs)]); // Core sees ASP.NET, as in a real server
         var headSolution = SolutionLoader.Apply(baseSolution, TestSolution.Root, [new FileVersion(path, after)]);
-        var analyzer = new ImpactAnalyzer(baseSolution, headSolution, TestSolution.Root, _ => false, maxDepth, without);
+        var analyzer = new ImpactAnalyzer(baseSolution, headSolution, TestSolution.Root, _ => false, maxDepth, without, showFilteredOut);
         return await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
     }
 
@@ -580,6 +584,42 @@ public class ImpactAnalyzerTests
         Assert.Equal(["GET /cipher", "GET /count", "GET /direct", "GET /json"], RoutesOf(await Analyze(typeof(ParameterNarrowing))));
         Assert.Equal(["GET /direct", "GET /json"], RoutesOf(await Analyze(typeof(DispatchSite))));
         Assert.Equal(["GET /cipher", "GET /direct"], RoutesOf(await Analyze(typeof(SerializerStep))));
+    }
+
+    [Fact]
+    public async Task ShowingFilteredOut_ListsWhatOnlyANarrowingsRemovedStepsReach_AndKeepsTheSelection()
+    {
+        const string before = """
+            namespace Core;
+            public interface IQuery { int Run(); }
+            public class CipherQuery : IQuery { public int Run() => 1; }
+            public class CountQuery : IQuery { public int Run() => 2; }
+            public static class Repository
+            {
+                public static int Execute(IQuery query) => query.Run();
+                public static int Cipher() => Execute(new CipherQuery());
+                public static int Count() => Execute(new CountQuery());
+            }
+            """;
+        const string controller = """
+            using Microsoft.AspNetCore.Mvc;
+            public class QueriesController : ControllerBase
+            {
+                [HttpGet("cipher")] public int Cipher() => Core.Repository.Cipher();
+                [HttpGet("count")] public int Count() => Core.Repository.Count();
+            }
+            """;
+        var after = before.Replace("public int Run() => 1;", "public int Run() => 3;");
+
+        var plain = await AnalyzeChangeAsync(64, default, showFilteredOut: false, before, after, ("Api", "Api/C.cs", controller));
+        var shown = await AnalyzeChangeAsync(64, default, showFilteredOut: true, before, after, ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /cipher"], RoutesOf(plain));
+        Assert.Equal(RoutesOf(plain), RoutesOf(shown));
+        Assert.Null(plain.Impacts.Single().FilteredOutRoutes);
+        var filtered = Assert.Single(shown.Impacts.Single().FilteredOutRoutes!);
+        Assert.Equal("GET /count", filtered.Route.ToString());
+        Assert.True(filtered.Needs.Has(Methodologies.Get<ParameterNarrowing>())); // CountQuery can't be the CipherQuery walked
     }
 
     [Fact]
@@ -1620,5 +1660,37 @@ public class ImpactAnalyzerTests
         Assert.Equal(
             ["AddColumn.BuildTargetModel: ignored EF migration", "ContextModelSnapshot.BuildModel: ignored EF migration", "Gen.Run: untraced not traced: the file isn't in the loaded solution"],
             report.Impacts.Select(i => $"{i.Change.Display}: {(i.Ignored.Count > 0 ? "ignored" : "untraced")} {i.Note}").Order());
+    }
+
+    [Fact]
+    public async Task FeatureFlagKey_ReachesWhatListsEveryFlag_BesidesTheCodeThatChecksIt()
+    {
+        const string before = """
+            namespace Bitwarden.Server.Sdk.Features
+            {
+                public interface IFeatureService { System.Collections.Generic.Dictionary<string, object> GetAll(); bool IsEnabled(string key); }
+                public class FlagKeyCollectionAttribute : System.Attribute { }
+            }
+            namespace Core
+            {
+                [Bitwarden.Server.Sdk.Features.FlagKeyCollection] public static class FeatureFlagKeys { public const string Old = "old"; public const string Other = "other"; }
+                public static class Limits { public const int Max = 1; }
+            }
+            """;
+        const string controller = """
+            using Bitwarden.Server.Sdk.Features;
+            using Microsoft.AspNetCore.Mvc;
+            public class ConfigController(IFeatureService features) : ControllerBase
+            {
+                [HttpGet("config")] public object Get() => features.GetAll();
+                [HttpGet("old")] public bool Old() => features.IsEnabled(Core.FeatureFlagKeys.Old);
+                [HttpGet("max")] public int Max() => Core.Limits.Max;
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("\"old\"", "\"pm-1-old\"").Replace("Max = 1", "Max = 2"), ("Api", "Api/C.cs", controller));
+
+        Assert.Equal(["GET /config", "GET /old"], report.Impacts.Single(i => i.Change.Display == "FeatureFlagKeys.Old").Routes.Select(r => r.Route.ToString()).Order());
+        Assert.Equal(["GET /max"], report.Impacts.Single(i => i.Change.Display == "Limits.Max").Routes.Select(r => r.Route.ToString()));
     }
 }

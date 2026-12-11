@@ -30,4 +30,11 @@ public class OptionsTests
         Assert.Equal(0UL, Options.Parse(["main"])!.Without.Bits);
         Assert.Throws<ArgumentException>(() => Options.Parse(["main", "--without", "Telepathy"]));
     }
+
+    [Fact]
+    public void ShowFilteredOut_IsOffUnlessAsked()
+    {
+        Assert.False(Options.Parse(["main"])!.ShowFilteredOut);
+        Assert.True(Options.Parse(["main", "--show-filtered-out"])!.ShowFilteredOut);
+    }
 }

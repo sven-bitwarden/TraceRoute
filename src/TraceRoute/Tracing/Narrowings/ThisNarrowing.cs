@@ -20,6 +20,12 @@ public sealed class ThisNarrowing : NarrowingMethodology
             step.Settle([new(caller, caller.ContainingType)]);
             return;
         }
-        step.Settle(caller.ContainingType is { } type && step.CanBe(type) ? [new(caller, Symbols.IsBase(type, walked) ? walked : type)] : []);
+        if (caller.ContainingType is { } type && step.CanBe(type))
+        {
+            step.Settle([new(caller, Symbols.IsBase(type, walked) ? walked : type)]);
+            return;
+        }
+        step.Settle([new(caller, null)]); // as the walk would without this narrowing
+        step.FilterOut(this, caller.ContainingType);
     }
 }
