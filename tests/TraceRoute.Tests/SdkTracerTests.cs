@@ -81,6 +81,68 @@ public class SdkTracerTests
         Assert.Equal(["FoldersClient::create", "save", "FoldersApi::post"], hit.Chain);
     }
 
+    /// <summary>The SDK sends some requests by hand: login's <c>POST /connect/token</c> has no generated client.</summary>
+    [Fact]
+    public void RequestBuiltOnAClientsBasePath_IsAnOperation_OfItsHost()
+    {
+        const string Path = "crates/auth/src/lib.rs";
+        const string Auth = """
+            pub struct LoginClient { identity_config: Configuration }
+            #[bitwarden_ffi::wasm_export]
+            impl LoginClient {
+                pub fn login(&self) { send(&self.identity_config) }
+            }
+            fn send(identity_config: &Configuration) {
+                let url = format!("{}/connect/token", identity_config.base_path);
+                identity_config.client.post(url).send();
+            }
+            fn upload(config: &Configurations, id: &str) {
+                let url = format!(
+                    "{}/sends/{}/file",
+                    config.api_config.base_path,
+                    id,
+                );
+                config.api_config.client.put(url);
+            }
+            fn forward(api_url: &str) { client.post(format!("{api_url}/api/v1/aliases")) }
+            #[cfg(test)]
+            mod tests {
+                fn t(api_config: &Configuration) { api_config.client.get(format!("{}/ciphers", api_config.base_path)); }
+            }
+            """;
+        var index = new ScipBuilder()
+            .Define(Path, Auth, "LoginClient", "auth LoginClient#")
+            .Define(Path, Auth, "login", "auth impl#[LoginClient]login().")
+            .Define(Path, Auth, "send", "auth send().")
+            .Define(Path, Auth, "upload", "auth upload().")
+            .Define(Path, Auth, "forward", "auth forward().")
+            .Define(Path, Auth, "t", "auth tests/t().")
+            .Reference(Path, Auth, "send(&self", "auth send().")
+            .Build();
+        var workspace = new RustWorkspace(index, new Dictionary<string, string> { [Path] = Auth });
+
+        var operations = ApiOperations.Find(workspace);
+
+        Assert.Equal(["POST /connect/token  [Identity]", "PUT /sends/{}/file  [Api]"], operations.Select(o => o.Route).Order());
+        Assert.Equal(["PUT /sends/{}/file  [Api]"], ApiOperations.Matching(operations, "Api", "PUT", "/sends/{id:guid}/file").Select(o => o.Route));
+        Assert.Equal(["POST /connect/token  [Identity]"], ApiOperations.Matching(operations, "Identity", "*", "*").Select(o => o.Route));
+        var tracer = new SdkTracer(workspace);
+        var token = operations.Single(o => o.Host == "Identity");
+        tracer.Trace(token.Route, null, [token.Symbol], null);
+        Assert.Equal(["LoginClient.login  [wasm]"], Exports(tracer.Report()));
+    }
+
+    /// <summary>A server host selected whole needs every operation of it; an IdentityServer entry of Identity, the token endpoint.</summary>
+    [Fact]
+    public void ServerTraceStarts_AreItsRoutes_ItsWholeHosts_AndTheTokenEndpointForIdentityServer()
+    {
+        var starts = SdkAnalysis.Starts(
+            [("Api", "GET", "/ciphers/{id:guid}")],
+            [("Api", "startup"), ("Identity", "IdentityServer"), ("Sso", "IdentityServer"), ("Api", "Quartz job")]);
+
+        Assert.Equal([("Api", "GET", "/ciphers/{id:guid}"), ("Api", "*", "*"), ("Identity", "POST", "/connect/token")], starts);
+    }
+
     [Fact]
     public void TraitImplMethod_ReachesWhereverItsTypeIsUsed()
     {

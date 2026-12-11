@@ -49,17 +49,20 @@ public static partial class SdkAnalysis
         return tracer.Report();
     }
 
-    /// <summary>The exports that can call each route, in the SDK as of <paramref name="commit"/>.</summary>
+    /// <summary>
+    /// The exports that can call each route, in the SDK as of <paramref name="commit"/>. A route of verb and template
+    /// <c>*</c> stands for every operation of its host (a server host selected whole).
+    /// </summary>
     public static async Task<(SdkReport Report, int Matched)> TraceRoutesAsync(
         Git git, string repoRoot, string commit, IEnumerable<(string Host, string Verb, string Template)> routes, Rules without, TextWriter log, CancellationToken cancel)
     {
         var workspace = await LoadAsync(git, repoRoot, git.Run("rev-parse", $"{commit}^{{commit}}").Trim(), log, cancel);
-        var operations = ApiOperations.Find(workspace).ToLookup(o => ApiOperations.Key(o.Host, o.Verb, o.Template));
+        var operations = ApiOperations.Find(workspace);
         var tracer = new SdkTracer(workspace, without);
         var matched = 0;
         foreach (var (host, verb, template) in routes.Distinct())
         {
-            var symbols = operations[ApiOperations.Key(host, verb, template)].Select(o => o.Symbol).ToList();
+            var symbols = ApiOperations.Matching(operations, host, verb, template).Select(o => o.Symbol).Distinct().ToList();
             if (symbols.Count == 0) continue; // the SDK doesn't have a client for it
             matched++;
             tracer.Trace($"{verb} {template}  [{host}]", null, symbols, null);
@@ -67,6 +70,20 @@ public static partial class SdkAnalysis
         LogTimings(tracer, log);
         return (tracer.Report(), matched);
     }
+
+    /// <summary>
+    /// What a server trace asks of the SDK: its routes; every operation of a host it selects whole (a startup entry);
+    /// and the token endpoint, <c>POST /connect/token</c>, for an IdentityServer entry of Identity (its validators,
+    /// grant validators and profile service all run there).
+    /// </summary>
+    public static IEnumerable<(string Host, string Verb, string Template)> Starts(
+        IEnumerable<(string Host, string Verb, string Template)> routes, IEnumerable<(string Host, string Kind)> entries) =>
+        routes.Concat(entries.Select(e => e.Kind switch
+        {
+            Endpoints.EntryPoint.Startup => (e.Host, ApiOperations.WholeHost, ApiOperations.WholeHost),
+            "IdentityServer" when e.Host == "Identity" => (e.Host, "POST", "/connect/token"),
+            _ => default,
+        }).Where(s => s.Host is not null));
 
     static void LogTimings(SdkTracer tracer, TextWriter log)
     {

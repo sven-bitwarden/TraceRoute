@@ -136,7 +136,7 @@ try
     if (options.SdkPath is { } sdkPath)
     {
         var sdkGit = new Git(sdkPath);
-        var routes = report.ByRoute().Select(r => (r.Key.Host, r.Key.Verb, r.Key.Template)).ToList();
+        var routes = SdkAnalysis.Starts(report.ByRoute().Select(r => (r.Key.Host, r.Key.Verb, r.Key.Template)), report.ByEntry().Select(e => (e.Key.Host, e.Key.Kind))).ToList();
         (exports, var matched) = await SdkAnalysis.TraceRoutesAsync(sdkGit, sdkGit.Run("rev-parse", "--show-toplevel").Trim(), "HEAD", routes, options.Without, log, cancel.Token);
         log.WriteLine($"{matched} of {routes.Count} routes have an SDK client; done in {clock.Elapsed.TotalSeconds:0.0} s.");
         log.WriteLine();
@@ -169,15 +169,18 @@ catch (Exception e) when (e is InvalidOperationException or IOException)
     return 1;
 }
 
-/// <summary>Routes from TraceRoute's JSON (its endpoints) or from "VERB /template  [Host]" lines.</summary>
+/// <summary>Routes from TraceRoute's JSON (its endpoints, whole hosts and IdentityServer entries: <see cref="SdkAnalysis.Starts"/>) or from "VERB /template  [Host]" lines.</summary>
 static List<(string Host, string Verb, string Template)> ReadRoutes(string path)
 {
     var text = path == "-" ? Console.In.ReadToEnd() : File.ReadAllText(path);
     if (text.TrimStart().StartsWith('{'))
     {
         using var json = System.Text.Json.JsonDocument.Parse(text);
-        return [.. json.RootElement.GetProperty("endpoints").EnumerateArray()
-            .Select(e => (e.GetProperty("host").GetString()!, e.GetProperty("verb").GetString()!, e.GetProperty("template").GetString()!))];
+        return [.. SdkAnalysis.Starts(
+            json.RootElement.GetProperty("endpoints").EnumerateArray()
+                .Select(e => (e.GetProperty("host").GetString()!, e.GetProperty("verb").GetString()!, e.GetProperty("template").GetString()!)),
+            new[] { "hosts", "entryPoints" }.SelectMany(section => json.RootElement.TryGetProperty(section, out var list) ? list.EnumerateArray() : default)
+                .Select(e => (e.GetProperty("host").GetString()!, e.GetProperty("kind").GetString()!)))];
     }
     return [.. text.Split('\n').Select(l => System.Text.RegularExpressions.Regex.Match(l.Split('#')[0], @"^\s*([A-Z]+) (\S+)\s+\[(\w+)\]")).Where(m => m.Success)
         .Select(m => (m.Groups[3].Value, m.Groups[1].Value, m.Groups[2].Value))];
