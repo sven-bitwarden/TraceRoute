@@ -49,7 +49,8 @@ public static class EntryPoint
         }
         var interfaces = type.AllInterfaces;
         return interfaces.Any(i => i.Name == "IJob") ? "Quartz job"
-            : interfaces.Any(i => i.Name == "IHostedService") ? "hosted service"
+            // the host only calls what a hosted service implements: a public helper is traced on (#8640: ProcessQueueMessageAsync hid StartAsync)
+            : interfaces.Any(i => i.Name == "IHostedService") ? (Symbols.Contracts(method).Any() ? "hosted service" : null)
             : interfaces.Any(i => i.ContainingNamespace.ToDisplayString().StartsWith("Duende.IdentityServer", StringComparison.Ordinal)) ? "IdentityServer"
             : Symbols.SelfAndBases(type).Any(t => t.Name == "Hub") ? "SignalR hub"
             : null;

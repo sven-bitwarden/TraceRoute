@@ -111,6 +111,8 @@ Order of work:
      (minimal-API mappers, whose handler lambdas fold into them), middleware (`Invoke`/`InvokeAsync` taking an
      `HttpContext`), and the framework-called members (public, or implementing/overriding something) of Quartz jobs
      (`IJob`), hosted services, IdentityServer implementations and SignalR hubs. Helpers on those types are traced on.
+     A hosted service's are only what it implements or overrides (2026-12-11): the public
+     `AzureQueueHostedService.ProcessQueueMessageAsync` was an entry, which hid `StartAsync`, the label's, behind it (#8640).
    - A member of an attribute class (anything deriving from `System.Attribute`), or the class itself, is also
      "called" wherever the attribute is applied, because ASP.NET reads it (binding metadata, filters) without a call
      in code. On a parameter or method that's the method; on a controller, every action it and its subclasses
@@ -271,7 +273,15 @@ Order of work:
      type, with their subtypes (EF's `Repository<T, TEntity, TId>` passes a model deriving from the entity as `TEntity`).
      Until 2026-12-11 it needed a known `As`, which a member reached as another's caller lacks: a new entity's `Id`, set
      by its `SetNewId`, reached every repository's `CreateAsync` and so whole hosts (#8001: 399 false routes; #8584,
-     #8427, #8640).
+     #8427, #8640). An abstract generic runs only as its subclasses, so its constructions are the bases they declare
+     (`CallerGraph.SubclassedAsync`: `Repository<Lease, EfLease, Guid>`) whose argument is such a type: EF's
+     `entity.Id` on `TEntity` substituted only `TEntity`, and the open `T` left unified with every repository's
+     `UpsertAsync` (#8001: 105 false routes, then 0; suite 94% to 13%). Gotcha: the receiver's type parameter isn't
+     a definition (a nullable-annotated copy), so its `SymbolIdentity` key differs from the class's own parameter;
+     match parameters by `Ordinal`.
+     Likewise a `{Table}` template in an abstract generic repository names only its subclasses' tables
+     (`References.ForTableAsync`): `TwoFactorRememberToken`'s repository doesn't derive from `Repository<T, TId>`, and
+     its procedures reached every repository through it (#8427: suite 95% to 58%).
      A call on one of the caller's own parameters (`query.Run()` in `GetCountFromQuery<T>(IQuery<T> query)`) is
      decided by what its callers pass (`WalkNode.Passed`, `ParameterNarrowing`): only call sites whose argument
      can be the walked type count, and one that passes on its own parameter carries that up a level. Unknown
@@ -595,7 +605,8 @@ binaries' `main`, `untraced`, `ignored`).
   project (`.csproj`, `packages.lock.json`, `appsettings*.json`, `.cshtml`, fixtures) reaches the `Main` of every
   executable that is or includes the project (`Analysis/Hosts`): a startup entry, so `hosts`-wide. None of them
   includes it: `ignored`. Outside every project (`Directory.Build.props`, `global.json`): `untraced`.
-  Project and lock files come with their text (`ChangeSet.IsBuildFile`) for `ProjectReferencesSeed` (2026-12-11, the
+  Project and lock files that ship come with their text (`ChangeSet.IsBuildFile`; a test project's are still `ignored` as
+  test code: sending them to tracing made #8766's new test project `untraced`) for `ProjectReferencesSeed` (2026-12-11, the
   user's decision, `LABELLING.md`): a `.csproj` change that only adds or removes `ProjectReference`, `PackageReference`,
   `FrameworkReference` or `InternalsVisibleTo` items, or comments, is `ignored` (a reference only loads code when
   something calls it, and that code is traced); a `packages.lock.json` reaches its own executable only when a package it

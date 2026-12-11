@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using TraceRoute.Analysis;
 
 namespace TraceRoute.Tracing;
 
@@ -7,9 +8,11 @@ namespace TraceRoute.Tracing;
 /// The walk shows what narrowings filter out (<c>--show-filtered-out</c>): a narrowing tags the steps it would remove
 /// with <see cref="Step.FilteredOutBy"/> and the walk goes on through them.
 /// </param>
-public sealed class PreparedNode(WalkNode node, bool keepFilteredOut)
+public sealed class PreparedNode(WalkNode node, IReadOnlyList<Caller> callers, bool keepFilteredOut)
 {
     public WalkNode Node => node;
+
+    public IReadOnlyList<Caller> Callers => callers;
 
     public bool KeepFilteredOut => keepFilteredOut;
 
@@ -21,4 +24,10 @@ public sealed class PreparedNode(WalkNode node, bool keepFilteredOut)
     /// subtypes in the solution (see <see cref="Narrowings.TypeParameterNarrowing"/>).
     /// </summary>
     public IReadOnlyList<INamedTypeSymbol> RunsAs { get; set; } = [];
+
+    /// <summary>
+    /// For an abstract generic class a caller belongs to, the constructions of it its subclasses derive from (see
+    /// <see cref="Narrowings.TypeParameterNarrowing"/>).
+    /// </summary>
+    public Dictionary<INamedTypeSymbol, IReadOnlyList<INamedTypeSymbol>> Subclassed { get; } = new(SymbolIdentity.Instance);
 }

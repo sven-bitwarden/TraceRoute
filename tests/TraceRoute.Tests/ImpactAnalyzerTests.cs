@@ -580,6 +580,8 @@ public class ImpactAnalyzerTests
     /// parameter, so an entity's members run only in the repositories of that entity (a type parameter constrained by
     /// a generic interface, <c>T : ITableObject&lt;TId&gt;</c>), not in every repository. Also when the walk reaches the
     /// entity's member as the caller of another (<c>SetNewId</c> setting a new <c>Id</c>), so without a known runtime type.
+    /// EF's repository reads <c>entity.Id</c> on <c>TEntity</c>, a model that needn't derive from <c>T</c>: substituting
+    /// only <c>TEntity</c> left <c>T</c> open, which every repository's <c>Upsert</c> unified with (#8001: 105 false routes).
     /// </summary>
     [Fact]
     public async Task EntityMember_CalledOnAGenericRepositorysTypeParameter_ReachesOnlyThatEntitysRepositories()
@@ -590,7 +592,7 @@ public class ImpactAnalyzerTests
             public interface ITableObject<T> where T : IEquatable<T> { T Id { get; set; } void SetNewId(); }
             public class Lease : ITableObject<Guid> { public Guid Id { get; set; } public void SetNewId() => Id = NewId(); Guid NewId() => Guid.NewGuid(); }
             public class Event : ITableObject<Guid> { public Guid Id { get; set; } public void SetNewId() => Id = Guid.Empty; }
-            public interface IRepository<T, TId> where TId : IEquatable<TId> where T : class, ITableObject<TId> { void Create(T obj); }
+            public interface IRepository<T, TId> where TId : IEquatable<TId> where T : class, ITableObject<TId> { void Create(T obj); void Upsert(T obj); }
             public interface IEventRepository : IRepository<Event, Guid> { void CreateEvent(Event e); }
             public interface ILeaseReplacer { void ReplaceLease(); }
             """;
@@ -602,15 +604,18 @@ public class ImpactAnalyzerTests
                 public abstract class Repository<T, TId> : IRepository<T, TId> where TId : IEquatable<TId> where T : class, ITableObject<TId>
                 {
                     public virtual void Create(T obj) => obj.SetNewId();
+                    public void Upsert(T obj) => Create(obj);
                 }
                 public class EventRepository : Repository<Event, Guid>, IEventRepository { public void CreateEvent(Event e) => base.Create(e); }
                 public class LeaseRepository : Repository<Lease, Guid> { }
                 // EF's shape: the entity's member is called on TEntity, a model deriving from the core entity.
                 public class EfLease : Lease { }
-                public class EfEvent : Event { }
-                public abstract class EfRepository<T, TEntity, TId> where TId : IEquatable<TId> where T : class, ITableObject<TId> where TEntity : class, T, new()
+                public class EfEvent : ITableObject<Guid> { public Guid Id { get; set; } public void SetNewId() { } }
+                public abstract class EfRepository<T, TEntity, TId> : IRepository<T, TId> where TId : IEquatable<TId> where T : class, ITableObject<TId> where TEntity : class, ITableObject<TId>, new()
                 {
+                    public void Create(T obj) { }
                     public void Replace() => new TEntity().SetNewId();
+                    public void Upsert(T obj) { if (new TEntity().Id.Equals(default(TId))) Create(obj); }
                 }
                 public class EfLeaseRepository : EfRepository<Lease, EfLease, Guid>, ILeaseReplacer { public void ReplaceLease() => Replace(); }
                 public class EfEventRepository : EfRepository<Event, EfEvent, Guid> { }
@@ -624,10 +629,12 @@ public class ImpactAnalyzerTests
                     [HttpPost("events")] public void Events(IEventRepository events) => events.CreateEvent(new Event());
                     [HttpPost("leases")] public void Leases(IRepository<Lease, Guid> leases) => leases.Create(new Lease());
                     [HttpPut("leases")] public void Replace(ILeaseReplacer leases) => leases.ReplaceLease();
+                    [HttpPatch("leases")] public void Upsert(IRepository<Lease, Guid> leases) => leases.Upsert(new Lease());
+                    [HttpPut("events")] public void UpsertEvent(IEventRepository events) => events.Upsert(new Event());
                 }
                 """));
 
-        Assert.Equal(["POST /leases", "PUT /leases"], RoutesOf(report));
+        Assert.Equal(["PATCH /leases", "POST /leases", "PUT /leases"], RoutesOf(report));
     }
 
     [Fact]
@@ -1364,6 +1371,14 @@ public class ImpactAnalyzerTests
                 namespace Microsoft.AspNetCore.Http { public class HttpContext { } }
                 public class AuditMiddleware(Core.Notifier notifier) { public Task InvokeAsync(Microsoft.AspNetCore.Http.HttpContext context) => notifier.NotifyAsync(); }
                 """),
+            ("Jobs", "Jobs/QueueService.cs", """
+                namespace Microsoft.Extensions.Hosting { public interface IHostedService { Task StartAsync(); } }
+                public class QueueService(Core.Notifier notifier) : Microsoft.Extensions.Hosting.IHostedService
+                {
+                    public Task StartAsync() => ProcessMessageAsync();
+                    public Task ProcessMessageAsync() => notifier.NotifyAsync(); // public, but the host only calls what it implements
+                }
+                """),
             ("Jobs", "Jobs/JobsController.cs", """
                 // unresolved MVC types: matched by name
                 public class JobsController(NightlyJob job) { [HttpPost("jobs/nightly")] public Task Run() => job.Execute(); }
@@ -1372,7 +1387,7 @@ public class ImpactAnalyzerTests
         var impact = Assert.Single(report.Impacts);
         Assert.Equal(["POST /jobs/nightly"], RoutesOf(report));
         Assert.Equal(
-            ["AuditMiddleware.InvokeAsync [middleware]", "NightlyJob.Execute [Quartz job]"],
+            ["AuditMiddleware.InvokeAsync [middleware]", "NightlyJob.Execute [Quartz job]", "QueueService.StartAsync [hosted service]"],
             impact.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}]").Order());
         Assert.Null(impact.Note);
     }
@@ -1571,36 +1586,44 @@ public class ImpactAnalyzerTests
         Assert.Equal(reached ? ["GET /items"] : [], RoutesOf(report));
     }
 
-    [Fact]
-    public async Task TableTemplate_OnlyReachesTheRepositoriesOfThatTable()
+    /// <summary>
+    /// A <c>{Table}</c> template in an abstract generic repository names only its subclasses' tables: a table whose
+    /// repository doesn't derive from it (#8427's <c>TwoFactorRememberToken</c>) isn't reached through every repository.
+    /// </summary>
+    [Theory]
+    [InlineData("Item", new[] { "POST /items" })]
+    [InlineData("Token", new[] { "POST /tokens" })]
+    public async Task TableTemplate_OnlyReachesTheRepositoriesOfThatTable(string table, string[] routes)
     {
-        const string procedure = "CREATE PROCEDURE [dbo].[Item_Create] AS INSERT INTO [dbo].[Item] VALUES (1)";
+        var procedure = $"CREATE PROCEDURE [dbo].[{table}_Create] AS INSERT INTO [dbo].[{table}] VALUES (1)";
 
         var report = await AnalyzeSqlAsync(
             [],
-            [SqlChange("Sql/dbo/Item_Create.sql", procedure, procedure.Replace("1", "2"))],
+            [SqlChange($"Sql/dbo/{table}_Create.sql", procedure, procedure.Replace("1", "2"))],
             ("Core", "Core/Repositories.cs", """
                 namespace Core;
-                public class Item { } public class Thing { }
+                public class Item { } public class Thing { } public class Token { }
                 public abstract class Repository<T, TId>
                 {
                     protected string Table => typeof(T).Name;
                     public Task CreateAsync(T item) => Run($"[dbo].[{Table}_Create]");
-                    static Task Run(string procedure) => Task.CompletedTask;
+                    protected static Task Run(string procedure) => Task.CompletedTask;
                 }
                 public class ItemRepository : Repository<Item, Guid> { }
                 public class ThingRepository : Repository<Thing, Guid> { }
+                public class TokenRepository { public Task CreateAsync(Token token) => Task.FromResult("[dbo].[Token_Create]"); }
                 """),
             ("Api", "Api/Controllers.cs", """
                 using Microsoft.AspNetCore.Mvc;
-                public class ItemsController(Core.ItemRepository items, Core.ThingRepository things) : ControllerBase
+                public class ItemsController(Core.ItemRepository items, Core.ThingRepository things, Core.TokenRepository tokens) : ControllerBase
                 {
                     [HttpPost("items")] public Task Create() => items.CreateAsync(new());
                     [HttpPost("things")] public Task CreateThing() => things.CreateAsync(new());
+                    [HttpPost("tokens")] public Task CreateToken() => tokens.CreateAsync(new());
                 }
                 """));
 
-        Assert.Equal(["POST /items"], RoutesOf(report));
+        Assert.Equal(routes, RoutesOf(report));
     }
 
     [Fact]

@@ -13,6 +13,9 @@ public sealed class StepCandidate(PreparedNode from, Caller caller)
     /// <summary>The types the walked code can run as (see <see cref="PreparedNode.RunsAs"/>).</summary>
     public IReadOnlyList<INamedTypeSymbol> RunsAs => from.RunsAs;
 
+    /// <summary>The constructions of <paramref name="generic"/> its subclasses derive from, when it's abstract (see <see cref="PreparedNode.Subclassed"/>).</summary>
+    public IReadOnlyList<INamedTypeSymbol>? Subclassed(INamedTypeSymbol generic) => from.Subclassed.GetValueOrDefault(generic);
+
     public List<WalkNode> Nodes { get; set; } = [new(caller.Symbol, null)];
 
     /// <summary>A narrowing decided the step: the ones after it leave it alone.</summary>

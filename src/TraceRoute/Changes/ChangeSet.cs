@@ -154,7 +154,7 @@ public sealed record ChangeSet(
     public static bool IsBuildFile(string path) =>
         path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || System.IO.Path.GetFileName(path).Equals("packages.lock.json", StringComparison.OrdinalIgnoreCase);
 
-    static bool IsTraced(string path) => IsCSharp(path) || IsSql(path) || IsBuildFile(path);
+    static bool IsTraced(string path) => IsCSharp(path) || IsSql(path) || IsBuildFile(path) && NotShipped(path) is null;
 
     /// <summary>
     /// Why a changed file that isn't code can't change what the server does: documentation, repository tooling (dot

@@ -303,7 +303,7 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
     /// A repository member holding a <c>{Table}</c> template, as the repositories of <paramref name="tables"/> see it.
     /// The table is the repository's entity type (<c>Repository&lt;User, Guid&gt;</c> is <c>User</c>), so a generic base
     /// member becomes <c>Repository&lt;User, Guid&gt;.CreateAsync</c>, which only calls on user repositories reach. Kept
-    /// as it is when no repository says which table it is.
+    /// as it is when no repository says which table it is; none when it's abstract and its subclasses name other tables.
     /// </summary>
     async Task<IEnumerable<ISymbol>> ForTableAsync(ISymbol member, HashSet<string> tables, CancellationToken ct)
     {
@@ -314,11 +314,12 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
             return named.Any(tables.Contains) || !Symbols.SelfAndBases(type).Any(t => t.IsGenericType) ? [member] : [];
         }
         var derived = await SymbolFinder.FindDerivedClassesAsync(type, solution, transitive: true, cancellationToken: ct);
-        var constructed = derived.SelectMany(Symbols.SelfAndBases)
-            .Where(b => SymbolIdentity.Instance.Equals(b.OriginalDefinition, type) && b.TypeArguments is [var first, ..] && tables.Contains(first.Name))
+        var bases = derived.SelectMany(Symbols.SelfAndBases).Where(b => SymbolIdentity.Instance.Equals(b.OriginalDefinition, type) && b.TypeArguments.Length > 0).ToList();
+        var constructed = bases.Where(b => tables.Contains(b.TypeArguments[0].Name))
             .SelectMany(b => b.GetMembers(member.Name).Where(m => SymbolIdentity.Instance.Equals(m.OriginalDefinition, member)))
             .ToList();
-        return constructed.Count > 0 ? constructed : [member];
+        // an abstract one only runs as its subclasses: when each names its table and none is these, the template isn't them (#8427)
+        return constructed.Count > 0 || type.IsAbstract && bases.All(b => b.TypeArguments[0] is not ITypeParameterSymbol) ? constructed : [member];
     }
 
     /// <summary>

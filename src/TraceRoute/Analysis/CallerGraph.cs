@@ -177,7 +177,7 @@ public sealed class CallerGraph(
     async Task<List<Step>> StepAsync(WalkNode from, IReadOnlyList<Caller> callers, bool keepFilteredOut, CancellationToken ct)
     {
         var narrowings = Methodologies.Narrowings.Where(n => !without.Has(n)).ToList();
-        var prepared = new PreparedNode(from, keepFilteredOut);
+        var prepared = new PreparedNode(from, callers, keepFilteredOut);
         foreach (var narrowing in narrowings)
         {
             await Timings.TimeAsync(narrowing, async () => { await narrowing.PrepareAsync(prepared, this, ct); return 0; });
@@ -257,6 +257,16 @@ public sealed class CallerGraph(
                 : await SymbolFinder.FindDerivedClassesAsync(original, solution, transitive: true, cancellationToken: ct);
             return [original, .. subtypes];
         })).Value;
+
+    /// <summary>
+    /// The constructions of generic <paramref name="definition"/> that its subclasses in the solution derive from:
+    /// <c>Repository&lt;User, Guid&gt;</c> for <c>UserRepository</c>.
+    /// </summary>
+    public async Task<IReadOnlyList<INamedTypeSymbol>> SubclassedAsync(INamedTypeSymbol definition, CancellationToken ct) =>
+        [.. (await RuntimeTypesAsync(definition, ct) ?? [])
+            .Select(t => Symbols.SelfAndBases(t).FirstOrDefault(b => !b.IsDefinition && SymbolIdentity.Instance.Equals(b.OriginalDefinition, definition)))
+            .OfType<INamedTypeSymbol>()
+            .Distinct<INamedTypeSymbol>(SymbolIdentity.Instance)];
 
     Task<IReadOnlyList<Caller>> CallersAsync(ISymbol symbol, CancellationToken ct) =>
         _callers.GetOrAdd(symbol, s => new(() => FindCallersAsync(s, ct))).Value;
