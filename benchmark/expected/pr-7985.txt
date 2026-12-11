@@ -1,4 +1,5 @@
 # confidence: high — authorization changes; the new requirement decorates one action, the refactored create check runs only for BulkCollectionOperations.Create, the removed GroupAuthorizationHandler was dead at eeb1c26d97^
+# changed 2026-12-11: added Api's startup: the changed TryAddEnumerable registration is of IAuthorizationHandler, a service only the framework resolves, which the DI rule keeps host-wide (as #7389, #8472); prompted by TraceRoute's output: yes
 # Changed members: GroupsController.GetOrganizationGroups ([Authorize<MemberOrProviderRequirement>] -> [Authorize<OrganizationCollectionManagementAccessRequirement>]);
 #   OrganizationCollectionManagementAccessRequirement + OrganizationCollectionManagementAccessHandler (new; registered in AddAdminConsoleAuthorizationHandlers in place of GroupAuthorizationHandler);
 #   CollectionPermissions.CanCreate (new); BulkCollectionAuthorizationHandler.CanCreateAsync (now delegates to CollectionPermissions.CanCreate);
@@ -13,3 +14,6 @@ GET /organizations/{orgId}/groups  [Api]
 POST /organizations/{orgId}/collections  [Api]
 # ImportCiphersController.PostImportOrganization -> CheckOrgImportPermissionAsync
 POST /ciphers/import-organization  [Api]
+
+# AddAdminConsoleAuthorizationHandlers (Api AddAuthorizationHandlers) swaps the IAuthorizationHandler registration: a framework-resolved service (DI rule)
+entry Startup.ConfigureServices  [startup, Api]

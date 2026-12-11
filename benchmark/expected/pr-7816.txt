@@ -1,4 +1,5 @@
 # confidence: medium — adding the UsePam column touches the Organization write procs, two changed read procs, four views, two EF view queries, the org-ability cache, the profile and organization response models and the license code. Each fan-out was enumerated at 12bf230ad4 with git grep plus a receiver-typed name call graph over the source (git archive), and reviewed by hand. The set is wide, so expect some noise and possibly a few misses.
+# changed 2026-12-11: removed POST and PUT /devices/identifier/{identifier}/web-push-auth: PutWebPushAuth calls the SaveAsync(WebPushRegistrationData, Device, IEnumerable<string>) overload, which doesn't read organization details, and its CurrentContext.Organizations come from claims (read at 12bf230ad4); prompted by TraceRoute's output: yes
 # Changed members: Organization.UsePam (new) + UpdateFromLicense; OrganizationAbility ctor + UsePam; IProfileOrganizationDetails / OrganizationUserOrganizationDetails / ProviderUserOrganizationDetails.UsePam;
 #   SelfHostedOrganizationDetails.ToOrganization; OrganizationFactory.Create (claims and license overloads); OrganizationLicenseConstants.UsePam; OrganizationLicenseClaimsFactory.GenerateClaims;
 #   UpdateOrganizationLicenseCommand.UpdateLicenseAsync; OrganizationLicense.UsePam + GetDataBytes (excluded from hash) + VerifyData;
@@ -407,8 +408,6 @@ GET /ciphers/{id}/events  [Api]  # EventsController.GetCipher <- CurrentContext.
 POST /devices  [Api]  # DevicesController.Post <- DeviceService.SaveAsync
 POST /devices/identifier/{identifier}/token  [Api]  # DevicesController.PostToken <- DevicesController.PutToken
 PUT /devices/identifier/{identifier}/token  [Api]  # DevicesController.PutToken <- DeviceService.SaveAsync
-POST /devices/identifier/{identifier}/web-push-auth  [Api]  # DevicesController.PostWebPushAuth <- DevicesController.PutWebPushAuth
-PUT /devices/identifier/{identifier}/web-push-auth  [Api]  # DevicesController.PutWebPushAuth <- DeviceService.SaveAsync
 POST /devices/{identifier}/keys  [Api]  # DevicesController.PostKeys <- DevicesController.PutKeys
 PUT /devices/{identifier}/keys  [Api]  # DevicesController.PutKeys <- DeviceService.SaveAsync
 POST /devices/{id}  [Api]  # DevicesController.PostPut <- DevicesController.Put

@@ -1,4 +1,5 @@
 # confidence: high — the new requirement is applied to one minimal-API endpoint; its handler only acts on that requirement
+# changed 2026-12-11: added Api's startup: the new TryAddEnumerable registration is of IAuthorizationHandler, a service only the framework resolves, which the DI rule keeps host-wide (as #7389, #8472); prompted by TraceRoute's output: yes
 # Changed members: OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints (preview endpoint gains RequireAuthorization(AuthorizeAttribute<StandaloneOrganizationOwnerRequirement>));
 #   StandaloneOrganizationOwnerRequirement (new), StandaloneOrganizationOwnerRequirementHandler (new, HandleRequirementAsync);
 #   AddSubscriptionsOrganization... registration of the handler as IAuthorizationHandler (TryAddEnumerable): new handler, reaches where its requirement is used.
@@ -7,3 +8,6 @@
 # attribute/authorization: the preview endpoint requires StandaloneOrganizationOwnerRequirement -> StandaloneOrganizationOwnerRequirementHandler.HandleRequirementAsync
 minimal-api GET /organizations/{organizationId:guid}/billing/subscription/preview  [Api]
 entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+
+# AddOrganizationSubscriptions (Api Startup) registers an IAuthorizationHandler: a framework-resolved service (DI rule)
+entry Startup.ConfigureServices  [startup, Api]

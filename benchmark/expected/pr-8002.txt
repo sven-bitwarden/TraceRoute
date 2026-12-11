@@ -1,4 +1,5 @@
 # confidence: medium — mostly new PAM schema and repositories that nothing calls yet; the reach comes from the EF OrganizationRepository.DeleteAsync change, whose callers were enumerated by git grep at SHA
+# changed 2026-12-11: removed 5 routes (Api provider-organization DELETE and POST delete, Admin UnlinkOrganizationFromProvider and ProviderOrganizations/Delete, business-unit reset): RemoveOrganizationFromProvider only calls IOrganizationRepository.ReplaceAsync and BusinessUnitConverter.ResetConversion deletes the provider and provider-organization rows, so neither runs the changed EF OrganizationRepository.DeleteAsync (read at 643e3aa631); prompted by TraceRoute's output: yes
 # Changed members:
 #   New SQL tables AccessRequest/AccessLease/AccessDecision and 21 new AccessLease_*/AccessRequest_* procedures: named only by the new Dapper AccessRequestRepository/AccessLeaseRepository,
 #     which nothing calls at SHA (IAccessRequestRepository/IAccessLeaseRepository appear only in doc comments) -> reach nothing. New EF repositories/models: same, no callers.
@@ -20,9 +21,6 @@ POST /organizations/create-without-payment  [Api]
 # ProviderClientOrganizationSignUpCommand.SignUpAsync (rollback) <- ProviderService.CreateOrganizationAsync / ProviderClientsController.CreateAsync
 POST /providers/{providerId:guid}/clients  [Api]
 POST /providers/{providerId:guid}/organizations  [Api]
-# RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider <- Api ProviderOrganizationsController.Delete / PostDelete
-DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
-POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]
 # SelfHostedOrganizationSignUpCommand (rollback) <- SelfHostedOrganizationLicensesController.CreateLicenseAsync
 POST /organizations/licenses/self-hosted  [Api]
 # UserService.DeleteAsync(User) (deletes orgs the user solely owns) <- AccountsController.Delete / PostDelete / PostDeleteRecoverToken (DeleteAsync(user, token))
@@ -33,13 +31,8 @@ POST /accounts/delete-recover-token  [Api]
 # --- Admin ---
 # OrganizationsController.Delete -> organizationRepository.DeleteAsync
 POST /Organizations/Delete  [Admin]
-# RemoveOrganizationFromProvider
-POST /Organizations/UnlinkOrganizationFromProvider  [Admin]
-POST /ProviderOrganizations/Delete  [Admin]
 # ResellerClientOrganizationSignUpCommand.SignUpResellerClientAsync (rollback) <- ProvidersController.CreateOrganization (POST)
 POST /Providers/CreateOrganization  [Admin]
-# BusinessUnitConverter.ResetConversion <- BusinessUnitConversionController.ResetAsync
-POST /organizations/billing/{organizationId:guid}/business-unit/reset  [Admin]
 
 # --- SeederApi (dev-only): DestroySceneCommand.DestroyAsync -> organizationRepository.DeleteAsync ---
 DELETE /seed/{playId}  [SeederApi]  # dev-only
