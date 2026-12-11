@@ -87,7 +87,12 @@ public static class MinimalApi
         var model = (await document.GetSemanticModelAsync(ct))!;
         var template = call.ArgumentList.Arguments is [var first, ..] ? Text(first.Expression, model) : "";
         var prefixes = await PrefixesAsync(map.Expression, document, solution, 0, ct);
-        return [.. prefixes.Select(p => new Route(Verbs[map.Name.Identifier.ValueText], Join(p.Prefix, template), p.Host)).Distinct()];
+        // A chain that starts in a library (an offline OpenAPI generator's data source) isn't a host when one starts in an executable.
+        if (prefixes.Any(p => IsExecutable(p.Host)))
+        {
+            prefixes = [.. prefixes.Where(p => IsExecutable(p.Host))];
+        }
+        return [.. prefixes.Select(p => new Route(Verbs[map.Name.Identifier.ValueText], Join(p.Prefix, template), p.Host.Name)).Distinct()];
     }
 
     static InvocationExpressionSyntax? MapCallOf(SyntaxNode lambda) =>
@@ -97,10 +102,10 @@ public static class MinimalApi
             : null;
 
     /// <summary>The prefixes endpoints mapped on <paramref name="builder"/> get, each with the project the chain starts in.</summary>
-    static async Task<List<(string Prefix, string Host)>> PrefixesAsync(ExpressionSyntax builder, Document document, Solution solution, int depth, CancellationToken ct)
+    static async Task<List<(string Prefix, Project Host)>> PrefixesAsync(ExpressionSyntax builder, Document document, Solution solution, int depth, CancellationToken ct)
     {
         var model = (await document.GetSemanticModelAsync(ct))!;
-        List<(string, string)> Here() => [("", document.Project.Name)];
+        List<(string, Project)> Here() => [("", document.Project)];
         switch (builder)
         {
             case ParenthesizedExpressionSyntax parenthesized:
@@ -125,9 +130,9 @@ public static class MinimalApi
     }
 
     /// <summary>The prefixes of the builders the callers of <paramref name="method"/> pass it as its parameter at <paramref name="ordinal"/>.</summary>
-    static async Task<List<(string Prefix, string Host)>> CallerPrefixesAsync(IMethodSymbol method, int ordinal, Solution solution, int depth, CancellationToken ct)
+    static async Task<List<(string Prefix, Project Host)>> CallerPrefixesAsync(IMethodSymbol method, int ordinal, Solution solution, int depth, CancellationToken ct)
     {
-        var found = new List<(string, string)>();
+        var found = new List<(string, Project)>();
         foreach (var location in (await SymbolFinder.FindReferencesAsync(method.OriginalDefinition, solution, ct)).SelectMany(r => r.Locations))
         {
             var node = (await location.Location.SourceTree!.GetRootAsync(ct)).FindNode(location.Location.SourceSpan, getInnermostNodeForTie: true);
@@ -141,6 +146,8 @@ public static class MinimalApi
         }
         return found;
     }
+
+    static bool IsExecutable(Project project) => project.CompilationOptions?.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication;
 
     static string Text(ExpressionSyntax expression, SemanticModel model) => model.GetConstantValue(expression).Value as string ?? "";
 

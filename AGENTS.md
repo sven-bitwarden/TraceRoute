@@ -585,7 +585,9 @@ binaries' `main`, `untraced`, `ignored`).
   builder it's called on, followed back through locals, calls that return their receiver (`.WithPamDefaults()`), and
   the callers of a method that takes the builder as a parameter (`IInvocationOperation` puts an extension's receiver
   first), up to 8 calls; the host is the project where that chain starts (`Api`'s startup maps PAM's library
-  endpoints). Before, PAM's routes were one `[minimal API, Pam]` entry per mapper, and 571 `minimal-api` label lines
+  endpoints). When some chain starts in an executable, those starting in a library are dropped: PAM also maps its
+  endpoints for the offline OpenAPI generator (`AddOpenApiEndpointDataSource(endpoints => endpoints.MapPamEndpoints())`),
+  which gave every route a second, `[Pam]` copy (#8118). Before, PAM's routes were one `[minimal API, Pam]` entry per mapper, and 571 `minimal-api` label lines
   on 63 of 400 tuning PRs were only counted (`score.py` now scores them as routes). The SDK's PAM clients reach the
   server only through these routes.
 

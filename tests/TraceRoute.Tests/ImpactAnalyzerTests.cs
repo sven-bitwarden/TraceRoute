@@ -1914,6 +1914,39 @@ public class ImpactAnalyzerTests
             RoutesOf(defaults));
     }
 
+    /// <summary>PAM's library also maps its endpoints for the offline OpenAPI generator: that's no host when an executable maps them.</summary>
+    [Fact]
+    public async Task MinimalApiRoute_MappedInALibraryAndInAnExecutable_IsTheExecutables()
+    {
+        const string path = "Core/Changed.cs";
+        const string before = """
+            namespace Core;
+            public interface IEndpointRouteBuilder { void MapGet(string template, System.Delegate handler); }
+            public static class Endpoints
+            {
+                public static int Count() => 1;
+                public static void MapPam(this IEndpointRouteBuilder endpoints) => endpoints.MapGet("/rules", () => Count());
+                static void AddDataSource(System.Action<IEndpointRouteBuilder> map) { }
+                public static void AddOpenApi() => AddDataSource(endpoints => endpoints.MapPam());
+            }
+            """;
+        var solution = TestSolution.Create(("Core", path, before), ("Core", "Core/Mvc.cs", TestSolution.MvcStubs), ("Api", "Api/Program.cs", """
+            using Core;
+            public static class Program
+            {
+                static void UseEndpoints(System.Action<IEndpointRouteBuilder> map) { }
+                public static void Main() { Endpoints.AddOpenApi(); UseEndpoints(endpoints => endpoints.MapPam()); }
+            }
+            """));
+        var api = solution.Projects.Single(p => p.Name == "Api");
+        solution = solution.WithProjectCompilationOptions(api.Id, api.CompilationOptions!.WithOutputKind(OutputKind.ConsoleApplication));
+        var analyzer = new ImpactAnalyzer(solution, SolutionLoader.Apply(solution, TestSolution.Root, [new FileVersion(path, before.Replace("=> 1;", "=> 2;"))]), TestSolution.Root, _ => false, maxDepth: 64);
+
+        var report = await analyzer.AnalyzeAsync([new(path, path, before, before.Replace("=> 1;", "=> 2;"))], TextWriter.Null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["GET /rules [Api]"], report.Impacts.SelectMany(i => i.Routes).Select(r => $"{r.Route} [{r.Route.Host}]").Distinct());
+    }
+
     [Fact]
     public async Task GroupMapper_IsTheMinimalApiEntry_NotTheStartupThatCallsIt()
     {
