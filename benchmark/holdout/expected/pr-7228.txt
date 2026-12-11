@@ -1,4 +1,5 @@
 # confidence: high — the change is confined to Dirt's organization reports: OrganizationReportsController was rewritten (every action changed, two removed) and every changed Core command/query/repository member is called only from that controller; ReportsController injects IAddOrganizationReportCommand/IGetOrganizationReportQuery but never calls them
+# changed 2026-12-11: removed 2 routes the PR deletes (nothing left to test), deleted-routes rule of 2026-12-11; prompted by TraceRoute's output: yes
 # Changed members: OrganizationReportsController (all actions rewritten; new actions DELETE report, file/renew, file/validate/azure, file upload, file/download; removed GetOrganizationReportDataAsync and UpdateOrganizationReportDataAsync),
 #   new request models AddOrganizationReportRequestModel, UpdateOrganizationReportApplicationDataRequestModel, UpdateOrganizationReportSummaryRequestModel, UpdateOrganizationReportV2RequestModel;
 #   response models OrganizationReportResponseModel (changed), OrganizationReportApplicationDataResponseModel, OrganizationReportFileResponseModel, OrganizationReportSummaryDataResponseModel (new), OrganizationReportSummaryModel (removed, unused);
@@ -29,8 +30,6 @@ GET /reports/organizations/{organizationId}/data/application/{reportId}  [Api]
 PATCH /reports/organizations/{organizationId}/data/application/{reportId}  [Api]
 
 # --- Removed routes (as of SHA^): GetOrganizationReportDataAsync -> IGetOrganizationReportDataQuery -> GetReportDataAsync; UpdateOrganizationReportDataAsync -> IUpdateOrganizationReportDataCommand -> UpdateReportDataAsync
-GET /reports/organizations/{organizationId}/data/report/{reportId}  [Api]
-PATCH /reports/organizations/{organizationId}/data/report/{reportId}  [Api]
 
 # feature-flag key list -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates -> ConfigController.GetConfigs
 GET /config  [Api]
