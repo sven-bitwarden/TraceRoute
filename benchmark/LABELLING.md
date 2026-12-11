@@ -70,6 +70,14 @@ if *some* request to it can execute the changed code. Follow:
   method that names it (string literal `"[dbo].[Name]"`), and on to that method's callers. Mark these `# via SQL`.
   A Migrator script (`util/Migrator/DbScripts*`) or EF migration that only mirrors a `src/Sql` change adds nothing.
 - Razor views (`.cshtml`) in Admin: the controller actions that render them.
+- **project and lock files** (rule since 2026-12-11, the user's decision): a `.csproj` change that only adds or removes
+  `ProjectReference`, `PackageReference` or `FrameworkReference` items or `InternalsVisibleTo`, or edits comments,
+  reaches nothing by itself: a reference only loads code when something calls it, and that code is traced on its own
+  (a removed one compiled only because nothing used it). A `packages.lock.json` reaches its own executable (that host's
+  startup entry) only when a package it already had resolves to another version; packages added or removed reach
+  nothing, and a library's lock file reaches nothing (each executable's own lock file lists everything it runs). Any
+  other project-file change (a package version, a property, the `Sdk`) reaches every executable that includes the
+  project: their startup entries.
 
 Stop at entry points; non-HTTP ones are listed as `entry` lines (see below). Use `git grep` liberally; enumerate
 callers exhaustively rather than guessing. Dead code (no production callers; tests don't count) reaches nothing:

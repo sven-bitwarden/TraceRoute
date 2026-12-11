@@ -1,4 +1,5 @@
 # confidence: low — infrastructure swap: the legacy Bit.Core IFeatureService is now DelegatingFeatureService (new) over the SDK's feature service, LaunchDarklyFeatureService is deleted,
+# changed 2026-12-11: added the startup entries of MicroBenchmarks, MsSqlMigratorUtility, SeederUtility and Setup: their own packages.lock.json resolves LaunchDarkly packages to other versions (the new project and lock file rule); prompted by TraceRoute's output: no
 #   and every host gains the SDK feature pipeline (ApplyServerCompatibilityLayer / UseFeatureFlagChecks). Statically every route that evaluates a feature flag now runs new code
 #   (69 production files inject IFeatureService); like middleware, that set is represented by the hosts' startup entries rather than enumerated route by route.
 # Changed members: Core IFeatureService (IsOnline/GetAll removed, [Obsolete]); DelegatingFeatureService (new); LaunchDarklyFeatureService (deleted); ServerContextBuilder (new, SDK IContextBuilder: framework callback);
@@ -57,3 +58,9 @@ PATCH /reports/organizations/{organizationId}/{reportId}  [Api]
 GET /reports/organizations/{organizationId}/{reportId}/file/renew  [Api]
 POST /reports/organizations/file/validate/azure  [Api]
 POST /reports/organizations/{organizationId}/{reportId}/file  [Api]
+
+# --- packages.lock.json: LaunchDarkly.ServerSdk/InternalSdk/EventSource resolve to other versions in these executables too (lock file rule)
+entry Program.Main  [startup, MicroBenchmarks]
+entry Program.Main  [startup, MsSqlMigratorUtility]
+entry Program.Main  [startup, SeederUtility]
+entry Program.Main  [startup, Setup]
