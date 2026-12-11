@@ -16,7 +16,5 @@ public sealed class AuthorizationHandlerSite : SiteMethodology
     public override bool ShouldRun(SiteContext site) => site.TypeUsage && Registrations.IsIn(site.Node, site.Model);
 
     public override Task<IReadOnlyList<ISymbol>?> RunAsync(SiteContext site, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<ISymbol>?>(Symbols.SelfAndBases((INamedTypeSymbol)site.Member)
-            .FirstOrDefault(b => b is { Name: "AuthorizationHandler", IsGenericType: true } && b.ContainingNamespace.ToDisplayString() == "Microsoft.AspNetCore.Authorization")
-            ?.TypeArguments[0] is INamedTypeSymbol requirement && requirement.Locations.Any(l => l.IsInSource) ? [requirement] : null);
+        Task.FromResult<IReadOnlyList<ISymbol>?>(Registrations.RequirementOf(site.Member as INamedTypeSymbol) is { } requirement ? [requirement] : null);
 }

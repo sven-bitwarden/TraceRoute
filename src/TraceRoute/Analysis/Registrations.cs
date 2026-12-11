@@ -13,23 +13,34 @@ namespace TraceRoute.Analysis;
 public static partial class Registrations
 {
     /// <summary>
-    /// The service type a statement registers, for each call in its chain (<c>services.AddScoped&lt;IA, A&gt;().AddScoped&lt;IB, B&gt;();</c>);
-    /// null when anything in it isn't a registration. A type may be an error type: one that doesn't bind.
+    /// The service type a statement registers, and its implementation when a type argument names it, for each call in
+    /// its chain (<c>services.AddScoped&lt;IA, A&gt;().AddScoped&lt;IB, B&gt;();</c>), each <c>ServiceDescriptor</c> a
+    /// <c>TryAddEnumerable</c>/<c>TryAdd</c>/<c>Add</c> gets (<c>[ServiceDescriptor.Scoped&lt;IAuthorizationHandler, H&gt;(), ...]</c>),
+    /// and both branches of an <c>if</c> that registers in each; null when anything in it isn't a registration. A type
+    /// may be an error type: one that doesn't bind.
     /// </summary>
-    public static List<ITypeSymbol>? ServicesIn(StatementSyntax statement, SemanticModel model) => ServicesIn(statement, model, []);
+    public static List<(ITypeSymbol Service, ITypeSymbol? Implementation)>? ServicesIn(StatementSyntax statement, SemanticModel model) => ServicesIn(statement, model, []);
 
-    static List<ITypeSymbol>? ServicesIn(StatementSyntax statement, SemanticModel model, HashSet<ISymbol> helpers)
+    static List<(ITypeSymbol Service, ITypeSymbol? Implementation)>? ServicesIn(StatementSyntax statement, SemanticModel model, HashSet<ISymbol> helpers)
     {
-        var services = new List<ITypeSymbol>();
+        if (statement is BlockSyntax block)
+        {
+            return All(block.Statements);
+        }
+        if (statement is IfStatementSyntax @if)
+        {
+            return All(@if.Else is { } otherwise ? [@if.Statement, otherwise.Statement] : [@if.Statement]);
+        }
+        var services = new List<(ITypeSymbol, ITypeSymbol?)>();
         var expression = (statement as ExpressionStatementSyntax)?.Expression;
         var calls = 0;
         for (; expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call; calls++)
         {
             if (ServiceOf(call, model) is { } service)
             {
-                services.Add(service);
+                services.Add((service, ImplementationOf(call, model)));
             }
-            else if (HelperServices(call, model, helpers) is { } registered)
+            else if ((DescriptorsAdded(call, model) ?? HelperServices(call, model, helpers)) is { } registered)
             {
                 services.AddRange(registered);
             }
@@ -40,7 +51,49 @@ public static partial class Registrations
             expression = access.Expression;
         }
         return calls > 0 && expression is not InvocationExpressionSyntax ? services : null;
+
+        List<(ITypeSymbol, ITypeSymbol?)>? All(IEnumerable<StatementSyntax> statements)
+        {
+            var all = new List<(ITypeSymbol, ITypeSymbol?)>();
+            foreach (var inner in statements)
+            {
+                if (ServicesIn(inner, model, helpers) is not { } registered)
+                {
+                    return null;
+                }
+                all.AddRange(registered);
+            }
+            return all;
+        }
     }
+
+    /// <summary>
+    /// The registrations of a <c>services.TryAddEnumerable(...)</c>, <c>TryAdd</c> or <c>Add</c> whose arguments only
+    /// build <c>ServiceDescriptor</c>s (a collection of them included); null otherwise.
+    /// </summary>
+    static List<(ITypeSymbol Service, ITypeSymbol? Implementation)>? DescriptorsAdded(InvocationExpressionSyntax call, SemanticModel model)
+    {
+        if (call.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "TryAddEnumerable" or "TryAdd" or "Add" })
+        {
+            return null;
+        }
+        var built = call.ArgumentList.DescendantNodes().OfType<InvocationExpressionSyntax>().ToList();
+        return built.Count > 0 && built.All(b => IsDescriptor(b) && ServiceOf(b, model) is not null)
+            ? [.. built.Select(b => (ServiceOf(b, model)!, ImplementationOf(b, model)))]
+            : null;
+    }
+
+    static bool IsDescriptor(InvocationExpressionSyntax call) =>
+        call.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "ServiceDescriptor" } };
+
+    /// <summary>
+    /// The requirement type an authorization handler acts on (<c>H : AuthorizationHandler&lt;TRequirement&gt;</c>), when it's
+    /// the solution's: ASP.NET runs the handler where such a requirement is checked (see <c>AuthorizationHandlerSite</c>).
+    /// </summary>
+    public static INamedTypeSymbol? RequirementOf(ITypeSymbol? handler) =>
+        handler is INamedTypeSymbol named
+        && Symbols.SelfAndBases(named).FirstOrDefault(b => b is { Name: "AuthorizationHandler", IsGenericType: true } && b.ContainingNamespace.ToDisplayString() == "Microsoft.AspNetCore.Authorization")
+            ?.TypeArguments[0] is INamedTypeSymbol requirement && requirement.Locations.Any(l => l.IsInSource) ? requirement : null;
 
     /// <summary>
     /// The services a call to one of the solution's registration helpers registers (<c>services.AddOrganizationServices()</c>):
@@ -48,7 +101,7 @@ public static partial class Registrations
     /// aside), in the same project (another project's is in another compilation). Null otherwise. A helper the call no longer binds to (a removed statement's, bound in the new code) registers
     /// nothing here: its removal is a change of its own.
     /// </summary>
-    static List<ITypeSymbol>? HelperServices(InvocationExpressionSyntax call, SemanticModel model, HashSet<ISymbol> helpers)
+    static List<(ITypeSymbol Service, ITypeSymbol? Implementation)>? HelperServices(InvocationExpressionSyntax call, SemanticModel model, HashSet<ISymbol> helpers)
     {
         var symbol = model.GetSymbolInfo(call).Symbol;
         if (symbol is null && model.IsSpeculativeSemanticModel)
@@ -62,7 +115,7 @@ public static partial class Registrations
             return null;
         }
         var helperModel = model.Compilation.GetSemanticModel(reference.SyntaxTree);
-        var services = new List<ITypeSymbol>();
+        var services = new List<(ITypeSymbol, ITypeSymbol?)>();
         foreach (var statement in body.Statements.Where(s => s is not ReturnStatementSyntax { Expression: IdentifierNameSyntax }))
         {
             if (ServicesIn(statement, helperModel, helpers) is not { } registered)
@@ -119,7 +172,8 @@ public static partial class Registrations
     /// <summary>The service a DI registration call registers: its first type argument, or its first <c>typeof</c>.</summary>
     static ITypeSymbol? ServiceOf(InvocationExpressionSyntax call, SemanticModel model)
     {
-        if (call.Expression is not MemberAccessExpressionSyntax { Name: var name } || !Registration().IsMatch(name.Identifier.ValueText))
+        if (call.Expression is not MemberAccessExpressionSyntax { Name: var name }
+            || !(Registration().IsMatch(name.Identifier.ValueText) || IsDescriptor(call) && Descriptor().IsMatch(name.Identifier.ValueText)))
         {
             return null;
         }
@@ -132,6 +186,15 @@ public static partial class Registrations
             : null;
     }
 
+    /// <summary>The implementation a registration names as its second type argument (<c>AddScoped&lt;IFoo, Foo&gt;</c>).</summary>
+    static ITypeSymbol? ImplementationOf(InvocationExpressionSyntax call, SemanticModel model) =>
+        call.Expression is MemberAccessExpressionSyntax { Name: GenericNameSyntax { TypeArgumentList.Arguments: [_, var implementation, ..] } }
+            ? model.GetTypeInfo(implementation).Type
+            : null;
+
     [GeneratedRegex(@"^(?:Try)?Add(?:Keyed)?(?:Scoped|Singleton|Transient)$")]
     private static partial Regex Registration();
+
+    [GeneratedRegex(@"^(?:Keyed)?(?:Scoped|Singleton|Transient)$")]
+    private static partial Regex Descriptor();
 }

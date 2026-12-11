@@ -1728,7 +1728,9 @@ public class ImpactAnalyzerTests
                 public static IServiceCollection TryAddScoped<TService, TImplementation>(this IServiceCollection services) where TImplementation : TService => services;
                 public static IServiceCollection AddSingleton<TService, TImplementation>(this IServiceCollection services) where TImplementation : TService => services;
                 public static IServiceCollection AddTransient(this IServiceCollection services, System.Type service, System.Type implementation) => services;
+                public static void TryAddEnumerable(this IServiceCollection services, System.Collections.Generic.IEnumerable<ServiceDescriptor> descriptors) { }
             }
+            public class ServiceDescriptor { public static ServiceDescriptor Scoped<TService, TImplementation>() where TImplementation : TService => new(); }
             """),
         ("Api", "Api/Startup.cs", "using Core; using Microsoft.Extensions.DependencyInjection; public class Startup { public void ConfigureServices(IServiceCollection services) => services.AddCore(); }"),
         ("Api", "Api/C.cs", """
@@ -1856,9 +1858,14 @@ public class ImpactAnalyzerTests
         Assert.Empty(report.Impacts.SelectMany(i => i.EntryPoints));
     }
 
-    /// <summary>#8802: a registered <c>AuthorizationHandler&lt;TRequirement&gt;</c> runs where its requirement is used, not on all of Api.</summary>
-    [Fact]
-    public async Task RegisteredAuthorizationHandler_ReachesWhereItsRequirementIsUsed()
+    /// <summary>
+    /// #8802: a registered <c>AuthorizationHandler&lt;TRequirement&gt;</c> runs where its requirement is used, not on all
+    /// of Api; so does a change to its registration (#7985, #8343: <c>TryAddEnumerable</c> of a <c>ServiceDescriptor</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("=> Task.CompletedTask;\n}", "=> Task.Delay(1);\n}", "TaskHandler.HandleRequirementAsync")]
+    [InlineData("services.AddScoped<IAuthorizationHandler, TaskHandler>();", "services.TryAddEnumerable([ServiceDescriptor.Scoped<IAuthorizationHandler, TaskHandler>()]);", "CoreServices.AddCore")]
+    public async Task RegisteredAuthorizationHandler_ReachesWhereItsRequirementIsUsed(string change, string changed, string member)
     {
         var authorization = CSharpCompilation.Create("Microsoft.AspNetCore.Authorization", [CSharpSyntaxTree.ParseText("""
             using System.Threading.Tasks;
@@ -1889,10 +1896,10 @@ public class ImpactAnalyzerTests
             public class CreateTaskCommand(IAuthorizationService auth) { public Task Run() => auth.AuthorizeAsync(null!, TaskOperations.Create); }
             public static class CoreServices
             {
-                public static void AddCore(this IServiceCollection services) => services.AddScoped<IAuthorizationHandler, TaskHandler>();
+                public static void AddCore(this IServiceCollection services) { services.AddScoped<IAuthorizationHandler, TaskHandler>(); }
             }
             """;
-        var after = before.Replace("=> Task.CompletedTask;\n}", "=> Task.Delay(1);\n}");
+        var after = before.Replace(change, changed);
         var solution = TestSolution.Create(("Core", path, before), Host[0], Host[1], ("Core", "Core/Mvc.cs", TestSolution.MvcStubs), ("Api", "Api/C.cs", """
             using Core;
             using Microsoft.AspNetCore.Mvc;
@@ -1907,7 +1914,7 @@ public class ImpactAnalyzerTests
 
         var report = await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
 
-        Assert.Equal("TaskHandler.HandleRequirementAsync", Assert.Single(report.Impacts).Change.Display);
+        Assert.Equal(member, Assert.Single(report.Impacts).Change.Display);
         Assert.Equal(["POST /tasks"], RoutesOf(report));
         Assert.Empty(report.Impacts.SelectMany(i => i.EntryPoints));
     }

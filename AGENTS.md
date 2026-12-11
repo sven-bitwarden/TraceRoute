@@ -239,6 +239,12 @@ Order of work:
      traced itself (#7534 renamed a helper, #7676 removed one; 2026-12-11). Any other statement (options, a named
      `HttpClient`, middleware, a framework service) traces the method as before: host-wide, since what it changes
      can't be pinned.
+     Registrations also count as a `ServiceDescriptor.Scoped<IFoo, Foo>()` (singleton, transient, keyed) handed to
+     `TryAddEnumerable`, `TryAdd` or `Add` (a collection of them too), and an `if` that registers in each branch (2026-12-11).
+     A changed authorization handler registration (`IAuthorizationHandler` with an `AuthorizationHandler<TRequirement>` of a
+     solution requirement) starts from the requirement type, as `AuthorizationHandlerSite` does for the handler's code:
+     #7985 and #8343 changed `TryAddEnumerable([ServiceDescriptor.Scoped<IAuthorizationHandler, X>()])` and ran Api's whole
+     suite; #7959 swapped an `if`/`else` of registrations and ran six hosts'.
      On the tuning set this was the largest single cause of host-wide selections (174 of 449 host-wide entries;
      #9025's two `TryAddScoped` lines selected six hosts' whole suites for one new action).
      - A type with none of those origins and no implicit callers (no framework generic base) comes from wherever
