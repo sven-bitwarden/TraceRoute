@@ -42,6 +42,7 @@ public static class Methodologies
         [
             new CallSitesStep(), new AttributeStep(), new ControllerStep(), new FrameworkArgumentStep(), new SerializerStep(), new ConstructorStep(),
             new StaticConstructorStep(), new FrameworkIlStep(), new FrameworkCallbackStep(), new ReflectionStep(), new MentionsStep(), new ScanningStep(), new RazorViewStep(), new FlagKeyStep(), new ReflectedFieldsStep(),
+            new MinimalApiMapperStep(),
         ]);
         Sites = Ordered<SiteMethodology>(
         [

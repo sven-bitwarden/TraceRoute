@@ -339,7 +339,7 @@ public class ImpactAnalyzerTests
     }
 
     [Fact]
-    public async Task Jobs_AreEntryPoints_AndAMinimalApiHandlersLambdaItsRoute()
+    public async Task Jobs_AreEntryPoints_AndAMinimalApiHandlersLambdaItsRoute_MappedByItsMethod()
     {
         const string before = "namespace Core; public class Notifier { public Task NotifyAsync() => Task.CompletedTask; }";
         var report = await AnalyzeChangeAsync(before, before.Replace("=> Task.CompletedTask", "=> Task.Delay(1)"),
@@ -357,7 +357,9 @@ public class ImpactAnalyzerTests
 
         var impact = Assert.Single(report.Impacts);
         Assert.Equal(["POST /notify"], RoutesOf(report));
-        Assert.Equal(["NightlyJob.Execute [Quartz job, Jobs]"], impact.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}, {e.Host}]"));
+        Assert.Equal(
+            ["NightlyJob.Execute [Quartz job, Jobs]", "NotifyEndpoints.MapNotify [minimal API, Api]"],
+            impact.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}, {e.Host}]").Order());
         Assert.Null(impact.Note);
     }
 
@@ -1900,7 +1902,7 @@ public class ImpactAnalyzerTests
         Assert.Equal(
             ["GET /admin/rules/{id:guid} [Api]", "GET /organizations/{orgId:guid}/rules/{id:guid} [Api]"],
             report.Impacts.SelectMany(i => i.Routes).Select(r => $"{r.Route} [{r.Route.Host}]").Distinct().Order());
-        Assert.Empty(report.Impacts.SelectMany(i => i.EntryPoints));
+        Assert.Equal(["RuleEndpoints.MapRules [minimal API]"], report.Impacts.SelectMany(i => i.EntryPoints).Select(e => $"{e.Entry} [{e.Kind}]"));
     }
 
     [Fact]

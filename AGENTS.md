@@ -462,7 +462,7 @@ binaries' `main`, `untraced`, `ignored`).
   dependency (2026-12-10: the old "runs after" dependencies on seeds and sites only restated the list).
   `Tracing/Methodologies` lists them all (adding one is a class and a line there), orders steps in tiers by their
   dependencies, rejects cycles and cross-kind dependencies, and gives each its `Index`, which is also its bit in
-  `Rules` (64 at most; 57 with the SDK's).
+  `Rules` (64 at most; 59 with the SDK's).
   - **Seeds** (`ImpactAnalyzer.SeedAsync`): per change, in order; the first whose `RunAsync` returns a `SeedResult`
     (starts, ignored, or not traced) decides. The C# ones (`MemberSeed`) form one precedence chain:
     `ConstructorDependencies` → `EfConfiguration` → `ServiceRegistration` → `ControllerDeclaration` →
@@ -576,7 +576,8 @@ binaries' `main`, `untraced`, `ignored`).
   other than through a handler lambda (a method-group handler, the mapper's own code).
 - **Minimal-API routes** (`Endpoints/MinimalApi`, `MinimalApiSite`, 2026-12-11): code in a handler lambda passed to
   `MapGet`/`MapPost`/`MapPut`/`MapDelete`/`MapPatch` reaches the lambda, which is a route like an action (and a walk
-  root, so the mapper isn't reached through it). Its template is the call's, after the `MapGroup` prefixes of the
+  root). The walk goes on to the method around it (`MinimalApiMapperStep`), the `[minimal API]` entry that maps it, as it
+  goes on past an action: most labels list the mapper too (46 of 63). Its template is the call's, after the `MapGroup` prefixes of the
   builder it's called on, followed back through locals, calls that return their receiver (`.WithPamDefaults()`), and
   the callers of a method that takes the builder as a parameter (`IInvocationOperation` puts an extension's receiver
   first), up to 8 calls; the host is the project where that chain starts (`Api`'s startup maps PAM's library
