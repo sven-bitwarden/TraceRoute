@@ -1710,6 +1710,49 @@ public class ImpactAnalyzerTests
         Assert.Empty(impact.EntryPoints);
     }
 
+    /// <summary>
+    /// #8328's request model is a type argument of a registered validator (and an <c>IValidatableObject</c>, a framework
+    /// type); #7881's tokenable's constants are read in its token factory's registration lambda.
+    /// </summary>
+    [Theory]
+    [InlineData("public int Compare(string? x, string? y) => 0;", "public int Compare(string? x, string? y) => 1;", "POST /protect, POST /validate")]
+    [InlineData("public static string Purpose => \"a\";", "public static string Purpose => \"b\";", "POST /protect")]
+    public async Task TypeArgumentsOfARegisteredService_AndItsFactorysCode_ReachWhatCallsTheService(string member, string changed, string routes)
+    {
+        const string before = """
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Core;
+            public class Request : System.Collections.Generic.IComparer<string> { public int Compare(string? x, string? y) => 0; }
+            public interface IValidator<T> { bool Validate(T item); }
+            public class RequestValidator : IValidator<Request> { public bool Validate(Request item) => true; }
+            public interface IProtector<T> { string Protect(T item); }
+            public class Protector<T>(string purpose) : IProtector<T> { public string Protect(T item) => purpose; }
+            public static class Tokens { public static string Purpose => "a"; }
+            public static class CoreServices
+            {
+                public static void AddCore(this IServiceCollection services)
+                {
+                    services.AddScoped<IValidator<Request>, RequestValidator>();
+                    services.AddScoped<IProtector<Request>>(_ => new Protector<Request>(Tokens.Purpose));
+                }
+            }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace(member, changed), Host[0], Host[1], ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class RequestsController(IValidator<Request> validator, IProtector<Request> protector) : ControllerBase
+            {
+                [HttpPost("validate")] public bool Validate() => validator.Validate(null!);
+                [HttpPost("protect")] public string Protect() => protector.Protect(null!);
+                [HttpGet("other")] public void Other() { }
+            }
+            """));
+
+        Assert.Equal(routes, string.Join(", ", RoutesOf(report)));
+        Assert.Empty(report.Impacts.SelectMany(i => i.EntryPoints));
+    }
+
     [Fact]
     public async Task GroupMapper_IsTheMinimalApiEntry_NotTheStartupThatCallsIt()
     {
@@ -1766,7 +1809,7 @@ public class ImpactAnalyzerTests
         try
         {
             Directory.CreateDirectory(Path.Combine(root, "Admin/Views/Home"));
-            File.WriteAllText(Path.Combine(root, "Admin/Views/Home/Index.cshtml"), "<p>@Core.Format.Money(1m)</p> @if (Core.Flags.NewLook == \"\") { }");
+            File.WriteAllText(Path.Combine(root, "Admin/Views/Home/Index.cshtml"), "<p>@Core.Format.Money(1m)</p> @if (Core.Flags.NewLook == \"\") { } <a asp-action=\"Details\">more</a>");
             const string path = "Core/Format.cs";
             const string before = """
                 namespace Core;
@@ -1774,16 +1817,24 @@ public class ImpactAnalyzerTests
                 public static class Flags { public const string NewLook = "new-look"; }
                 """;
             var after = before.Replace("amount.ToString()", "amount.ToString(\"C\")").Replace("\"new-look\"", "\"new-look-2\"");
-            var solution = TestSolution.CreateAt(root, ("Core", path, before), ("Admin", "Admin/Program.cs", "public static class Program { public static void Main() { } }"));
+            // A view linking to an action doesn't run it: the request does, so the action is its route, not the host.
+            const string controllerPath = "Admin/HomeController.cs";
+            const string controller = "using Microsoft.AspNetCore.Mvc; public class HomeController : ControllerBase { [HttpGet(\"details\")] public int Details() => 1; }";
+            var solution = TestSolution.CreateAt(root, ("Core", path, before), ("Admin", "Admin/Program.cs", "public static class Program { public static void Main() { } }"),
+                ("Admin", controllerPath, controller));
             var admin = solution.Projects.Single(p => p.Name == "Admin");
             solution = solution.WithProjectCompilationOptions(admin.Id, admin.CompilationOptions!.WithOutputKind(OutputKind.ConsoleApplication));
-            var analyzer = new ImpactAnalyzer(solution, SolutionLoader.Apply(solution, root, [new FileVersion(path, after)]), root, _ => false, maxDepth: 64);
+            var changedController = controller.Replace("=> 1;", "=> 2;");
+            var analyzer = new ImpactAnalyzer(solution, SolutionLoader.Apply(solution, root, [new FileVersion(path, after), new FileVersion(controllerPath, changedController)]),
+                root, _ => false, maxDepth: 64);
 
-            var report = await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
+            var report = await analyzer.AnalyzeAsync([new(path, path, before, after), new(controllerPath, controllerPath, controller, changedController)], TextWriter.Null,
+                TestContext.Current.CancellationToken);
 
             Assert.Equal(
-                ["Flags.NewLook: Program.Main [startup, Admin]", "Format.Money: Program.Main [startup, Admin]"],
-                report.Impacts.Select(i => $"{i.Change.Display}: {string.Join(", ", i.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}, {e.Host}]"))}{i.Note}").Order(StringComparer.Ordinal));
+                ["Flags.NewLook: Program.Main [startup, Admin]", "Format.Money: Program.Main [startup, Admin]", "HomeController.Details: GET /details"],
+                report.Impacts.Select(i => $"{i.Change.Display}: {string.Join(", ", [.. i.Routes.Select(r => r.Route.ToString()), .. i.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}, {e.Host}]")])}{i.Note}")
+                    .Order(StringComparer.Ordinal));
         }
         finally
         {

@@ -194,6 +194,15 @@ Order of work:
        implementation that extends a framework type: `UserService : UserManager<User>`'s overrides are called by
        Identity through its own registration, not through `IUserService`; mapping them to `IUserService`'s callers
        turned #8915's 59 Api routes into 342.
+       That check is for the registered type itself: a type argument of a type named in the registration
+       (`IRotationValidator<IEnumerable<CipherWithIdRequestModel>, ...>`, `GetRequiredService<ILogger<X<T>>>()` in a
+       factory) also reaches the service, even when it's an `IValidatableObject` (#8328, #7881). So does code in a
+       registration's factory lambda (`Registrations.CreatingInFactory`), which runs when DI creates the service:
+       `SalesAssistedRegistrationTokenable.ClearTextPrefix` read in `AddSingleton<IDataProtectorTokenFactory<...>>(sp => ...)`
+       reaches what calls the token factory, not startup (#9022: 7 hosts' suites to 0; 2026-12-11). The rule doesn't
+       know which container a registration fills, so a private one (the Seeder's `services.AddSingleton(_ =>
+       deps.LicensingService())`) reaches every caller of the service (#8451: 14 false routes), and reading
+       `GlobalSettings` in its factory reaches every reader of it (#7898: 510, in hosts selected whole anyway).
      - Likewise a type found by scanning (`ScanningStep`) for an interface of the solution's with members
        (`IScene`) reaches what calls the interface, not the scanning code in startup. A marker interface, a base
        class or a framework type still leads to the scanning code. (The relabellers read the DI-registration rule this
@@ -220,6 +229,8 @@ Order of work:
      - A method, or a static field or property, that only a Razor view names (no code calls it) runs wherever the
        view's host renders views: its callers are the `Main` of every executable that includes the view's project
        (`RazorViewStep`), so the host's whole suite applies. Which action renders a view isn't traced.
+       Not an action: a view names one to link to it (`asp-action`), and the request that follows runs it, which is
+       its route (2026-12-11; 90 of 99 Razor host-wide entries on the tuning set were links).
    - **Receivers** (`Tracing/WalkNode`, `ThisNarrowing`, `ReceiverNarrowing`): each step remembers the type the code runs as. Walking up from an override
      `S.M` through a call on `this` in a base type keeps `S`, and then only calls on receivers that can be an `S`
      count. That removed #9022's 29 false routes. Unknown receivers (initializers, patterns) never narrow. "Can be"
@@ -658,8 +669,8 @@ Tried and not worth it, or not possible:
 Open, most costly first:
 - **Razor views** (out of scope for now, the user's decision of 2026-12-11: the e2e work targets API endpoints, not
   Admin's or Sso's pages) reach their host's whole suite. Measured then: 88 of 250 tuning PRs select Admin's or Sso's
-  suite only through a view, 90 of 99 such entries because a view *links* to an action (`asp-action`), which a
-  one-line rule (no Razor step on actions) would remove; 12 PRs change a `.cshtml`, 5 of them a `_Layout`. Before: a changed `.cshtml`, and a member only a view names. Views could
+  suite only through a view, 90 of 99 such entries because a view *links* to an action (`asp-action`), which
+  `RazorViewStep` no longer follows (2026-12-11); 12 PRs change a `.cshtml`, 5 of them a `_Layout`. Before: a changed `.cshtml`, and a member only a view names. Views could
   map to the actions that render them (`Views/{Controller}/{Action}.cshtml`, `View("Name")`); partials and layouts
   would stay host-wide.
 - **Settings**: an `appsettings*.json` change is host-wide. Its keys could map to the settings properties they bind

@@ -75,16 +75,35 @@ public static partial class Registrations
     }
 
     /// <summary>
-    /// The service of the solution's that the registration call around a type's name registers, when the name is in
-    /// it directly: a type argument, <c>typeof</c>, or what a factory lambda creates. Null otherwise, and when the named
-    /// type extends a framework type: the framework calls its overrides through its own registrations
-    /// (<c>UserService : UserManager&lt;User&gt;</c> as <c>UserManager</c>), not through <c>IUserService</c> (#8915).
+    /// The service of the solution's that the registration around a type's name registers: a type argument,
+    /// <c>typeof</c>, what a factory lambda creates, or a type argument of a type named there
+    /// (<c>IRotationValidator&lt;IEnumerable&lt;CipherWithIdRequestModel&gt;, ...&gt;</c>,
+    /// <c>GetRequiredService&lt;ILogger&lt;DataProtectorTokenFactory&lt;X&gt;&gt;&gt;()</c> in the factory). Null otherwise,
+    /// and when the type it names directly extends a framework type: the framework calls its overrides through its own
+    /// registrations (<c>UserService : UserManager&lt;User&gt;</c> as <c>UserManager</c>), not through <c>IUserService</c>
+    /// (#8915). A type argument isn't what's registered, so that doesn't apply to it (#8328's request model is an
+    /// <c>IValidatableObject</c>).
     /// </summary>
     public static INamedTypeSymbol? Registering(SyntaxNode name, SemanticModel model) =>
-        name.Ancestors().OfType<InvocationExpressionSyntax>().FirstOrDefault() is { } call && ServiceOf(call, model) is INamedTypeSymbol service && IsSolutions(service)
-        && (model.GetSymbolInfo(name).Symbol is not INamedTypeSymbol named || IsSolutions(named))
+        Around(name, model) is { } service
+        && (name.Parent is TypeArgumentListSyntax { Parent: GenericNameSyntax generic } && !Registration().IsMatch(generic.Identifier.ValueText)
+            || model.GetSymbolInfo(name).Symbol is not INamedTypeSymbol named || IsSolutions(named))
             ? service
             : null;
+
+    /// <summary>
+    /// The service of the solution's whose registration's factory lambda holds some code: it runs when DI creates the
+    /// service, so for what calls the service (<c>SalesAssistedRegistrationTokenable.ClearTextPrefix</c> read in
+    /// <c>AddSingleton&lt;IDataProtectorTokenFactory&lt;...&gt;&gt;(sp =&gt; new ...)</c>, #7881). Null otherwise.
+    /// </summary>
+    public static INamedTypeSymbol? CreatingInFactory(SyntaxNode code, SemanticModel model) =>
+        Around(code, model) is { } service && code.Ancestors()
+            .TakeWhile(a => a is not InvocationExpressionSyntax call || ServiceOf(call, model) is null).Any(a => a is LambdaExpressionSyntax) ? service : null;
+
+    /// <summary>The solution's service registered by the nearest registration call around a node.</summary>
+    static INamedTypeSymbol? Around(SyntaxNode node, SemanticModel model) =>
+        node.Ancestors().OfType<InvocationExpressionSyntax>().Select(call => ServiceOf(call, model)).FirstOrDefault(s => s is not null) is INamedTypeSymbol service
+        && IsSolutions(service) ? service : null;
 
     /// <summary>
     /// A service the solution declares, which code resolves and calls: not one that is, or extends, a framework type
