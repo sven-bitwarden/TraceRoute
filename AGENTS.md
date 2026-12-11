@@ -4,10 +4,7 @@ Keep this file current: it's the memory the next agent starts from.
 
 ## Working in this repo
 
-TraceRoute is its own repo (github.com/sven-bitwarden/TraceRoute). It's developed inside the owner's ThePit monorepo
-as `projects/TraceRoute` and published from there with `git subtree push --prefix=projects/TraceRoute traceroute main`,
-so everything it needs to build lives in this folder (its own `Directory.Build.props`, `Directory.Packages.props`,
-`global.json`, `TraceRoute.slnx`, CI). Paths in these docs are relative to this folder.
+Repo: github.com/sven-bitwarden/TraceRoute. Paths in these docs are relative to the repo root.
 
 | What | Command |
 |---|---|

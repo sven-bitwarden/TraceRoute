@@ -8,7 +8,7 @@ time. Be exhaustive about recall, honest about precision.
 
 ## Blind rules (strict)
 
-`<TraceRoute>` is the TraceRoute checkout (the repo root, or `projects/TraceRoute` inside ThePit).
+`<TraceRoute>` is the root of the TraceRoute checkout.
 
 - Do NOT run TraceRoute or read its source (`<TraceRoute>/src`), its output or scratch files
   (`/tmp/sdk-spike`, `/tmp/sdk-bench*`, `/tmp/tr-*`, `benchmark/results/`), `benchmark/sdk/holdout/`, or other

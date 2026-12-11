@@ -7,7 +7,7 @@ untested. An extra one only wastes test time. Be exhaustive about recall, honest
 
 ## Blind rules (strict)
 
-`<TraceRoute>` is the TraceRoute checkout (the repo root, or `projects/TraceRoute` inside ThePit).
+`<TraceRoute>` is the root of the TraceRoute checkout.
 
 - Do NOT run TraceRoute, and do not read its output (`/tmp/tr-bench*`, `benchmark/results/`), its source
   (`<TraceRoute>/src`), `benchmark/holdout/`, or other labellers' files in the staging folder.
