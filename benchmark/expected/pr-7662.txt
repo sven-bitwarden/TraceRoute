@@ -1,4 +1,5 @@
 # confidence: medium — wide billing surface: UpdateOrganizationSubscriptionCommand.Run and StripePaymentService.FinalizeSubscriptionChangeAsync sit under every seat/storage/SM adjustment;
+# changed 2026-12-11: added 1 item(s) a blind second labelling found and an adjudication from the code confirmed (draw-14 label audit); prompted by TraceRoute's output: no
 #   name-based walk to depth, checked by hand at e5419a7662 (no bound applied; Admin/Sso paths included)
 # Changed members (non-test), each now gated on FeatureFlagKeys.PM37597_AlwaysEnableStripeAutomaticTax (new constant -> GET /config):
 #   ProviderBillingService.CreateCustomerForClientOrganization, SetupCustomer; UpcomingInvoiceHandler.AlignOrganizationTaxConcernsAsync, AlignProviderTaxConcernsAsync;
@@ -82,3 +83,7 @@ PUT /public/members/{id}  [Api]
 POST /organizations/{id}/storage  [Api]
 # BulkUpdateOrganizationSubscriptionsCommand <- OrganizationSubscriptionUpdateJob
 entry OrganizationSubscriptionUpdateJob.ExecuteJobAsync  [Quartz job]
+
+# --- added by the 2026-12-11 label audit
+# SelfHostedOrganizationSponsorshipsController.CreateSponsorship -> CreateSponsorshipCommand.CreateSponsorshipAsync -> OrganizationService.AutoAddSeatsAsync -> private AdjustSeatsAsync -> UpdateOrganizationSubscriptionCommand.Run / IPaymentService.AdjustSeatsAsync -> FinalizeSubscriptionChangeAsync.
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]

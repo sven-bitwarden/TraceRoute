@@ -1,4 +1,5 @@
 # confidence: high — both handlers are framework callbacks for IOrganizationRequirement / IProviderRequirement; every [Authorize<X>], RequireAuthorization(new AuthorizeAttribute<X>()) and AuthorizeAsync(..., new X()) for the 21 implementing requirement types was enumerated by git grep at 0850efddd1
+# changed 2026-12-11: added 12 item(s) a blind second labelling found and an adjudication from the code confirmed (draw-14 label audit); prompted by TraceRoute's output: no
 # Changed members: OrganizationRequirementHandler.HandleRequirementAsync, ProviderRequirementHandler.HandleRequirementAsync (user id via ICurrentUserContext.TryGetUserId; ctor changes are dependency-only),
 # OrganizationAuthorizationServiceCollectionExtensions.AddOrganizationAuthorization (adds services.AddCurrentUser(): a call to another registration helper -> startup entry; Api is the only host that calls it)
 # Excluded: OrganizationCollectionManagementAccessRequirement and StandaloneOrganizationOwnerRequirement do not implement IOrganizationRequirement (own handlers)
@@ -131,3 +132,29 @@ minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/
 minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
 minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
 minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+
+# --- added by the 2026-12-11 label audit
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+DELETE /providers/{providerId:guid}/users  [Api]
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+GET /providers/{providerId:guid}/users  [Api]
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+GET /providers/{providerId:guid}/users/{id:guid}  [Api]
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+POST /providers/{providerId:guid}/users/confirm  [Api]
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+POST /providers/{providerId:guid}/users/invite  [Api]
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+POST /providers/{providerId:guid}/users/public-keys  [Api]
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+POST /providers/{providerId:guid}/users/reinvite  [Api]
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+POST /providers/{providerId:guid}/users/{id:guid}/reinvite  [Api]
+# ProviderUsersController action has [Authorize<ManageProviderUsersRequirement>]; ManageProviderUsersRequirement : ProviderAdminRequirement : IProviderRequirement -> ProviderRequirementHandler.HandleRequirementAsync (changed)
+PUT /providers/{providerId:guid}/users/{id:guid}  [Api]
+# OrganizationUsersController.GetAll calls _authorizationService.AuthorizeAsync(User, new ManageUsersRequirement()) (BasePermissionRequirement : IOrganizationRequirement) -> OrganizationRequirementHandler.HandleRequirementAsync (changed)
+GET /organizations/{orgId}/users  [Api]

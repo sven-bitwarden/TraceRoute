@@ -1,4 +1,5 @@
 # confidence: medium — the Seeder part is all scanned scenes/queries (POST /seed, POST /query); the org-delete part (EF OrganizationRepository.DeleteInternalAsync + Organization_DeleteById) was traced through every caller of IOrganizationRepository.DeleteAsync(Organization) / DeleteAndCreateDeleteTasksAsync found by grep at SHA
+# changed 2026-12-11: added 1 item(s) a blind second labelling found and an adjudication from the code confirmed (draw-14 label audit); prompted by TraceRoute's output: no
 # Changed members: EF OrganizationRepository.DeleteAsync/DeleteAndCreateDeleteTasksAsync body (deletes PAM access-connector ApiKeys), SQL Organization_DeleteById (same, via Dapper
 #   OrganizationRepository.DeleteInternalAsync, behind DeleteAsync and DeleteAndCreateDeleteTasksAsync); Seeder: LoginCipherScene.Request.UseCipherKey + SeedAsync body,
 #   OrganizationLoginCipherScene (CollectionIds optional), new scenes (OrganizationAccessConnectorScene, PamAccessConnectorTargetAssignmentScene, PamRotationConfigScene,
@@ -35,3 +36,7 @@ DELETE /seed  [SeederApi]  # dev-only
 POST /seed  [SeederApi]  # dev-only
 # QueryController.Query -> QueryExecutor -> keyed IQuery (new queries, registered by AddQueries scanning)
 POST /query  [SeederApi]  # dev-only
+
+# --- added by the 2026-12-11 label audit
+# SeederApi JobsHostedService schedules DeleteOldPlayDataJob -> DestroyBatchScenesCommand.DestroyAsync -> DestroySceneCommand.DestroyAsync -> IOrganizationRepository.DeleteAsync -> DeleteInternalAsync (EF changed; Dapper runs Organization_DeleteById, via SQL).
+entry DeleteOldPlayDataJob.ExecuteJobAsync  [Quartz job, SeederApi]

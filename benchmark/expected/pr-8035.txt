@@ -1,4 +1,5 @@
 # confidence: medium — one changed command, but it is the shared Stripe subscription updater for organizations, so the caller tree is wide;
+# changed 2026-12-11: added 4 item(s) a blind second labelling found and an adjudication from the code confirmed (draw-14 label audit); prompted by TraceRoute's output: no
 #   every caller of IUpdateOrganizationSubscriptionCommand.Run was enumerated by git grep at cd22c6c2ab and walked up to routes
 # Changed members (all in UpdateOrganizationSubscriptionCommand): Run (the schedule branch, inside its HandleAsync lambda), ResolvePhasePlansAsync,
 #   BuildUpdatedPhases, IsPostMigrationPhase (private helpers only Run reaches).
@@ -70,3 +71,13 @@ GET /Account/ExternalCallback  [Sso]
 
 # --- Job: OrganizationSubscriptionUpdateJob -> IBulkUpdateOrganizationSubscriptionsCommand.BulkUpdateOrganizationSubscriptionsAsync -> Run
 entry OrganizationSubscriptionUpdateJob.ExecuteJobAsync  [Quartz job]
+
+# --- added by the 2026-12-11 label audit
+# PatchBulkEnableSecretsManagerAsync (obsolete alias) -> BulkEnableSecretsManagerAsync -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> FinalizeSubscriptionAdjustmentAsync -> Run.
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]
+# PatchBulkRestoreAsync (obsolete alias) -> BulkRestoreAsync -> RestoreOrganizationUserCommand.RestoreUsersAsync -> OrganizationService.AutoAddSeatsAsync -> AdjustSeatsAsync -> Run.
+PATCH /organizations/{orgId}/users/restore  [Api]
+# PatchRestoreAsync (obsolete alias) -> RestoreAsync -> RestoreOrganizationUserCommand.RestoreUserAsync -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync -> AdjustSeatsAsync -> Run.
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]
+# PostPut (obsolete alias) -> Put -> IUpdateOrganizationUserCommand.UpdateUserAsync -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> Run (same path as the agreed PUT).
+POST /organizations/{orgId}/users/{id}  [Api]

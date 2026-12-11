@@ -1,4 +1,5 @@
 # confidence: medium — direct controller changes are clear; the Dapper GetManyByOrganizationIdWithAccessAsync refactor also reaches every route whose collection authorization can fall through to the orphaned-collection check in BulkCollectionAuthorizationHandler.CanManageCollectionsAsync
+# changed 2026-12-11: added 2 item(s) a blind second labelling found and an adjudication from the code confirmed (draw-14 label audit); prompted by TraceRoute's output: no
 # Changed members:
 #   CollectionsController.GetAllWithAccess (now GetManyByOrganizationIdWithAccessAsync, new CollectionAssignmentsResponseModel)
 #   CollectionsController.Post / Put (declared return type CollectionAccessDetailsResponseModel)
@@ -26,3 +27,9 @@ PUT /organizations/{orgId}/groups/{id}  [Api]
 POST /organizations/{orgId}/users/invite  [Api]
 PUT /organizations/{orgId}/users/{id}  [Api]
 POST /ciphers/import-organization  [Api]
+
+# --- added by the 2026-12-11 label audit
+# CollectionsController.GetManyWithDetails -> ICollectionRepository.GetManySharedByOrganizationIdWithPermissionsAsync -> EF CollectionAdminDetailsQuery.ByOrganizationId(...).Run, whose _organizationId branch (the changed lines) executes; the brief has no "behaviour-equivalent" exception.
+GET /organizations/{orgId}/collections/details  [Api]
+# GroupsController.GetOrganizationGroups [Authorize<OrganizationCollectionManagementAccessRequirement>] -> OrganizationCollectionManagementAccessHandler -> GetManySharedByOrganizationIdWithPermissionsAsync (EF) -> CollectionAdminDetailsQuery.Run, changed organizationId branch.
+GET /organizations/{orgId}/groups  [Api]
