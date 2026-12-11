@@ -50,7 +50,7 @@ solution ──► [endpoints] ──► catalog ├──► [select, in CI] �
 e2e run ──► recorder ──► test map ───┘
 ```
 
-- **`impact`** (today's command, `--json`): `endpoints`, `hosts` (host-wide scopes), `entryPoints`, `untraced`.
+- **`impact`** (today's command, `--json`): `endpoints` (a deleted one marked `deleted`), `hosts` (host-wide scopes), `entryPoints`, `untraced`.
   "Nothing to run" must be a positive claim: a failure exits non-zero, and every gap lands in `untraced`.
 - **`endpoints`** (first cut: `--all-routes`, controller routes as `VERB /template  [Host]` with constraints kept;
   `benchmark/routes.txt` is its output, the denominator of the benchmark's "suite run" share): every endpoint in the solution, no diff. It defines the endpoint id the test map keys
@@ -488,6 +488,11 @@ binaries' `main`, `untraced`, `ignored`).
   (generic calls constrained to what the framework runs the type as) found 1 and added 12 false. Entry points don't
   step to their type (`StepContext.OwnerOfMember` is null for them), so nothing else reaches it.
 
+- **Deleted routes are marked, not dropped** (the user's decision, 2026-12-11): removed code is walked in the base
+  solution, so it can reach routes the head no longer serves. Those (served by the base's controllers, not the head's,
+  `ImpactAnalyzer.DeletedRoutesAsync`, only for the hosts involved) stay in `endpoints` with `deleted: true`, and the text
+  says "(deleted: nothing to test)": CI must not run tests for them. Minimal-API routes are never marked (no catalog yet),
+  so their tests still run. Labels don't list deleted routes and `score.py` skips marked ones.
 - **Quartz jobs reach nothing** (the user's decision, 2026-12-11, `LABELLING.md`): no endpoint runs a job, so a job's
   code and its registration select no tests. `QuartzJobNarrowing` drops every step from a job type to its callers (its
   registration, since Quartz resolves it, and so the registering startup, host-wide), and the type becomes an `ignored`

@@ -65,6 +65,9 @@ if *some* request to it can execute the changed code. Follow:
   (the jobs a `JobsHostedService` adds) reaches nothing, in particular not the host's startup. Code a job shares with
   routes is still traced through those routes. Older labels keep their `Quartz job` lines; they aren't scored.
 - **Aspire app hosts** (`AppHost`) only orchestrate local development: don't list them.
+- **Deleted routes** (rule since 2026-12-11, the user's decision): a route the PR deletes (no action serves it at `<sha>`)
+  has nothing left to test, so don't list it, even when a removed member reaches it at `<sha>^`. A route whose action is
+  renamed or moved but still served at `<sha>` is listed.
 - **Swagger generation** (rule since 2026-12-11, the user's decision): code that only `AddSwaggerGen`'s configure lambda
   runs (`SwaggerGenOptions` setup: filters it registers, `InitializeSwaggerFilters`, servers, operation ids) runs when the
   host builds its OpenAPI document, so it reaches that host's Swagger document entry, **not** its startup:

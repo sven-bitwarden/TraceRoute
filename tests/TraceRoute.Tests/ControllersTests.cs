@@ -31,7 +31,7 @@ public class ControllersTests
             ("Api", "Api/Mvc.cs", TestSolution.MvcStubs),
             ("Admin", "Admin/C.cs", "using Microsoft.AspNetCore.Mvc; public class HomeController : ControllerBase { public void Index() { } }"));
 
-        var routes = await Controllers.AllAsync(solution, TestContext.Current.CancellationToken);
+        var routes = await Controllers.AllAsync(solution, null, TestContext.Current.CancellationToken);
 
         Assert.Equal(
             ["ANY /Home/Index  [Admin]", "POST /ciphers  [Api]", "GET /ciphers/{id}  [Api]", "GET /sends/{id}  [Api]"],

@@ -84,7 +84,22 @@ public sealed class ImpactAnalyzer(
             }
         }
         // The walks share each side's caches, so tracing them together overlaps their compilation and searches.
-        return new ImpactReport(await Task.WhenAll(traces), outOfScope);
+        var impacts = await Task.WhenAll(traces);
+        return new ImpactReport(impacts, outOfScope) { Deleted = await DeletedRoutesAsync(impacts, ct) };
+
+        // Removed code is walked where it was, so its routes can be gone: those the base's controllers serve and the head's don't.
+        // A minimal-API route is never marked (there's no catalog of them yet), so its tests still run.
+        async Task<IReadOnlySet<Route>> DeletedRoutesAsync(Impact[] impacts, CancellationToken ct)
+        {
+            var deleted = impacts.Where(i => i.Change.Kind == ChangeKind.Removed).SelectMany(i => i.Routes).Select(r => r.Route).ToHashSet();
+            if (deleted.Count > 0)
+            {
+                var hosts = deleted.Select(r => r.Host).ToHashSet();
+                deleted.IntersectWith(await Controllers.AllAsync(baseSolution, hosts, ct));
+                deleted.ExceptWith(await Controllers.AllAsync(headSolution, hosts, ct));
+            }
+            return deleted;
+        }
 
         // The properties only one side declares, which an EF model maps for the code that names them (see References.MappedByAsync).
         HashSet<string> Properties(ChangeKind kind) =>

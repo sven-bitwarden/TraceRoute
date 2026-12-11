@@ -46,6 +46,19 @@ public class JsonReportTests
     }
 
     [Fact]
+    public void DeletedEndpoints_AreMarked_SoTheirTestsArentRun()
+    {
+        var report = new ImpactReport([Traced("ItemsController.Old", "Api/ItemsController.cs", [Hit("GET", "/old", "ItemsController.Old"), Hit("GET", "/items", "ItemsController.Get")])], 0)
+        {
+            Deleted = new HashSet<Route> { new("GET", "/old", "Api") },
+        };
+
+        var endpoints = Write(report).GetProperty("endpoints").EnumerateArray().ToList();
+
+        Assert.Equal(["/items: False", "/old: True"], endpoints.Select(e => $"{e.GetProperty("template")}: {e.TryGetProperty("deleted", out var deleted) && deleted.GetBoolean()}"));
+    }
+
+    [Fact]
     public void FilteredOut_ListsWhatOnlyNarrowedStepsReach_ByTheNarrowingThatRemovedThem_AndOnlyWhenAsked()
     {
         var impact = Traced("Query.Run", "Core/Query.cs", [Hit("GET", "/cipher", "QueriesController.Cipher", ["Call"])]) with

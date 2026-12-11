@@ -52,11 +52,11 @@ public static class Controllers
         .. await DeclaredActionsAsync(type, solution, ct),
     ];
 
-    /// <summary>Every route the solution's controllers serve: the whole suite a selection is part of.</summary>
-    public static async Task<IReadOnlyList<Route>> AllAsync(Solution solution, CancellationToken ct)
+    /// <summary>Every route the solution's controllers serve (those of <paramref name="hosts"/>, when given): the whole suite a selection is part of.</summary>
+    public static async Task<IReadOnlyList<Route>> AllAsync(Solution solution, IReadOnlySet<string>? hosts, CancellationToken ct)
     {
         var routes = new List<Route>();
-        foreach (var project in solution.Projects)
+        foreach (var project in solution.Projects.Where(p => hosts is null || hosts.Contains(p.Name)))
         {
             var compilation = (await project.GetCompilationAsync(ct))!;
             foreach (var controller in compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type, ct).OfType<INamedTypeSymbol>()

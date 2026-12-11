@@ -13,7 +13,8 @@ Routes are compared exactly ("VERB /template  [Host]"). For the SDK suites (benc
 expected export of that binding counts as found, and the "*" itself isn't a false one. Entry points, host-wide ones included, are compared as
 "Class.Member  [kind, Host]", or as "Class.Member  [kind]" when the expected line names no host. A startup entry stands for
 its host's whole suite, so any startup entry of the same host matches it, whatever the member. Quartz jobs aren't scored:
-no endpoint runs one (LABELLING.md, 2026-12-11).
+no endpoint runs one (LABELLING.md, 2026-12-11). An endpoint the tool marks deleted isn't scored either: CI runs nothing for
+it, and labels don't list a route the PR deletes.
 Minimal-API routes ("minimal-api VERB /template  [Host]") are routes like the others (since 2026-12-11, when the tool
 started building them from handler lambdas); the "minimal API" column shows how many of them were found.
 "untraced" counts what the tool couldn't account for; a PR with any would make CI widen its test selection.
@@ -69,7 +70,7 @@ def actual(path):
         entries = {f"{e['name']}  [{e['kind']}]" for e in result["entryPoints"]}
         needs = {f"{e['name']}  [{e['binding']}]": e.get("needs", []) for e in result["exports"]}
         return routes, entries, result["untraced"], result.get("ignored", []), set(result["hosts"]), needs, {}
-    routes = {route(f"{e['verb']} {e['template']}  [{e['host']}]") for e in result["endpoints"]}
+    routes = {route(f"{e['verb']} {e['template']}  [{e['host']}]") for e in result["endpoints"] if not e.get("deleted")}
     entries = {f"{e['name']}  [{e['kind']}, {e['host']}]" for e in result["hosts"] + result["entryPoints"] if e["kind"] != "Quartz job"}
     needs = {route(f"{e['verb']} {e['template']}  [{e['host']}]"): e.get("needs", []) for e in result["endpoints"]}
     cut = {route(f"{e['verb']} {e['template']}  [{e['host']}]"): e["filteredOutBy"] for e in (result.get("filteredOut") or {}).get("endpoints", [])}

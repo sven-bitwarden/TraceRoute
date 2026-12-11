@@ -66,7 +66,7 @@ try
         {
             log.WriteLine($"warning: project failed to load: {failure}");
         }
-        foreach (var route in await TraceRoute.Endpoints.Controllers.AllAsync(all, cancel.Token))
+        foreach (var route in await TraceRoute.Endpoints.Controllers.AllAsync(all, null, cancel.Token))
         {
             Console.Out.WriteLine($"{route}  [{route.Host}]");
         }

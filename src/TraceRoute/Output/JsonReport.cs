@@ -19,7 +19,8 @@ public sealed record Remark(string Reason, string? File = null, string? Member =
 /// The machine-readable result, the contract for CI. Sections:
 /// <list type="bullet">
 /// <item><c>endpoints</c>: routes that can reach a change, with the actions and changed members behind them, and the
-/// methodologies (see <see cref="TraceMethodology"/>) every path to it needs and any path uses: what found it.</item>
+/// methodologies (see <see cref="TraceMethodology"/>) every path to it needs and any path uses: what found it.
+/// <c>deleted: true</c> marks one the change deletes: there's nothing left to test.</item>
 /// <item><c>hosts</c>: entry points that affect every request to their host (startup), so the host's whole suite applies.</item>
 /// <item><c>entryPoints</c>: other entry points that reach a change (jobs, hubs, IdentityServer, minimal-API mappers).</item>
 /// <item><c>untraced</c>: changes the tool couldn't follow to an end. Non-empty means the selection is incomplete.</item>
@@ -47,7 +48,7 @@ public static class JsonReport
     {
         var endpoints = report.ByRoute()
             .Select(g => new Endpoint(g.Key.Host, g.Key.Verb, g.Key.Template, Sorted(g.Select(x => x.Hit.Action)), Sorted(g.Select(x => x.Change.Display)),
-                Needs(g.Select(x => x.Hit.Needs)), Uses(g.Select(x => x.Hit.Uses))))
+                Needs(g.Select(x => x.Hit.Needs)), Uses(g.Select(x => x.Hit.Uses)), Deleted: report.Deleted.Contains(g.Key) ? true : null))
             .ToList();
 
         var entries = report.ByEntry()
@@ -120,7 +121,9 @@ public static class JsonReport
 
     sealed record FilteredOut(List<Endpoint> Endpoints, List<Entry> EntryPoints);
 
-    sealed record Endpoint(string Host, string Verb, string Template, List<string> Actions, List<string> Changes, List<string> Needs, List<string> Uses, List<string>? FilteredOutBy = null);
+    /// <param name="Deleted">True when the change deletes the endpoint: reported, but its tests have nothing left to call.</param>
+    sealed record Endpoint(
+        string Host, string Verb, string Template, List<string> Actions, List<string> Changes, List<string> Needs, List<string> Uses, List<string>? FilteredOutBy = null, bool? Deleted = null);
 
     sealed record Entry(string Host, string Kind, string Name, List<string> Changes, List<string> Needs, List<string> Uses, List<string>? FilteredOutBy = null);
 }

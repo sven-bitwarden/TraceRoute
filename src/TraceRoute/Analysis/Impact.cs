@@ -64,6 +64,9 @@ public sealed record Impact(
 /// <param name="OutOfScope">Changed members in files that <see cref="ImpactAnalyzer"/> was told to skip (test projects and Aspire app hosts, by default).</param>
 public sealed record ImpactReport(IReadOnlyList<Impact> Impacts, int OutOfScope)
 {
+    /// <summary>Reached routes the change deletes: reported, but a test of one has nothing left to call.</summary>
+    public IReadOnlySet<Route> Deleted { get; init; } = new HashSet<Route>();
+
     /// <summary>Every route hit with its change, grouped by route and ordered by host, template, verb.</summary>
     public IEnumerable<IGrouping<Route, (MemberChange Change, RouteHit Hit)>> ByRoute() => Impacts
         .SelectMany(impact => impact.Routes.Select(hit => (impact.Change, Hit: hit)))

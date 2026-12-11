@@ -46,7 +46,7 @@ public static class Report
 
         foreach (var route in report.ByRoute())
         {
-            output.WriteLine($"{route.Key.Verb} {route.Key.Template}  [{route.Key.Host}]");
+            output.WriteLine($"{route.Key.Verb} {route.Key.Template}  [{route.Key.Host}]{(report.Deleted.Contains(route.Key) ? "  (deleted: nothing to test)" : "")}");
             WriteRules(route.Select(x => (x.Hit.Needs, x.Hit.Uses)), output, verbose, indent: "  ");
             foreach (var action in route.GroupBy(x => x.Hit.Action).OrderBy(g => g.Key, StringComparer.Ordinal))
             {

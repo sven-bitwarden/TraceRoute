@@ -160,6 +160,29 @@ public class ImpactAnalyzerTests
 
     static IEnumerable<string> RoutesOf(ImpactReport report) => report.Impacts.SelectMany(i => i.Routes).Select(r => r.Route.ToString()).Distinct().Order();
 
+    /// <summary>The user's decision (2026-12-11): a route the change deletes is reported, marked, so CI doesn't run its tests.</summary>
+    [Fact]
+    public async Task RouteTheChangeDeletes_IsMarked_ARouteAnotherActionStillServesIsNot()
+    {
+        const string before = """
+            using Microsoft.AspNetCore.Mvc;
+            namespace Core;
+            public class ItemsController : ControllerBase
+            {
+                [HttpGet("items")] public void Get() => Helper();
+                [HttpGet("old")] public void Old() => Helper();
+                [HttpPost("moved")] public void Moved() { }
+                void Helper() { }
+            }
+            """;
+        var after = before.Replace("=> Helper();", "{ }").Replace("    [HttpGet(\"old\")] public void Old() { }\n", "").Replace("Moved()", "MovedAsync()").Replace("    void Helper() { }\n", "");
+
+        var report = await AnalyzeChangeAsync(before, after);
+
+        Assert.Equal(["GET /items", "GET /old", "POST /moved"], RoutesOf(report));
+        Assert.Equal(["GET /old"], report.Deleted.Select(r => r.ToString()));
+    }
+
     [Fact]
     public async Task ToStringOverride_DoesNotReachEveryToStringCall()
     {
