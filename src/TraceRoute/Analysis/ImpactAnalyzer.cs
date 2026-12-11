@@ -169,6 +169,11 @@ public sealed class ImpactAnalyzer(
             {
                 var chain = hit.Chain.Select(Symbols.Display).ToList();
                 var (needs, uses) = Seeded(hit);
+                if (MinimalApi.IsHandler(hit.Root))
+                {
+                    routeHits.AddRange((await MinimalApi.RoutesAsync((IMethodSymbol)hit.Root, graph.Solution, ct)).Select(route => new RouteHit(route, Symbols.Display(hit.Root), chain, needs, uses)));
+                    continue;
+                }
                 var action = (IMethodSymbol)hit.Root.OriginalDefinition;
                 foreach (var controller in await Controllers.ExposingControllersAsync(action, graph.Solution, ct))
                 {

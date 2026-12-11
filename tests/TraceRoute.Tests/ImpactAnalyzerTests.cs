@@ -339,7 +339,7 @@ public class ImpactAnalyzerTests
     }
 
     [Fact]
-    public async Task JobsAndMinimalApis_AreReportedAsEntryPoints()
+    public async Task Jobs_AreEntryPoints_AndAMinimalApiHandlersLambdaItsRoute()
     {
         const string before = "namespace Core; public class Notifier { public Task NotifyAsync() => Task.CompletedTask; }";
         var report = await AnalyzeChangeAsync(before, before.Replace("=> Task.CompletedTask", "=> Task.Delay(1)"),
@@ -356,10 +356,8 @@ public class ImpactAnalyzerTests
                 """));
 
         var impact = Assert.Single(report.Impacts);
-        Assert.Empty(impact.Routes);
-        Assert.Equal(
-            ["NightlyJob.Execute [Quartz job, Jobs]", "NotifyEndpoints.MapNotify [minimal API, Api]"],
-            impact.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}, {e.Host}]").Order());
+        Assert.Equal(["POST /notify"], RoutesOf(report));
+        Assert.Equal(["NightlyJob.Execute [Quartz job, Jobs]"], impact.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}, {e.Host}]"));
         Assert.Null(impact.Note);
     }
 
@@ -1866,6 +1864,43 @@ public class ImpactAnalyzerTests
         Assert.Equal(
             ["GET /specs/{documentName}/swagger.json [Swagger document, Api]", "GET /swagger/{documentName}/swagger.json [Swagger document, Identity]"],
             report.Impacts.SelectMany(i => i.EntryPoints).Select(e => $"{e.Entry} [{e.Kind}, {e.Host}]").Distinct().Order());
+    }
+
+    /// <summary>PAM's endpoints: a handler lambda is its route, after its groups' prefixes, in the host that maps them.</summary>
+    [Fact]
+    public async Task MinimalApiHandlerLambda_IsItsRoute_WithTheGroupPrefixes_InTheMappingHost()
+    {
+        const string before = """
+            namespace Core;
+            public static class Rules { public static int Count() => 1; }
+            public interface IEndpointRouteBuilder { RouteGroupBuilder MapGroup(string prefix); }
+            public interface RouteGroupBuilder : IEndpointRouteBuilder { void MapGet(string template, System.Delegate handler); void MapPost(string template, System.Delegate handler); }
+            public static class Defaults { public static RouteGroupBuilder WithDefaults(this RouteGroupBuilder group) => group; }
+            public static class RuleEndpoints
+            {
+                public static void MapRules(this RouteGroupBuilder group)
+                {
+                    group.MapGet("{id:guid}", (System.Guid id) => Rules.Count());
+                    group.MapPost("", () => 0);
+                }
+            }
+            public static class PamEndpoints
+            {
+                public static void MapPam(this IEndpointRouteBuilder endpoints)
+                {
+                    endpoints.MapGroup("/organizations/{orgId:guid}/rules").WithDefaults().MapRules();
+                    var admin = endpoints.MapGroup("/admin");
+                    admin.MapGroup("rules").MapRules();
+                }
+            }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace("Count() => 1;", "Count() => 2;"),
+            ("Api", "Api/Startup.cs", "using Core; public class Startup { public void Configure(IEndpointRouteBuilder app) => app.MapPam(); }"));
+
+        Assert.Equal(
+            ["GET /admin/rules/{id:guid} [Api]", "GET /organizations/{orgId:guid}/rules/{id:guid} [Api]"],
+            report.Impacts.SelectMany(i => i.Routes).Select(r => $"{r.Route} [{r.Route.Host}]").Distinct().Order());
+        Assert.Empty(report.Impacts.SelectMany(i => i.EntryPoints));
     }
 
     [Fact]

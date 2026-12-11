@@ -104,7 +104,7 @@ public sealed class CallerGraph(
         {
             // Actions are recorded, but the walk goes on past them, as past entry points (see EntryPointsOf): code can call
             // them too (deprecated aliases, wrappers).
-            actions.AddRange(level.Where(n => reported.Add(n.Symbol) && Controllers.IsAction(n.Symbol)));
+            actions.AddRange(level.Where(n => reported.Add(n.Symbol) && (Controllers.IsAction(n.Symbol) || MinimalApi.IsHandler(n.Symbol))));
             if (depth >= maxDepth)
             {
                 depthLimited = true;
@@ -327,7 +327,7 @@ public sealed class CallerGraph(
     }
 
     /// <summary>An action or entry point: where a walk finds what reaches a change.</summary>
-    public static bool IsRoot(ISymbol symbol) => Controllers.IsAction(symbol) || EntryPoint.Kind(symbol) is not null;
+    public static bool IsRoot(ISymbol symbol) => Controllers.IsAction(symbol) || MinimalApi.IsHandler(symbol) || EntryPoint.Kind(symbol) is not null;
 
     /// <summary>Why nothing calls <paramref name="symbol"/>, and whether that makes it dead code rather than a gap.</summary>
     DeadEnd DeadEndOf(ISymbol symbol) => symbol switch

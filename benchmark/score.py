@@ -12,8 +12,8 @@ Routes are compared exactly ("VERB /template  [Host]"). For the SDK suites (benc
 ("Type.method  [wasm|uniffi]"), and "*  [binding]" is every export of a binding: when the tool says so, every
 expected export of that binding counts as found, and the "*" itself isn't a false one. Entry points, host-wide ones included, are compared as
 "Class.Member  [kind, Host]", or as "Class.Member  [kind]" when the expected line names no host.
-Minimal-API routes can't be produced yet, so they're only counted, along with whether TraceRoute flagged the
-method that maps them (a "minimal API" entry point).
+Minimal-API routes ("minimal-api VERB /template  [Host]") are routes like the others (since 2026-12-11, when the tool
+started building them from handler lambdas); the "minimal API" column shows how many of them were found.
 "untraced" counts what the tool couldn't account for; a PR with any would make CI widen its test selection.
 "Silent misses" are missed routes CI would confidently skip: the PR doesn't widen and the route's host isn't host-wide
 (in "hosts", which runs the host's whole suite). They must stay at 0.
@@ -49,7 +49,8 @@ def expected(path):
         if not line:
             continue
         if line.startswith("minimal-api "):
-            minimal.add(line[len("minimal-api "):])
+            minimal.add(route(line[len("minimal-api "):]))
+            routes.add(route(line[len("minimal-api "):]))
         elif line.startswith("entry "):
             entries.add(line[len("entry "):])
         else:
@@ -134,8 +135,7 @@ def main():
         e_ok = {e for e in exp_entries if any(same_entry(e, a) for a in act_entries)}
         e_missed = exp_entries - e_ok
         e_extra = {a for a in act_entries if not any(same_entry(e, a) for e in exp_entries)}
-        flagged = any("[minimal API," in e for e in act_entries)
-        minimal = f"{len(exp_minimal)} {'flagged' if flagged else 'unseen'}" if exp_minimal else "-"
+        minimal = f"{len(exp_minimal & act_routes)}/{len(exp_minimal)}" if exp_minimal else "-"
         suite = (share(act_routes, host_wide, bool(untraced), universe),
                  share(exp_routes, {m[1] for e in exp_entries if (m := re.search(r"\[startup, (\w+)\]$", e))}, False, universe)) if universe else None
         shown = f"{suite[0]:.0%} ({suite[1]:.0%})" if suite else "-"

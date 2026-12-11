@@ -49,6 +49,7 @@ public static class Methodologies
             new RegistrationSite(),
             new AuthorizationHandlerSite(),
             new SwaggerGenSite(),
+            new MinimalApiSite(),
             new SubtypeSite(),
             new AttributeArgumentSite(),
             new ModelHolderSite(),
