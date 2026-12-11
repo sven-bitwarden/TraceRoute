@@ -353,6 +353,16 @@ binaries' `main`, `untraced`, `ignored`).
 
 ## Decisions
 
+- **Constants listed by reflection** (`ReflectedFields`, 2026-12-10): a static field or constant reaches code that
+  lists its type's fields (`typeof(T).GetFields`/`GetField`/`GetMembers`/`GetMember`). Before the server SDK's
+  `[FlagKeyCollection]` (`FlagKey`), `FeatureFlagKeys.GetAllKeys` listed the flags that way: 3 silent misses and 2
+  other misses of `GET /config`, 5 found and 0 false. Other `typeof(T)` uses don't read fields.
+- **An action that only queues a job doesn't reach the job's changes** (the user's decision, 2026-12-10).
+  `JobsController.RunJobAsync` calls `TriggerJobNowAsync<SendInvoicePriceMigrationJob>()`; its response doesn't depend
+  on the job's code, and five labels listing the job left it out (#8873's label was changed to match). A rule for it
+  (generic calls constrained to what the framework runs the type as) found 1 and added 12 false. Entry points don't
+  step to their type (`StepContext.OwnerOfMember` is null for them), so nothing else reaches it.
+
 - **Every route records the methodologies that found it** (2026-12-10, `Tracing/Rules`). Each step of the walk is
   tagged with the methodology that made it (`Call`, `Dispatch`, `Serializer`, `Registration`...), and each change's
   start with its seed (`ChangedMember`, `Sql`, `ProjectFile`...). The walk keeps every step, not just the first parent,

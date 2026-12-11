@@ -1184,8 +1184,9 @@ public class ImpactAnalyzerTests
         Assert.Null(impact.Note);
     }
 
+    /// <summary>The user's decision (2026-12-10, #8873): the action's response doesn't depend on the job's code.</summary>
     [Fact]
-    public async Task AJob_RunsFromTheActionThatTriggersItByType()
+    public async Task AJob_DoesntReachTheActionThatOnlyQueuesIt()
     {
         const string before = """
             namespace Quartz { public interface IJobExecutionContext { } public interface IJob { Task Execute(IJobExecutionContext context); } }
@@ -1198,7 +1199,6 @@ public class ImpactAnalyzerTests
                     protected abstract Task ExecuteJobAsync(Quartz.IJobExecutionContext context);
                 }
                 public class JobsHostedService { public virtual Task TriggerJobNowAsync<T>() where T : class, Quartz.IJob => Task.CompletedTask; }
-                public class Db { public Task<T?> QueryAsync<T>() where T : class => Task.FromResult<T?>(null); }
             }
             """;
         var report = await AnalyzeChangeAsync(before, before.Replace("ScheduleAsync() => Task.CompletedTask", "ScheduleAsync() => Task.Delay(1)"),
@@ -1211,9 +1211,8 @@ public class ImpactAnalyzerTests
             ("Billing", "Billing/JobsController.cs", """
                 using Microsoft.AspNetCore.Mvc;
                 [Route("jobs")]
-                public class JobsController(Core.JobsHostedService jobs, Core.Db db) : ControllerBase
+                public class JobsController(Core.JobsHostedService jobs) : ControllerBase
                 {
-                    [HttpGet("peek")] public Task<MigrationJob?> Peek() => db.QueryAsync<MigrationJob>(); // names the type, runs nothing
                     [HttpPost("run/{jobName}")]
                     public async Task<string> RunJobAsync(string jobName)
                     {
@@ -1225,8 +1224,7 @@ public class ImpactAnalyzerTests
 
         var impact = Assert.Single(report.Impacts, i => i.Change.Display == "Scheduler.ScheduleAsync");
         Assert.Equal(["MigrationJob.ExecuteJobAsync [Quartz job]"], impact.EntryPoints.Select(e => $"{e.Entry} [{e.Kind}]"));
-        Assert.Equal(["POST /jobs/run/{jobName}"], impact.Routes.Select(r => r.Route.ToString()));
-        Assert.Contains(Methodologies.Get<RunByTypeStep>(), impact.Routes.Single().Needs.Each);
+        Assert.Empty(impact.Routes);
     }
 
     /// <summary>Analyzes <paramref name="changes"/> in a repository whose database project holds <paramref name="scripts"/>.</summary>
