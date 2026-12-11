@@ -17,6 +17,15 @@ public sealed class Hosts(Solution solution)
             .Where(p => Path.GetDirectoryName(p.FilePath) is { } folder && path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             .MaxBy(p => p.FilePath!.Length);
 
+    /// <summary>
+    /// The loaded projects a changed file is part of: the one whose folder holds it, or for a <c>Directory.Build</c> file,
+    /// every project under its folder.
+    /// </summary>
+    public IReadOnlyList<Project> ProjectsOf(string path) =>
+        Changes.ChangeSet.IsDirectoryBuildFile(path)
+            ? [.. solution.Projects.Where(p => Path.GetDirectoryName(p.FilePath) is { } folder && (folder + Path.DirectorySeparatorChar).StartsWith(Path.GetDirectoryName(path) + Path.DirectorySeparatorChar, StringComparison.Ordinal))]
+            : ProjectOf(path) is { } project ? [project] : [];
+
     /// <summary>The <c>Main</c> methods of the executables that are, or depend on, <paramref name="project"/>.</summary>
     public Task<IReadOnlyList<ISymbol>> EntriesAsync(Project project, CancellationToken ct) =>
         _entries.GetOrAdd(project.Id, _ => new(() => FindEntriesAsync(project, ct))).Value;

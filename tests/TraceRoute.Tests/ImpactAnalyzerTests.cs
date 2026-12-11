@@ -2276,7 +2276,7 @@ public class ImpactAnalyzerTests
         var analyzer = new ImpactAnalyzer(solution, solution, TestSolution.Root, _ => false, maxDepth: 64);
 
         var report = await analyzer.AnalyzeAsync(
-            [.. new[] { "Core/Core.csproj", "Api/appsettings.json", "Tool/data.json", "Core/Templates/Auth/WelcomeView.html.hbs", "Core/Templates/Gone.html.hbs", "Directory.Build.props" }
+            [.. new[] { "Core/Core.csproj", "Api/appsettings.json", "Tool/data.json", "Core/Templates/Auth/WelcomeView.html.hbs", "Core/Templates/Gone.html.hbs", "Directory.Build.props", "util/Directory.Build.props" }
                 .Select(path => new FileChange(path, path, null, null))],
             TextWriter.Null,
             TestContext.Current.CancellationToken);
@@ -2284,6 +2284,7 @@ public class ImpactAnalyzerTests
         Assert.Equal(
             [
                 "Core.csproj: Program.Main",
+                "Directory.Build.props: Program.Main", // every project under its folder
                 "Directory.Build.props: not C# or SQL, and in no project",
                 "Gone.html.hbs: no code names the mail template",
                 "WelcomeView.html.hbs: POST /welcome",
@@ -2303,17 +2304,31 @@ public class ImpactAnalyzerTests
         </Project>
         """;
 
+    const string Props = """
+        <Project>
+          <PropertyGroup>
+            <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+            <Version>1.0.0</Version>
+          </PropertyGroup>
+        </Project>
+        """;
+
     const string Lock = """{ "version": 1, "dependencies": { "net10.0": { "Azure.Core": { "type": "Transitive", "resolved": "1.40.0" }, "Core": { "type": "Project" } } } }""";
 
     /// <summary>
     /// Rules of 2026-12-11: a project file that only adds or removes references, or a lock file that only adds or removes
     /// packages, reaches nothing (#7853, #7976, #8969: half of every suite before); a lock file whose package resolves to
-    /// another version reaches its own executable, and a library's reaches nothing.
+    /// another version reaches its own executable, and a library's reaches nothing. Neither reaches anything when it only
+    /// changes which warnings fail the build (#7868), and a <c>Directory.Build.props</c> is the project file of every
+    /// project under its folder.
     /// </summary>
     [Theory]
     [InlineData("Core/Core.csproj", Project, "<ItemGroup>", "<ItemGroup>\n    <ProjectReference Include=\"..\\Data\\Data.csproj\" />\n    <!-- data access -->", "only adds or removes references: the code that uses them is traced")]
     [InlineData("Core/Core.csproj", Project, "Version=\"12.1.0\"", "Version=\"12.2.0\"", "Program.Main")]
     [InlineData("Core/Core.csproj", Project, "<Nullable>enable</Nullable>", "<Nullable>disable</Nullable>", "Program.Main")]
+    [InlineData("Core/Core.csproj", Project, "<Nullable>enable</Nullable>", "<Nullable>enable</Nullable><NoWarn>CS1591</NoWarn>", "only changes which warnings fail the build or how packages are restored")]
+    [InlineData("Directory.Build.props", Props, "</TreatWarningsAsErrors>", "</TreatWarningsAsErrors>\n    <!-- BWA0001 -->\n    <WarningsNotAsErrors>$(WarningsNotAsErrors);BWA0001</WarningsNotAsErrors>", "only changes which warnings fail the build or how packages are restored")]
+    [InlineData("Directory.Build.props", Props, "1.0.0", "1.1.0", "Program.Main")]
     [InlineData("Api/packages.lock.json", Lock, "\"Core\":", "\"Azure.Identity\": { \"type\": \"Transitive\", \"resolved\": \"1.2.0\" }, \"Core\":", "only adds or removes packages: the code that uses them is traced")]
     [InlineData("Api/packages.lock.json", Lock, "1.40.0", "1.41.0", "Program.Main")]
     [InlineData("Core/packages.lock.json", Lock, "1.40.0", "1.41.0", "a library's lock file: each executable's own lock file lists the versions it runs")]

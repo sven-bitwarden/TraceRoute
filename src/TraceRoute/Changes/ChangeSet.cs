@@ -150,9 +150,14 @@ public sealed record ChangeSet(
 
     public static bool IsSql(string path) => path.EndsWith(".sql", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A project or NuGet lock file: read with its text, since what changed in it decides what it reaches.</summary>
+    /// <summary>A project, NuGet lock or <c>Directory.Build</c> file: read with its text, since what changed in it decides what it reaches.</summary>
     public static bool IsBuildFile(string path) =>
-        path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || System.IO.Path.GetFileName(path).Equals("packages.lock.json", StringComparison.OrdinalIgnoreCase);
+        path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || IsDirectoryBuildFile(path)
+        || System.IO.Path.GetFileName(path).Equals("packages.lock.json", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary><c>Directory.Build.props</c> or <c>.targets</c>: MSBuild imports it into every project under its folder.</summary>
+    public static bool IsDirectoryBuildFile(string path) =>
+        System.IO.Path.GetFileName(path) is var name && (name.Equals("Directory.Build.props", StringComparison.OrdinalIgnoreCase) || name.Equals("Directory.Build.targets", StringComparison.OrdinalIgnoreCase));
 
     static bool IsTraced(string path) => IsCSharp(path) || IsSql(path) || IsBuildFile(path) && NotShipped(path) is null;
 

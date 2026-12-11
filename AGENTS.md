@@ -609,7 +609,7 @@ binaries' `main`, `untraced`, `ignored`).
   convention); nothing naming it is `untraced`, since a computed name would be missed. Anything else in a loaded
   project (`.csproj`, `packages.lock.json`, `appsettings*.json`, `.cshtml`, fixtures) reaches the `Main` of every
   executable that is or includes the project (`Analysis/Hosts`): a startup entry, so `hosts`-wide. None of them
-  includes it: `ignored`. Outside every project (`Directory.Build.props`, `global.json`): `untraced`.
+  includes it: `ignored`. Outside every project (`global.json`): `untraced`.
   Project and lock files that ship come with their text (`ChangeSet.IsBuildFile`; a test project's are still `ignored` as
   test code: sending them to tracing made #8766's new test project `untraced`) for `ProjectReferencesSeed` (2026-12-11, the
   user's decision, `LABELLING.md`): a `.csproj` change that only adds or removes `ProjectReference`, `PackageReference`,
@@ -618,6 +618,11 @@ binaries' `main`, `untraced`, `ignored`).
   had resolves to another version (the same rule as `Cargo.lock`'s), and a library's lock file is `ignored`, since each
   executable's lock file lists what it runs. Anything else (a version, a property, the `Sdk`) stays host-wide. Before,
   13 tuning PRs selected about half of every suite for a new library reference (#7853, #7976, #7983, #8066, #8969).
+  A `Directory.Build.props`/`.targets` is the project file of every loaded project under its folder (`Hosts.ProjectsOf`),
+  and a project or `Directory.Build` file that only changes build-only properties (which warnings fail the build,
+  restore and audit settings: `ProjectReferencesSeed.BuildOnly`) is `ignored` (2026-12-11, #7868: a
+  `WarningsNotAsErrors` line, whole suite to 2%). Until then a `Directory.Build.props` was `untraced` ("in no
+  project") and widened. A new project's `.csproj` and lock file stay host-wide (#8066).
   Not handled: a package added with code that runs uncalled (a source generator's `[ModuleInitializer]`, a hosting
   startup assembly, MSBuild targets); the server has none. The server
   pins package versions in each `.csproj`, so a Renovate bump is a project file change; there's no
