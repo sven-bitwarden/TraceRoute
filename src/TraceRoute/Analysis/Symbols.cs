@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
 
 namespace TraceRoute.Analysis;
@@ -147,8 +148,15 @@ public static class Symbols
 /// </summary>
 public sealed class SymbolIdentity : IEqualityComparer<ISymbol>
 {
+    /// <summary>
+    /// Which lambda or local function of its member: the member's key and the function's place among the member's,
+    /// not a source position, which a change above it moves between the base and head solutions (an added <c>using</c>
+    /// made every factory lambda of #9025's registration helpers look rebound).
+    /// </summary>
     static string Where(ISymbol symbol) =>
-        symbol.Locations.FirstOrDefault(l => l.IsInSource) is { } location ? $"@{location.SourceTree?.FilePath}:{location.SourceSpan.Start}" : "";
+        symbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is { } node && node.FirstAncestorOrSelf<MemberDeclarationSyntax>() is { } member
+            ? $"@{Key(symbol.ContainingSymbol)}#{member.DescendantNodes().Where(n => n is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax).ToList().IndexOf(node)}"
+            : "";
 
     public static readonly SymbolIdentity Instance = new();
 
@@ -159,13 +167,13 @@ public sealed class SymbolIdentity : IEqualityComparer<ISymbol>
     /// <remarks>
     /// A constructed member (<c>Repository&lt;Widget&gt;.UpsertAsync</c>) keeps its type arguments apart from its
     /// definition's. A nullable annotation doesn't: <c>Widget?</c> is <c>Widget</c>. A lambda or local function, whose
-    /// documentation ID is only its type's (<c>M:E.</c>), is told apart by where it's declared: three handler
+    /// documentation ID is only its type's (<c>M:E.</c>), is told apart by its place in its member: three handler
     /// lambdas of one minimal-API mapper were one walk node, and #8806 lost the route of one.
     /// </remarks>
     public static string Key(ISymbol symbol)
     {
         symbol = symbol is ITypeSymbol { NullableAnnotation: NullableAnnotation.Annotated } type ? type.WithNullableAnnotation(NullableAnnotation.None) : symbol;
-        return $"{symbol.ContainingAssembly?.Name}|{(symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction } ? null : symbol.OriginalDefinition.GetDocumentationCommentId()) ?? symbol.OriginalDefinition.ToDisplayString() + Where(symbol.OriginalDefinition)}"
+        return $"{symbol.ContainingAssembly?.Name}|{(symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction } ? symbol.OriginalDefinition.ToDisplayString() + Where(symbol.OriginalDefinition) : symbol.OriginalDefinition.GetDocumentationCommentId() ?? symbol.OriginalDefinition.ToDisplayString())}"
                + (symbol.IsDefinition ? "" : $"|{symbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat.WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.None))}");
     }
 }

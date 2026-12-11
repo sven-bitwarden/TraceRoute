@@ -575,7 +575,8 @@ binaries' `main`, `untraced`, `ignored`).
   test fail about half the time under parallel test load. `SymbolFinder` hides this, but our own search can't. The
   comparison uses assembly name plus documentation ID. A nullable annotation isn't part of it: a `Thing?`
   navigation property mentions `Thing`. A lambda's or local function's documentation ID is only its type's (`M:E.`), so those are keyed by
-  where they're declared (2026-12-11): until then every handler lambda of a mapper was one walk node, and a mapper with
+  their member's key and their place among its functions (2026-12-11; a source position moved between the base and head
+  solutions, and an added `using` made every factory lambda's parameter look rebound: #9025's helpers ran six hosts' suites): until then every handler lambda of a mapper was one walk node, and a mapper with
   three handlers through one class reported two routes (#8806, #8802, #8933, #9087: silent misses).
 - **Files that are neither C# nor SQL are traced by path** (`ProjectFileSeed`, `MailTemplateSeed`), after
   `ChangeSet.NotShipped` drops what can't change the server: documentation, examples for developers to copy

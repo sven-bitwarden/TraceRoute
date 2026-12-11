@@ -1980,6 +1980,22 @@ public class ImpactAnalyzerTests
     }
 
     /// <summary>PAM's endpoints: a handler lambda is its route, after its groups' prefixes, in the host that maps them.</summary>
+    /// <summary>#9025: a line added above a lambda moves it, but doesn't change the member it's in.</summary>
+    [Fact]
+    public async Task UsingAddedAboveALambda_ChangesNothing()
+    {
+        const string before = """
+            namespace Core;
+            public static class Factories { public static System.Func<int, int> Make() => x => x + 1; }
+            """;
+        var report = await AnalyzeChangeAsync(before, "using Unused = System.Text;\n" + before, ("Api", "Api/C.cs", """
+            using Microsoft.AspNetCore.Mvc;
+            public class MakeController : ControllerBase { [HttpGet("make")] public int Get() => Core.Factories.Make()(1); }
+            """));
+
+        Assert.Empty(RoutesOf(report));
+    }
+
     /// <summary>#8806: each handler lambda of a mapper is its own walk node, though every lambda displays alike.</summary>
     [Fact]
     public async Task MinimalApiHandlerLambdas_ThroughHandlersOfOneClass_AreEachTheirRoute()
