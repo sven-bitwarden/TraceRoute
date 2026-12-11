@@ -77,7 +77,11 @@ if *some* request to it can execute the changed code. Follow:
   startup entry) only when a package it already had resolves to another version; packages added or removed reach
   nothing, and a library's lock file reaches nothing (each executable's own lock file lists everything it runs). Any
   other project-file change (a package version, a property, the `Sdk`) reaches every executable that includes the
-  project: their startup entries.
+  project: their startup entries. A `Directory.Build.props` or `.targets` is the project file of every project under
+  its folder. A change that only sets which warnings fail the build or how packages are restored and audited
+  (`NoWarn`, `WarningsAsErrors`, `WarningsNotAsErrors`, `TreatWarningsAsErrors`, `NuGetAudit*`,
+  `RestorePackagesWithLockFile`) builds the same code and reaches nothing; `Nullable` and `GenerateDocumentationFile` do
+  change what runs (MVC's implicit `[Required]`, Swagger's descriptions), so they're host-wide.
 
 Stop at entry points; non-HTTP ones are listed as `entry` lines (see below). Use `git grep` liberally; enumerate
 callers exhaustively rather than guessing. Dead code (no production callers; tests don't count) reaches nothing:
