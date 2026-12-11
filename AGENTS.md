@@ -577,7 +577,11 @@ binaries' `main`, `untraced`, `ignored`).
 - **Minimal-API routes** (`Endpoints/MinimalApi`, `MinimalApiSite`, 2026-12-11): code in a handler lambda passed to
   `MapGet`/`MapPost`/`MapPut`/`MapDelete`/`MapPatch` reaches the lambda, which is a route like an action (and a walk
   root). The walk goes on to the method around it (`MinimalApiMapperStep`), the `[minimal API]` entry that maps it, as it
-  goes on past an action: most labels list the mapper too (46 of 63). Its template is the call's, after the `MapGroup` prefixes of the
+  goes on past an action: most labels list the mapper too (46 of 63). A mapper reached any other way (it changed, or
+  code it runs while mapping did: `WithPamDefaults`' endpoint filters, #8118) selects every route it maps
+  (`MinimalApi.RoutesMappedByAsync`: its `MapGet`/... calls, whatever the handler, and those of the solution's mapping
+  methods it calls, 8 deep); each route's prefixes come from all its builder's origins, not only this mapper's, so a
+  filter on one group selects its sibling groups' routes too (`Hit.OnlyThroughHandlers` tells the two apart). Its template is the call's, after the `MapGroup` prefixes of the
   builder it's called on, followed back through locals, calls that return their receiver (`.WithPamDefaults()`), and
   the callers of a method that takes the builder as a parameter (`IInvocationOperation` puts an extension's receiver
   first), up to 8 calls; the host is the project where that chain starts (`Api`'s startup maps PAM's library

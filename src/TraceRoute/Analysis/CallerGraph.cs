@@ -12,7 +12,8 @@ namespace TraceRoute.Analysis;
 /// <param name="Chain">The call path from the root, the action or entry point the walk reached (first), down to the changed member (last).</param>
 /// <param name="Needs">The rules every path from the changed member to the root takes: without one of them, the walk wouldn't find it.</param>
 /// <param name="Uses">The rules any path takes.</param>
-public sealed record Hit(IReadOnlyList<ISymbol> Chain, Rules Needs, Rules Uses)
+/// <param name="OnlyThroughHandlers">Every step to this root came from a minimal-API handler lambda it maps (see <see cref="MinimalApi"/>).</param>
+public sealed record Hit(IReadOnlyList<ISymbol> Chain, Rules Needs, Rules Uses, bool OnlyThroughHandlers = false)
 {
     public ISymbol Root => Chain[0];
 }
@@ -134,7 +135,8 @@ public sealed class CallerGraph(
 
         var (needs, uses) = RulesOf(first, parents.Keys, steps);
         var direct = EntryPointsOf(first, steps);
-        Hit HitAt(WalkNode node, Dictionary<WalkNode, WalkNode?> path) => new(PathFrom(node, path), needs[node.Symbol], uses[node.Symbol]);
+        Hit HitAt(WalkNode node, Dictionary<WalkNode, WalkNode?> path) => new(PathFrom(node, path), needs[node.Symbol], uses[node.Symbol],
+            steps.TryGetValue(node, out var from) && from.All(f => MinimalApi.IsHandler(f.From.Symbol)));
         return new Reach(
             [.. actions.Select(n => HitAt(n, parents))],
             [.. direct.Keys.Where(n => EntryPoint.Kind(n.Symbol) is not null).DistinctBy(n => n.Symbol, SymbolIdentity.Instance).Select(n => HitAt(n, direct))],

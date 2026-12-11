@@ -14,6 +14,9 @@ namespace TraceRoute.Endpoints;
 /// </summary>
 public static class MinimalApi
 {
+    /// <summary>The kind of the entry point that maps minimal-API routes (see <see cref="EntryPoint.Kind"/>).</summary>
+    public const string Kind = "minimal API";
+
     static readonly Dictionary<string, string> Verbs = new()
     {
         ["MapGet"] = "GET", ["MapPost"] = "POST", ["MapPut"] = "PUT", ["MapDelete"] = "DELETE", ["MapPatch"] = "PATCH",
@@ -35,10 +38,52 @@ public static class MinimalApi
     public static async Task<List<Route>> RoutesAsync(IMethodSymbol handler, Solution solution, CancellationToken ct)
     {
         var lambda = await handler.DeclaringSyntaxReferences[0].GetSyntaxAsync(ct);
-        if (MapCallOf(lambda) is not { Expression: MemberAccessExpressionSyntax map } call || solution.GetDocument(lambda.SyntaxTree) is not { } document)
+        return MapCallOf(lambda) is { } call && solution.GetDocument(lambda.SyntaxTree) is { } document ? await RoutesOfAsync(call, document, solution, ct) : [];
+    }
+
+    /// <summary>
+    /// Every route a mapping method maps: its own <c>MapGet</c>/... calls (whatever the handler) and those of the
+    /// mapping methods of the solution it calls (<c>MapGroup("/leases").MapLeaseEndpoints()</c>), up to 8 deep.
+    /// </summary>
+    public static async Task<List<Route>> RoutesMappedByAsync(IMethodSymbol mapper, Solution solution, CancellationToken ct)
+    {
+        var routes = new List<Route>();
+        var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        async Task VisitAsync(IMethodSymbol method, int depth)
         {
-            return [];
+            if (depth > MaxDepth || !seen.Add(method.OriginalDefinition))
+            {
+                return;
+            }
+            foreach (var syntax in method.OriginalDefinition.DeclaringSyntaxReferences)
+            {
+                var node = await syntax.GetSyntaxAsync(ct);
+                if (solution.GetDocument(node.SyntaxTree) is not { } document)
+                {
+                    continue;
+                }
+                var model = (await document.GetSemanticModelAsync(ct))!;
+                foreach (var call in node.DescendantNodes().OfType<InvocationExpressionSyntax>())
+                {
+                    if (call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: var name } && Verbs.ContainsKey(name))
+                    {
+                        routes.AddRange(await RoutesOfAsync(call, document, solution, ct));
+                    }
+                    else if (model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol called && (called.ReducedFrom ?? called) is var callee
+                             && callee.Locations.Any(l => l.IsInSource) && EntryPoint.Kind(callee) == Kind)
+                    {
+                        await VisitAsync(callee, depth + 1);
+                    }
+                }
+            }
         }
+        await VisitAsync(mapper, 0);
+        return [.. routes.Distinct()];
+    }
+
+    static async Task<List<Route>> RoutesOfAsync(InvocationExpressionSyntax call, Document document, Solution solution, CancellationToken ct)
+    {
+        var map = (MemberAccessExpressionSyntax)call.Expression;
         var model = (await document.GetSemanticModelAsync(ct))!;
         var template = call.ArgumentList.Arguments is [var first, ..] ? Text(first.Expression, model) : "";
         var prefixes = await PrefixesAsync(map.Expression, document, solution, 0, ct);

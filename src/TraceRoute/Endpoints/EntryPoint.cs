@@ -37,7 +37,7 @@ public static class EntryPoint
         }
         if (MapsEndpoints(method))
         {
-            return "minimal API"; // its handler lambdas are folded into it, so its callers are only startup wiring
+            return MinimalApi.Kind; // its callers are only startup wiring
         }
         if (method is { Name: "Invoke" or "InvokeAsync", Parameters: [{ Type.Name: "HttpContext" }, ..] })
         {

@@ -185,6 +185,12 @@ public sealed class ImpactAnalyzer(
             {
                 var (needs, uses) = Seeded(hit);
                 var kind = EntryPoint.Kind(hit.Root)!;
+                if (kind == MinimalApi.Kind && !hit.OnlyThroughHandlers)
+                {
+                    // A mapper that changed, or code it runs while mapping (group filters), affects every route it maps.
+                    var chain = hit.Chain.Select(Symbols.Display).ToList();
+                    routeHits.AddRange((await MinimalApi.RoutesMappedByAsync((IMethodSymbol)hit.Root, graph.Solution, ct)).Select(route => new RouteHit(route, Symbols.Display(hit.Root), chain, needs, uses)));
+                }
                 var name = kind == SwaggerDocument.Kind ? await SwaggerDocument.RouteAsync(Project(graph.Solution, hit.Root), ct) : Symbols.Display(hit.Root);
                 entryHits.Add(new EntryHit(name, kind, Host(graph.Solution, hit.Root), [.. hit.Chain.Select(Symbols.Display)], needs, uses));
             }

@@ -1896,13 +1896,22 @@ public class ImpactAnalyzerTests
                 }
             }
             """;
-        var report = await AnalyzeChangeAsync(before, before.Replace("Count() => 1;", "Count() => 2;"),
-            ("Api", "Api/Startup.cs", "using Core; public class Startup { public void Configure(IEndpointRouteBuilder app) => app.MapPam(); }"));
+        const string startup = "using Core; public class Startup { public void Configure(IEndpointRouteBuilder app) => app.MapPam(); }";
+        var report = await AnalyzeChangeAsync(before, before.Replace("Count() => 1;", "Count() => 2;"), ("Api", "Api/Startup.cs", startup));
 
         Assert.Equal(
             ["GET /admin/rules/{id:guid} [Api]", "GET /organizations/{orgId:guid}/rules/{id:guid} [Api]"],
             report.Impacts.SelectMany(i => i.Routes).Select(r => $"{r.Route} [{r.Route.Host}]").Distinct().Order());
         Assert.Equal(["RuleEndpoints.MapRules [minimal API]"], report.Impacts.SelectMany(i => i.EntryPoints).Select(e => $"{e.Entry} [{e.Kind}]"));
+
+        // #8118: code a mapper runs while mapping (a group's filters) applies to every route it maps, here all four, though
+        // only one group calls WithDefaults: which group a call configures isn't followed.
+        var defaults = await AnalyzeChangeAsync(before, before.Replace("WithDefaults(this RouteGroupBuilder group) => group;", "WithDefaults(this RouteGroupBuilder group) { return group; }"),
+            ("Api", "Api/Startup.cs", startup));
+
+        Assert.Equal(
+            ["GET /admin/rules/{id:guid}", "GET /organizations/{orgId:guid}/rules/{id:guid}", "POST /admin/rules", "POST /organizations/{orgId:guid}/rules"],
+            RoutesOf(defaults));
     }
 
     [Fact]
