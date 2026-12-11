@@ -136,6 +136,16 @@ public class SdkTracerTests
         Assert.Contains(tracer.Report().Ignored, r => r.Member == "FoldersClient::create" && r.Reason == "in a crate no binding links"); // no seed decided it
     }
 
+    [Theory]
+    [InlineData(".github/workflows/build.yml", true)]
+    [InlineData("crates/bitwarden-core/tests/client.rs", true)]
+    [InlineData("README.md", true)]
+    [InlineData("scripts/bump.sh", true)]
+    [InlineData(".cargo/config.toml", false)] // configures every build: ToolchainSeed
+    [InlineData("rust-toolchain.toml", false)]
+    [InlineData("crates/bitwarden-core/Cargo.toml", false)]
+    public void Tooling_IsWhatNoBindingShips_TheCargoConfigIsnt(string path, bool tooling) => Assert.Equal(tooling, SdkAnalysis.IsTooling(path));
+
     [Fact]
     public void RustInABindingCrate_IsTracedLikeAnyOther_ItsOtherFilesPackageTheBinding()
     {

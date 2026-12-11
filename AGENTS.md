@@ -343,7 +343,8 @@ binaries' `main`, `untraced`, `ignored`).
   versions dropped by feature unification don't reach it. Comparing whole closures reached everything above any new
   dependency (4158 false). Comparing a name's version list reached every user of `serdect` when one of its two versions
   went (#1802); package metadata, lints and dev-dependencies reach
-  nothing; a build profile, `rust-toolchain.toml` or `.cargo/config.toml` reaches every export (`hosts`). Packaging of
+  nothing; a build profile, `rust-toolchain.toml` or `.cargo/config.toml` reaches every export (`hosts`). Until
+  2026-12-10 `.cargo/config.toml` was ignored as tooling (a hidden folder, like `.github`); no benchmark PR touches it. Packaging of
   the binding crates (`bitwarden-wasm-internal`, `bitwarden-uniffi`) reaches its binding. Tests, docs, CI, scripts and
   the e2e harnesses are `ignored`; anything else is `untraced`.
 - **Benchmark**: `benchmark/sdk` (tuning) and `benchmark/sdk/holdout`, labelled blind from `benchmark/sdk/LABELLING.md`;

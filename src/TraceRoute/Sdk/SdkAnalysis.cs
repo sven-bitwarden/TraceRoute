@@ -36,7 +36,7 @@ public static partial class SdkAnalysis
                     Head = @new is null ? null : new RustFile(path, @new, null),
                 });
             }
-            else if (NotShipped().IsMatch(path) || Script().IsMatch(path))
+            else if (IsTooling(path))
             {
                 tracer.Ignored("not shipped: tests, documentation, tooling or CI", path);
             }
@@ -87,10 +87,16 @@ public static partial class SdkAnalysis
         return workspace;
     }
 
+    /// <summary>
+    /// Tests, documentation, tooling or CI: nothing a binding ships. A hidden folder is tooling (<c>.github</c>), except
+    /// <c>.cargo</c>, whose <c>config.toml</c> configures every build.
+    /// </summary>
+    public static bool IsTooling(string path) => NotShipped().IsMatch(path) || Script().IsMatch(path);
+
     [GeneratedRegex(@"(^|/)(tests|benches|examples)/")]
     private static partial Regex TestPath();
 
-    [GeneratedRegex(@"(^|/)(\.[^/]+|docs?|scripts|support|e2e|test-vectors|memory-testing|tests|benches|examples)/|^[^/]+\.(md|png|hbs|json|js|yml|yaml|txt)$|^(about|deny|clippy|rustfmt|bacon)\.toml$|^LICENSE|\.md$|(^|/)\.[^/]+$")]
+    [GeneratedRegex(@"(^|/)(\.(?!cargo/)[^/]+|docs?|scripts|support|e2e|test-vectors|memory-testing|tests|benches|examples)/|^[^/]+\.(md|png|hbs|json|js|yml|yaml|txt)$|^(about|deny|clippy|rustfmt|bacon)\.toml$|^LICENSE|\.md$|(^|/)\.[^/]+$")]
     private static partial Regex NotShipped();
 
     [GeneratedRegex(@"\.(sh|py|ps1|bat)$")]
