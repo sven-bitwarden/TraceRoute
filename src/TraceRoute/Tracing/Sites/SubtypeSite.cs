@@ -12,8 +12,6 @@ public sealed class SubtypeSite : SiteMethodology
 {
     public override string Description => "A type named in a base list reaches the derived type, or the base's members that take it.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(RegistrationSite)];
-
     public override bool ShouldRun(SiteContext site) => site.TypeUsage && site.Node.FirstAncestorOrSelf<BaseListSyntax>()?.Parent is BaseTypeDeclarationSyntax;
 
     public override Task<IReadOnlyList<ISymbol>?> RunAsync(SiteContext site, CancellationToken ct) =>

@@ -7,7 +7,7 @@ public sealed record Start(TraceMethodology FoundBy, ISymbol Member) : TraceResu
 
 /// <summary>
 /// Decides where a change starts: the changed member itself, or what a change to a registration, a SQL object or a
-/// project file affects. The first seed, in the order of their dependencies, that decides a change wins.
+/// project file affects. The first seed, in the order <see cref="Methodologies"/> lists them, that decides a change wins.
 /// </summary>
 public abstract class SeedMethodology : TraceMethodology
 {

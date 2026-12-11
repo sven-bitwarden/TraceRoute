@@ -8,8 +8,6 @@ public sealed class ControllerDeclarationSeed : MemberSeed
 {
     public override string Description => "A controller's declaration reaches its actions and its subclasses'.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(ServiceRegistrationSeed)];
-
     protected override bool Applies(ChangeContext change) => change.Declared is INamedTypeSymbol type && Controllers.IsControllerLike(type);
 
     public override async Task<SeedResult?> RunAsync(ChangeContext change, CancellationToken ct) =>

@@ -6,8 +6,10 @@ using TraceRoute.Tracing.Steps;
 namespace TraceRoute.Tracing;
 
 /// <summary>
-/// Every methodology, in the order its kind runs them: each after what it depends on. Adding one is a class and a line
-/// here. A dependency must be of the same kind, and there may be no cycles; both are checked at start.
+/// Every methodology, in the order its kind runs them. For seeds and sites the order is precedence: the first that
+/// decides a change or a site wins. Narrowings run on each step in this order. Steps run in tiers, each after the
+/// steps whose results it reads (<see cref="TraceMethodology.Dependencies"/>). Adding one is a class and a line here.
+/// A dependency must be of the same kind, and there may be no cycles; both are checked at start.
 /// </summary>
 public static class Methodologies
 {
@@ -18,9 +20,19 @@ public static class Methodologies
     {
         Seeds = Ordered<SeedMethodology>(
         [
-            new ConstructorDependenciesSeed(), new EfConfigurationSeed(), new ServiceRegistrationSeed(), new ControllerDeclarationSeed(),
-            new AttributeDeclarationSeed(), new AddedInterfaceSeed(), new TypeDeclarationSeed(), new ChangedMemberSeed(),
-            new SqlSeed(), new MailTemplateSeed(), new ProjectFileSeed(),
+            // A changed C# member: the most specific reading of the change first, the member itself last.
+            new ConstructorDependenciesSeed(),
+            new EfConfigurationSeed(),
+            new ServiceRegistrationSeed(),
+            new ControllerDeclarationSeed(),
+            new AttributeDeclarationSeed(),
+            new AddedInterfaceSeed(),
+            new TypeDeclarationSeed(),
+            new ChangedMemberSeed(),
+            // A changed file that isn't C#.
+            new SqlSeed(),
+            new MailTemplateSeed(),
+            new ProjectFileSeed(),
         ]);
         var steps = Ordered<StepMethodology>(
         [
@@ -29,8 +41,17 @@ public static class Methodologies
         ]);
         Sites = Ordered<SiteMethodology>(
         [
-            new RegistrationSite(), new SubtypeSite(), new AttributeArgumentSite(), new ModelHolderSite(), new EfModelSite(),
-            new OriginSite(), new AnyMentionSite(), new DispatchSite(), new CallSite(),
+            // Where a type's name means something else than the code around it.
+            new RegistrationSite(),
+            new SubtypeSite(),
+            new AttributeArgumentSite(),
+            new ModelHolderSite(),
+            new EfModelSite(),
+            // Otherwise it's the code around it.
+            new OriginSite(),
+            new AnyMentionSite(),
+            new DispatchSite(),
+            new CallSite(),
         ]);
         Narrowings = Ordered<NarrowingMethodology>(
         [
@@ -79,7 +100,7 @@ public static class Methodologies
     static IEnumerable<TraceMethodology> Closure(TraceMethodology methodology) =>
         methodology.Dependencies.Select(Of).SelectMany(d => Closure(d).Prepend(d));
 
-    /// <summary>Each after what it depends on, otherwise in the order given.</summary>
+    /// <summary>In the order given, except that each comes after what it depends on.</summary>
     static List<T> Ordered<T>(IReadOnlyList<T> methodologies) where T : TraceMethodology
     {
         var ordered = new List<T>();

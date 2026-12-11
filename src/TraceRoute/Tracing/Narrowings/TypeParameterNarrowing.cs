@@ -12,8 +12,6 @@ public sealed class TypeParameterNarrowing : NarrowingMethodology
 {
     public override string Description => "A call on a generic class's own type parameter continues for the walked type only.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(ThisNarrowing)];
-
     public override bool ShouldRun(StepCandidate step) =>
         !step.Settled && step.From.As is not null
         && step.Caller.Receiver is ITypeParameterSymbol { TypeParameterKind: TypeParameterKind.Type } parameter

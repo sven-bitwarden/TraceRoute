@@ -8,8 +8,6 @@ public sealed class AttributeDeclarationSeed : MemberSeed
 {
     public override string Description => "An attribute's declaration reaches what it decorates.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(ControllerDeclarationSeed)];
-
     protected override bool Applies(ChangeContext change) => change.Declared is INamedTypeSymbol type && Symbols.IsAttribute(type);
 
     public override async Task<SeedResult?> RunAsync(ChangeContext change, CancellationToken ct) =>

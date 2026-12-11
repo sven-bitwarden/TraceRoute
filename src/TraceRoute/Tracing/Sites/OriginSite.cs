@@ -7,7 +7,5 @@ public sealed class OriginSite : CodeSite
 {
     public override string Description => "Code a type's instances come from.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(EfModelSite)];
-
     protected override bool Takes(SiteContext site) => site.TypeUsage && !site.AnyMention;
 }

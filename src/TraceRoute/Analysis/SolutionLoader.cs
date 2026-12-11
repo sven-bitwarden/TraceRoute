@@ -21,7 +21,8 @@ public static class SolutionLoader
         var projects = listed.Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)).ToList();
         var excluded = projects.Where(p => !include(p)).ToList();
         var key = cache is null ? null : ProjectCache.Key(cache, solutionPath, projects.Except(excluded));
-        if (key is not null && ProjectCache.TryLoad(key) is var (cachedSolution, cachedFailures))
+        var sources = cache is null ? null : ProjectCache.SourceFiles(cache);
+        if (key is not null && ProjectCache.TryLoad(key, sources!) is var (cachedSolution, cachedFailures))
         {
             log.WriteLine($"Loaded {Path.GetFileName(solutionPath)} from the project cache");
             return (cachedSolution, excluded, cachedFailures);
@@ -50,7 +51,7 @@ public static class SolutionLoader
         }
 
         var withoutGenerated = await WithoutGeneratedCodeAsync(solution, ct);
-        if (key is not null) ProjectCache.Save(key, withoutGenerated, failures);
+        if (key is not null) ProjectCache.Save(key, solution, withoutGenerated, failures, sources!);
         var dropped = solution.Projects.Sum(p => p.DocumentIds.Count) - withoutGenerated.Projects.Sum(p => p.DocumentIds.Count);
         if (dropped > 0)
         {
@@ -93,6 +94,14 @@ public static class SolutionLoader
         using var reader = File.OpenText(document.FilePath);
         var head = new char[4096];
         return new string(head, 0, reader.ReadBlock(head));
+    }
+
+    /// <summary>Whether the file on disk is generated code, which is never traced (see <see cref="WithoutGeneratedCodeAsync"/>).</summary>
+    public static bool IsGeneratedFile(string path)
+    {
+        using var reader = File.OpenText(path);
+        var head = new char[4096];
+        return IsGenerated(new string(head, 0, reader.ReadBlock(head)));
     }
 
     /// <summary>The compiler's convention: an &lt;auto-generated&gt; marker in the file's leading comments.</summary>

@@ -11,8 +11,6 @@ public sealed class ServiceRegistrationSeed : MemberSeed
 {
     public override string Description => "A changed DI registration reaches what calls the registered service.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(EfConfigurationSeed)];
-
     protected override bool Applies(ChangeContext change) => change.Declared is IMethodSymbol;
 
     public override Task<SeedResult?> RunAsync(ChangeContext change, CancellationToken ct) =>

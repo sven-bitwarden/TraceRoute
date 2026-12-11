@@ -8,8 +8,6 @@ public sealed class TypeDeclarationSeed : MemberSeed
 {
     public override string Description => "A type's declaration reaches what uses its members.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(AddedInterfaceSeed)];
-
     protected override bool Applies(ChangeContext change) => change.Declared is INamedTypeSymbol;
 
     public override Task<SeedResult?> RunAsync(ChangeContext change, CancellationToken ct) =>

@@ -5,8 +5,6 @@ public sealed class ReceiverNarrowing : NarrowingMethodology
 {
     public override string Description => "Only calls on a receiver that can be the walked type count.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(TypeParameterNarrowing)];
-
     public override bool ShouldRun(StepCandidate step) => !step.Settled && step.From.As is not null && !step.Caller.OnThis && step.Caller.Receiver is not null;
 
     public override void Run(StepCandidate step)

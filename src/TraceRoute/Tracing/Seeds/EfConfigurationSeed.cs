@@ -8,8 +8,6 @@ public sealed class EfConfigurationSeed : MemberSeed
 {
     public override string Description => "An EF model configuration change reaches the queries of the entities it maps.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(ConstructorDependenciesSeed)];
-
     protected override bool Applies(ChangeContext change) => change.Declared is { } declared && EfModel.IsConfiguration(declared);
 
     public override async Task<SeedResult?> RunAsync(ChangeContext change, CancellationToken ct) =>

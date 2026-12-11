@@ -137,13 +137,19 @@ public sealed class CallerGraph(Solution solution, IReadOnlySet<string>? newProp
             var step = new StepCandidate(prepared, caller);
             foreach (var narrowing in narrowings.Where(n => n.ShouldRun(step)))
             {
-                Timings.Time(narrowing, () => narrowing.Run(step));
+                Timings.Time(narrowing, () =>
+                {
+                    var before = step.Nodes.Count;
+                    narrowing.Run(step);
+                    return before > 0 && step.Nodes.Count == 0 ? 1 : 0;
+                });
             }
             stepped.AddRange(step.Nodes.Select(node => (node, caller.FoundBy)));
         }
         foreach (var narrowing in narrowings)
         {
-            stepped = await narrowing.FilterAsync(from, stepped, this, ct);
+            var before = stepped.Count;
+            stepped = await Timings.TimeAsync(narrowing, () => narrowing.FilterAsync(from, stepped, this, ct), kept => before - kept.Count);
         }
         return stepped;
     }

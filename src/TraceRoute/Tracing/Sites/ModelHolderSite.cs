@@ -7,8 +7,6 @@ public sealed class ModelHolderSite : SiteMethodology
 {
     public override string Description => "A type a model's property holds reaches what uses the model.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(AttributeArgumentSite)];
-
     public override bool ShouldRun(SiteContext site) => site.TypeUsage && site.Holder is not null;
 
     public override Task<IReadOnlyList<ISymbol>?> RunAsync(SiteContext site, CancellationToken ct) => Task.FromResult<IReadOnlyList<ISymbol>?>([site.Holder!]);

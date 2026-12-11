@@ -11,8 +11,6 @@ public sealed class EfModelSite : SiteMethodology
 {
     public override string Description => "Code in an EF model configuration statement reaches the queries of the entities it maps.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(ModelHolderSite)];
-
     public override bool ShouldRun(SiteContext site) => site.Code is { } code && EfModel.IsConfiguration(code) && EfModel.StatementOf(site.Node) is not null;
 
     public override async Task<IReadOnlyList<ISymbol>?> RunAsync(SiteContext site, CancellationToken ct) =>

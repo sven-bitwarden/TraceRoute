@@ -13,8 +13,6 @@ public sealed class ParameterNarrowing : NarrowingMethodology
 {
     public override string Description => "A call on a parameter only reaches callers that can pass the walked type.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(ReceiverNarrowing)];
-
     public override bool ShouldRun(StepCandidate step) =>
         !step.Settled && step.From.As is not null && !step.Caller.OnThis
         && step.Caller.Parameter is { ContainingSymbol: IMethodSymbol method }

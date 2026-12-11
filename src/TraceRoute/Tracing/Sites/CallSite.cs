@@ -5,7 +5,5 @@ public sealed class CallSite : CodeSite
 {
     public override string Description => "A call by name.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(DispatchSite)];
-
     protected override bool Takes(SiteContext site) => !site.TypeUsage;
 }

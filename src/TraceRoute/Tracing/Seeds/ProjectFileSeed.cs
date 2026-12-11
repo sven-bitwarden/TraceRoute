@@ -7,8 +7,6 @@ public sealed class ProjectFileSeed : SeedMethodology
 {
     public override string Description => "A file that isn't code reaches every executable that includes its project.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(MailTemplateSeed)];
-
     public override bool ShouldRun(ChangeContext change) => change.FileChange is { } file && !ChangeSet.IsSql(file.Path);
 
     public override async Task<SeedResult?> RunAsync(ChangeContext change, CancellationToken ct)

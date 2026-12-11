@@ -15,7 +15,10 @@ public abstract class TraceMethodology
 
     public abstract string Description { get; }
 
-    /// <summary>The methodologies of its kind that run before it: it reads their results, or they take precedence.</summary>
+    /// <summary>
+    /// The methodologies of its kind whose results it reads, so they run before it. Precedence (which seed or site
+    /// decides first) is the order <see cref="Methodologies"/> lists them in, not a dependency.
+    /// </summary>
     public virtual IReadOnlyCollection<Type> Dependencies => [];
 
     /// <summary>Its place in <see cref="Methodologies.All"/>, which is also its bit in <see cref="Rules"/>.</summary>

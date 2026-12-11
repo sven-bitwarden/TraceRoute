@@ -10,8 +10,6 @@ public sealed class ThisNarrowing : NarrowingMethodology
 {
     public override string Description => "A call on this keeps the type the walk runs as.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(ClosedWorldNarrowing)];
-
     public override bool ShouldRun(StepCandidate step) => step.Caller.OnThis;
 
     public override void Run(StepCandidate step)

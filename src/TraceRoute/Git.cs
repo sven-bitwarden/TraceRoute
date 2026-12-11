@@ -4,6 +4,8 @@ namespace TraceRoute;
 
 public sealed class Git(string workingDirectory)
 {
+    public string Directory => workingDirectory;
+
     public string Run(params string[] args) =>
         Execute(args, out var output, out var error)
             ? output

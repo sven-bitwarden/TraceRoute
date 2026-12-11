@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace TraceRoute.Tracing;
 
 /// <summary>
-/// How long each methodology ran, how often, and what it found, over a whole trace. Runs overlap (the walk searches
+/// How long each methodology ran, how often, and what it found (or for a narrowing, removed), over a whole trace. Runs overlap (the walk searches
 /// concurrently, and methodologies share caches), so a time is what was spent inside it, not what it added.
 /// </summary>
 public sealed class MethodologyTimings
@@ -20,11 +20,12 @@ public sealed class MethodologyTimings
         return result;
     }
 
-    public void Time(TraceMethodology methodology, Action run)
+    /// <param name="run">Returns what it found or removed.</param>
+    public void Time(TraceMethodology methodology, Func<int> run)
     {
         var start = Stopwatch.GetTimestamp();
-        run();
-        Record(methodology, start, 0);
+        var count = run();
+        Record(methodology, start, count);
     }
 
     void Record(TraceMethodology methodology, long start, int found)
@@ -38,5 +39,5 @@ public sealed class MethodologyTimings
     public IEnumerable<string> Summary() =>
         Methodologies.All.Where(m => _runs[m.Index] > 0)
             .OrderByDescending(m => _ticks[m.Index])
-            .Select(m => $"{m.Id,-24} {TimeSpan.FromTicks(_ticks[m.Index]).TotalMilliseconds,9:F0} ms {_runs[m.Index],8} runs {_found[m.Index],8} found");
+            .Select(m => $"{m.Id,-24} {TimeSpan.FromTicks(_ticks[m.Index]).TotalMilliseconds,9:F0} ms {_runs[m.Index],8} runs {_found[m.Index],8} {(m is NarrowingMethodology ? "removed" : "found")}");
 }

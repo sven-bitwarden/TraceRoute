@@ -9,8 +9,6 @@ public sealed class AttributeArgumentSite : SiteMethodology
 {
     public override string Description => "A type named in an attribute on a type reaches that type, or a controller's actions.";
 
-    public override IReadOnlyCollection<Type> Dependencies => [typeof(SubtypeSite)];
-
     public override bool ShouldRun(SiteContext site) => site.TypeUsage && site.Node.FirstAncestorOrSelf<AttributeListSyntax>()?.Parent is BaseTypeDeclarationSyntax;
 
     public override async Task<IReadOnlyList<ISymbol>?> RunAsync(SiteContext site, CancellationToken ct) =>
