@@ -770,6 +770,11 @@ Open, most costly first:
   (`Controller.OnActionExecuting`), as MVC does.
 - **Minimal-API handlers passed as method groups** (`group.MapGet("", Handler.Get)`) stay their mapper's entry.
 - **Hosts of library-declared entries**: a `Pam` job or mapper is labelled `Pam`, not the host that maps it (`Api`).
+- **`[JsonIgnore(Condition = WhenWritingNull)]` counts as ignored** (`Serializers.Ignore`), though serializers still read
+  and write it: #7927's 2 silent misses (`ScimConfig.InviteUsersAfterProvisioning`, deserialized by
+  `OrganizationConnectionRequestModel<T>`). Honouring the condition (2026-12-11, tried) also reached
+  `OrganizationConnection.SetConfig<T>`/`GetConfig<T>`, then `OrganizationConnection<T>.Config`, whose type's origins
+  run through `ITableObject.Id` to every repository: 652 false routes. Needs that hub (as #8427's) cut first.
 - **Keyed dispatch over-approximates** (#9021: `SavePolicyCommand` reaches every policy handler). Accepted: static.
 - **Signature changes** show as a removed member plus an added one.
 
