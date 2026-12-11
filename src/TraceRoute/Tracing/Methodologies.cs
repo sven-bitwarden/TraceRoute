@@ -48,6 +48,7 @@ public static class Methodologies
             // Where a type's name means something else than the code around it.
             new RegistrationSite(),
             new AuthorizationHandlerSite(),
+            new SwaggerGenSite(),
             new SubtypeSite(),
             new AttributeArgumentSite(),
             new ModelHolderSite(),

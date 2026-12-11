@@ -7,7 +7,9 @@ public static class Symbols
 {
     /// <summary>"Class.Member" with nested types dotted and no namespace.</summary>
     public static string Display(ISymbol symbol) =>
-        symbol is INamedTypeSymbol type ? TypeName(type) : $"{TypeName(symbol.ContainingType)}.{symbol.Name}";
+        symbol is INamedTypeSymbol type ? TypeName(type)
+        : symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } ? $"{Display(symbol.ContainingSymbol)} (lambda)"
+        : $"{TypeName(symbol.ContainingType)}.{symbol.Name}";
 
     public static string TypeName(INamedTypeSymbol? type) =>
         type is null ? "" : type.ContainingType is { } outer ? $"{TypeName(outer)}.{type.Name}" : type.Name;

@@ -1810,6 +1810,64 @@ public class ImpactAnalyzerTests
         Assert.Empty(report.Impacts.SelectMany(i => i.EntryPoints));
     }
 
+    /// <summary>#8972, #8204, #7874: a Swagger filter changes the document each host serves, not every request to it.</summary>
+    [Fact]
+    public async Task CodeInAddSwaggerGensConfiguration_ReachesEachHostsSwaggerDocument_NotItsStartup()
+    {
+        var swashbuckle = CSharpCompilation.Create("Swashbuckle.AspNetCore.SwaggerGen", [CSharpSyntaxTree.ParseText("""
+            namespace Swashbuckle.AspNetCore.SwaggerGen;
+            public interface IServices { }
+            public interface IApp { }
+            public interface ISchemaFilter { void Apply(object schema); }
+            public class SwaggerGenOptions { public void SchemaFilter<T>() where T : ISchemaFilter { } }
+            public class SwaggerOptions { public string RouteTemplate { get; set; } = ""; }
+            public static class SwaggerExtensions
+            {
+                public static void AddSwaggerGen(this IServices services, System.Action<SwaggerGenOptions> setup) { }
+                public static void UseSwagger(this IApp app, System.Action<SwaggerOptions>? setup = null) { }
+            }
+            """, cancellationToken: TestContext.Current.CancellationToken)], TestSolution.FrameworkReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        Assert.True(swashbuckle.Emit(image, cancellationToken: TestContext.Current.CancellationToken).Success);
+        const string path = "Core/Changed.cs";
+        const string before = """
+            using Swashbuckle.AspNetCore.SwaggerGen;
+            namespace Core;
+            public class EnumFilter : ISchemaFilter { public void Apply(object schema) { } }
+            public static class SwaggerSetup { public static void InitializeFilters(this SwaggerGenOptions config) => config.SchemaFilter<EnumFilter>(); }
+            """;
+        var after = before.Replace("public void Apply(object schema) { }", "public void Apply(object schema) { System.Console.WriteLine(schema); }");
+        var solution = TestSolution.Create(("Core", path, before), ("Core", "Core/Mvc.cs", TestSolution.MvcStubs),
+            ("Api", "Api/Startup.cs", """
+                using Core;
+                using Swashbuckle.AspNetCore.SwaggerGen;
+                public static class ApiSwagger { public static void AddApiSwagger(this IServices services) => services.AddSwaggerGen(config => config.InitializeFilters()); }
+                public class Startup
+                {
+                    public void ConfigureServices(IServices services) => services.AddApiSwagger();
+                    public void Configure(IApp app) => app.UseSwagger(config => { config.RouteTemplate = "specs/{documentName}/swagger.json"; });
+                }
+                """),
+            ("Identity", "Identity/Startup.cs", """
+                using Core;
+                using Swashbuckle.AspNetCore.SwaggerGen;
+                public class Startup
+                {
+                    public void ConfigureServices(IServices services) => services.AddSwaggerGen(config => { config.InitializeFilters(); });
+                    public void Configure(IApp app) => app.UseSwagger();
+                }
+                """));
+        solution = solution.ProjectIds.Aggregate(solution, (s, id) => s.AddMetadataReference(id, MetadataReference.CreateFromImage(image.ToArray())));
+        var analyzer = new ImpactAnalyzer(solution, SolutionLoader.Apply(solution, TestSolution.Root, [new FileVersion(path, after)]), TestSolution.Root, _ => false, maxDepth: 64);
+
+        var report = await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
+
+        Assert.Empty(RoutesOf(report));
+        Assert.Equal(
+            ["GET /specs/{documentName}/swagger.json [Swagger document, Api]", "GET /swagger/{documentName}/swagger.json [Swagger document, Identity]"],
+            report.Impacts.SelectMany(i => i.EntryPoints).Select(e => $"{e.Entry} [{e.Kind}, {e.Host}]").Distinct().Order());
+    }
+
     [Fact]
     public async Task GroupMapper_IsTheMinimalApiEntry_NotTheStartupThatCallsIt()
     {

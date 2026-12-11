@@ -212,6 +212,15 @@ Order of work:
        implementing `IAuthorizationHandler` itself, or keyed on a framework requirement (`OperationAuthorizationRequirement`),
        keeps its registration. Only authorization: other framework generic bases aren't dispatched on their type argument
        (`UserStore : IUserStore<User>` is called by `UserManager`, not where a `User` comes from).
+       Code in Swashbuckle's `AddSwaggerGen` configure lambda (`SwaggerGenSite`, 2026-12-11; a lambda taking a
+       `SwaggerGenOptions`), and so the filters and operation-id code it names, runs when the host builds its OpenAPI
+       document, not on requests: its caller is the lambda, an entry point of kind `Swagger document` named after the
+       document's route (`UseSwagger`'s `RouteTemplate` in the host project, Swashbuckle's
+       `swagger/{documentName}/swagger.json` otherwise), e.g. `entry GET /specs/{documentName}/swagger.json  [Swagger
+       document, Api]`. CI fetches the document to check it still builds, instead of the host's whole suite (#8972,
+       #8204, #7874: Api's and Identity's startup before). The lambda is a walk node of its own (`Symbols.Display`
+       shows it as `<enclosing member> (lambda)`); its identity key is its assembly and "lambda expression", fine while
+       a host has one such lambda.
      - Likewise a type found by scanning (`ScanningStep`) for an interface of the solution's with members
        (`IScene`) reaches what calls the interface, not the scanning code in startup. A marker interface, a base
        class or a framework type still leads to the scanning code. (The relabellers read the DI-registration rule this
@@ -441,7 +450,7 @@ binaries' `main`, `untraced`, `ignored`).
   dependency (2026-12-10: the old "runs after" dependencies on seeds and sites only restated the list).
   `Tracing/Methodologies` lists them all (adding one is a class and a line there), orders steps in tiers by their
   dependencies, rejects cycles and cross-kind dependencies, and gives each its `Index`, which is also its bit in
-  `Rules` (64 at most; 56 with the SDK's).
+  `Rules` (64 at most; 57 with the SDK's).
   - **Seeds** (`ImpactAnalyzer.SeedAsync`): per change, in order; the first whose `RunAsync` returns a `SeedResult`
     (starts, ignored, or not traced) decides. The C# ones (`MemberSeed`) form one precedence chain:
     `ConstructorDependencies` → `EfConfiguration` → `ServiceRegistration` → `ControllerDeclaration` →

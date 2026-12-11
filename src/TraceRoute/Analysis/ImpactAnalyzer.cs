@@ -179,7 +179,9 @@ public sealed class ImpactAnalyzer(
             foreach (var hit in entries)
             {
                 var (needs, uses) = Seeded(hit);
-                entryHits.Add(new EntryHit(Symbols.Display(hit.Root), EntryPoint.Kind(hit.Root)!, Host(graph.Solution, hit.Root), [.. hit.Chain.Select(Symbols.Display)], needs, uses));
+                var kind = EntryPoint.Kind(hit.Root)!;
+                var name = kind == SwaggerDocument.Kind ? await SwaggerDocument.RouteAsync(Project(graph.Solution, hit.Root), ct) : Symbols.Display(hit.Root);
+                entryHits.Add(new EntryHit(name, kind, Host(graph.Solution, hit.Root), [.. hit.Chain.Select(Symbols.Display)], needs, uses));
             }
         }
 
@@ -206,8 +208,10 @@ public sealed class ImpactAnalyzer(
             filteredEntryPoints?.Where(f => !entryPoints.Any(e => (e.Entry, e.Kind, e.Host) == (f.Entry, f.Kind, f.Host))).ToList());
     }
 
-    static string Host(Solution solution, ISymbol symbol) =>
-        solution.GetDocument(symbol.Locations.FirstOrDefault(l => l.IsInSource)?.SourceTree)?.Project.Name ?? "?";
+    static string Host(Solution solution, ISymbol symbol) => Project(solution, symbol)?.Name ?? "?";
+
+    static Project? Project(Solution solution, ISymbol symbol) =>
+        solution.GetDocument(symbol.Locations.FirstOrDefault(l => l.IsInSource)?.SourceTree)?.Project;
 
     Document? Find(Solution solution, string? path) =>
         path is null

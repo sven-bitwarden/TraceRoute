@@ -17,11 +17,15 @@ public static class EntryPoint
     static readonly HashSet<string> MapVerbs = ["MapGet", "MapPost", "MapPut", "MapDelete", "MapPatch", "MapMethods", "MapGroup"];
 
     /// <returns>
-    /// "minimal API", "middleware", "Quartz job", "hosted service", "IdentityServer", "SignalR hub" or "startup"; null
-    /// for anything else.
+    /// "minimal API", "middleware", "Quartz job", "hosted service", "IdentityServer", "SignalR hub", "startup" or
+    /// "Swagger document"; null for anything else.
     /// </returns>
     public static string? Kind(ISymbol symbol)
     {
+        if (SwaggerDocument.IsConfiguration(symbol))
+        {
+            return SwaggerDocument.Kind;
+        }
         if (symbol.OriginalDefinition is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation } method
             || method.ContainingType is not { } type)
         {
