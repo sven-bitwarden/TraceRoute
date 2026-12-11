@@ -753,7 +753,7 @@ Tried and not worth it, or not possible:
   reaching every repository for a new entity (#8427: 484 false), implicit operators, exception constructors (#8087),
   `GlobalSettings` readers (#9142), a property no code reads reaching every origin of its type (#8164), moved types
   (#8637). Silent misses left (tuning): #8002 (5; its label says two methods delete organizations, which their code
-  doesn't: for the user), #9087 (6), #7927 (2), #7816 (2), #7113 (1; enum binding, labels inconsistent). The handler
+  doesn't: for the user), #9087 (6, fixed next: a group factory), #7927 (2), #7816 (2), #7113 (1; enum binding, labels inconsistent). The handler
   registration labels disagree (#7389, #8472 list startup; #7985, #8343 don't).
   SDK end to end on those outputs: recall 100% (6457/0/7749), mean 18% of exports.
 Open, most costly first:
