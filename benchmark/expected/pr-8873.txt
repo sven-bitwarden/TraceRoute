@@ -1,4 +1,5 @@
 # confidence: high — four small changes; every caller of the changed PriceIncreaseScheduler / SubscriptionScheduleCreator / RedeemAnnualUpgradeOfferCommand / SubscriptionUpdatedHandler members enumerated by git grep at SHA
+# changed 2026-12-10: removed POST /jobs/run/{jobName} [Billing]: the action only queues the job (TriggerJobNowAsync<T>), so its response doesn't depend on the job's code; the user's decision, consistent with the 5 other labels listing this job; prompted by TraceRoute's output: yes
 # Changed members: SubscriptionUpdatedHandler.HandleScheduleTriggeredFamiliesMigrationAsync / HandleScheduleTriggeredBusinessMigrationAsync / HandleScheduleTriggeredAnnualUpgradeOfferAsync
 #   + HadScheduleWhenEventFired (new); RedeemAnnualUpgradeOfferCommand.Run (phase 2 EndDate dropped);
 #   PriceIncreaseScheduler.ResolvePhase2ForPremiumAsync / ResolvePhase2ForFamiliesAsync / ResolvePhase2ForBusinessAsync (private);
@@ -15,8 +16,6 @@ POST /stripe/webhook  [Billing]
 
 # --- Billing Quartz job: SendInvoicePriceMigrationJob -> ProcessAssignmentAsync -> BusinessPlanMigrationCoordinator.ExecuteAsync -> ScheduleForSubscription
 entry SendInvoicePriceMigrationJob.ExecuteJobAsync  [Quartz job]
-# JobsController.RunJobAsync triggers the same job on demand through Quartz (lower environments only); the job runs asynchronously, not as a direct call
-POST /jobs/run/{jobName}  [Billing]
 
 # --- Api: RedeemAnnualUpgradeOfferCommand.Run -> CreateWithPhasesAsync (and its own phase 2 options)
 POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]
