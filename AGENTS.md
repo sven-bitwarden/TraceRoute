@@ -1,6 +1,31 @@
 # TraceRoute: agent notes
 
-Read the root AGENTS.md first. Keep this file current.
+Keep this file current: it's the memory the next agent starts from.
+
+## Working in this repo
+
+TraceRoute is its own repo (github.com/sven-bitwarden/TraceRoute). It's developed inside the owner's ThePit monorepo
+as `projects/TraceRoute` and published from there with `git subtree push --prefix=projects/TraceRoute traceroute main`,
+so everything it needs to build lives in this folder (its own `Directory.Build.props`, `Directory.Packages.props`,
+`global.json`, `TraceRoute.slnx`, CI). Paths in these docs are relative to this folder.
+
+| What | Command |
+|---|---|
+| Build | `dotnet build TraceRoute.slnx` |
+| Test | `dotnet test TraceRoute.slnx` |
+| Run | `dotnet run --project src/TraceRoute -- <args>` |
+| Benchmark | `benchmark/run.sh` (see `benchmark/README.md`) |
+
+Rules:
+- **Every behaviour change comes with tests.** Done means `dotnet build` and `dotnet test` pass with zero warnings
+  (warnings are errors).
+- **Package versions go in `Directory.Packages.props`.** Never put `Version=` on a `PackageReference`.
+- **Keep this file current**: decisions, limitations, gotchas.
+- **Don't commit or push unless asked.**
+- C# style: primary constructors for classes that take dependencies; the `field` keyword for lazily cached properties
+  (`=> field ??= ...`); names that describe the role, not the mechanics; simplicity and fewer lines over abstractions,
+  options or validation that don't earn their keep; file-scoped namespaces, one public type per file unless the types
+  are tiny records that belong together.
 
 ## Purpose
 
@@ -10,8 +35,7 @@ deliberately **over-approximates**: a reported route *can* reach the change, not
 against hand-checked server PRs: run it before and after any change to `Analysis/`, and add a row to its results with
 its per-PR scores in `benchmark/results/`. Fixes come only from the tuning set's failures, never from
 `benchmark/holdout/` (its totals are the honest number); labels are never edited to match the tool. See
-`benchmark/README.md` ("Suites, results and label changes"). The project is a local git repo with no remote: commit
-routinely, never push.
+`benchmark/README.md` ("Suites, results and label changes").
 
 **What it's for:** CI runs it on a changeset to pick which API endpoints' e2e tests to run. So a missed route (an
 untested regression) costs far more than an extra one (test time), and anything the tool can't account for must be

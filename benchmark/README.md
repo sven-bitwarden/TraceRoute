@@ -39,12 +39,12 @@ the rules:
 # a dedicated server worktree that contains the PRs' commits; run.sh checks each one out and restores as needed
 git -C ~/source/server worktree add --detach /tmp/server-bench origin/main
 
-projects/TraceRoute/benchmark/run.sh /tmp/server-bench /tmp/bench-out
+benchmark/run.sh /tmp/server-bench /tmp/bench-out
 # or four at a time, for accuracy only: the runs compete for CPU, so their times are inflated
-JOBS=4 projects/TraceRoute/benchmark/run.sh /tmp/server-bench /tmp/bench-out
+JOBS=4 benchmark/run.sh /tmp/server-bench /tmp/bench-out
 # the holdout: totals only
-JOBS=4 projects/TraceRoute/benchmark/run.sh /tmp/server-bench /tmp/holdout-out projects/TraceRoute/benchmark/holdout
-python3 projects/TraceRoute/benchmark/score.py projects/TraceRoute/benchmark /tmp/bench-out --details
+JOBS=4 benchmark/run.sh /tmp/server-bench /tmp/holdout-out benchmark/holdout
+python3 benchmark/score.py benchmark /tmp/bench-out --details
 ```
 
 Runs are in CI mode: like a CI job after its build, each PR's commit is checked out and `<commit>^ <commit>` traced,

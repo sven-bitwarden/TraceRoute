@@ -7,10 +7,12 @@ untested. An extra one only wastes test time. Be exhaustive about recall, honest
 
 ## Blind rules (strict)
 
+`<TraceRoute>` is the TraceRoute checkout (the repo root, or `projects/TraceRoute` inside ThePit).
+
 - Do NOT run TraceRoute, and do not read its output (`/tmp/tr-bench*`, `benchmark/results/`), its source
-  (`~/source/ThePit/projects/TraceRoute/src`), `benchmark/holdout/`, or other labellers' files in the staging folder.
-- You MAY read `~/source/ThePit/projects/TraceRoute/benchmark/README.md` (conventions), this brief, and existing
-  `~/source/ThePit/projects/TraceRoute/benchmark/expected/pr-*.txt` files (format examples).
+  (`<TraceRoute>/src`), `benchmark/holdout/`, or other labellers' files in the staging folder.
+- You MAY read `<TraceRoute>/benchmark/README.md` (conventions), this brief, and existing
+  `<TraceRoute>/benchmark/expected/pr-*.txt` files (format examples).
 - `~/source/server` is READ-ONLY. Do not check out, switch branches, create worktrees, build, or modify anything there.
   Inspect code at a commit with git, e.g.:
   - `git -C ~/source/server show <sha> --stat` and `git -C ~/source/server show <sha> -- <path>` (the PR's diff; each

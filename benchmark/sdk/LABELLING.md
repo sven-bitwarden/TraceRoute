@@ -8,10 +8,12 @@ time. Be exhaustive about recall, honest about precision.
 
 ## Blind rules (strict)
 
-- Do NOT run TraceRoute or read its source (`~/source/ThePit/projects/TraceRoute/src`), its output or scratch files
+`<TraceRoute>` is the TraceRoute checkout (the repo root, or `projects/TraceRoute` inside ThePit).
+
+- Do NOT run TraceRoute or read its source (`<TraceRoute>/src`), its output or scratch files
   (`/tmp/sdk-spike`, `/tmp/sdk-bench*`, `/tmp/tr-*`, `benchmark/results/`), `benchmark/sdk/holdout/`, or other
   labellers' files in the staging folder.
-- You MAY read this brief and `~/source/ThePit/projects/TraceRoute/benchmark/README.md`.
+- You MAY read this brief and `<TraceRoute>/benchmark/README.md`.
 - The repository is `/tmp/sdk-label`, READ-ONLY: no checkout, no switching, no worktrees, no builds, no edits. Each PR
   is one squash-merge commit `<sha>`; the code before it is `<sha>^`. Use git:
   - `git -C /tmp/sdk-label show <sha> --stat`, `git -C /tmp/sdk-label show <sha> -- <path>`
