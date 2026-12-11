@@ -572,7 +572,17 @@ binaries' `main`, `untraced`, `ignored`).
   dead end at middleware is a missing path), and walks cut off by `--max-depth` (the walk used to stop there
   silently). A change with no C# still writes the JSON. Startup entries go to `hosts`; the other entry kinds to `entryPoints`.
 - **Entry points are recognised by name**, like controllers, and the walk goes on past them. A minimal-API mapper is
-  reported as the method that calls `MapGet`/`MapPost`/..., without its route templates.
+  reported as the method that calls `MapGet`/`MapPost`/..., without its route templates, when the walk reaches it
+  other than through a handler lambda (a method-group handler, the mapper's own code).
+- **Minimal-API routes** (`Endpoints/MinimalApi`, `MinimalApiSite`, 2026-12-11): code in a handler lambda passed to
+  `MapGet`/`MapPost`/`MapPut`/`MapDelete`/`MapPatch` reaches the lambda, which is a route like an action (and a walk
+  root, so the mapper isn't reached through it). Its template is the call's, after the `MapGroup` prefixes of the
+  builder it's called on, followed back through locals, calls that return their receiver (`.WithPamDefaults()`), and
+  the callers of a method that takes the builder as a parameter (`IInvocationOperation` puts an extension's receiver
+  first), up to 8 calls; the host is the project where that chain starts (`Api`'s startup maps PAM's library
+  endpoints). Before, PAM's routes were one `[minimal API, Pam]` entry per mapper, and 571 `minimal-api` label lines
+  on 63 of 400 tuning PRs were only counted (`score.py` now scores them as routes). The SDK's PAM clients reach the
+  server only through these routes.
 
 - **`ignored` is a claim the code can't run in production, so it's narrow** (2026-12-09). Dead code is only an
   ordinary method no production code calls (tests aren't loaded, so test-only code is dead) and no Razor view names.
@@ -708,14 +718,14 @@ Open, most costly first:
 - **`Controllers.IsAction`** counts any public method on a controller, helpers included, so a helper shows up as a
   route next to the real action that calls it. `[NonAction]` is honoured, also on an overridden base method
   (`Controller.OnActionExecuting`), as MVC does.
-- **Minimal-API route templates** aren't built: no `MapGroup` prefix resolution. Only the mapping method is flagged.
+- **Minimal-API handlers passed as method groups** (`group.MapGet("", Handler.Get)`) stay their mapper's entry.
 - **Hosts of library-declared entries**: a `Pam` job or mapper is labelled `Pam`, not the host that maps it (`Api`).
 - **Keyed dispatch over-approximates** (#9021: `SavePolicyCommand` reaches every policy handler). Accepted: static.
 - **Signature changes** show as a removed member plus an added one.
 
 ## Known limitations
 
-- **Routes come from controllers only.** Minimal APIs, Quartz jobs, hosted services, IdentityServer, SignalR hubs,
+- **Routes come from controllers and minimal-API handler lambdas.** Quartz jobs, hosted services, IdentityServer, SignalR hubs,
   middleware and startup are reported as entry points, without routes. Queue processors and CLI commands aren't
   recognised: CLI commands reach their type's uses (usually `Program`), queue handlers stay `untraced` dead ends.
 - **Missing edges:** reflection by name, string dispatch, `dynamic`, code inside Razor views (a member only a view
