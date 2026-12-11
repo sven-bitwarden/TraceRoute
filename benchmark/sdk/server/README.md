@@ -30,11 +30,14 @@ Exports ok/missed/false. "Selected" is the mean share of the 189 exports a PR se
 |---|---|---|---|---|
 | 2026-12-11 | First score, tool 9381c08 (server outputs of db9df9f) | 246/7/33: recall 97%, precision 88% | 1385/3372/1241: recall 29%, precision 53% | 5% |
 | 2026-12-11 | Hand-written requests are operations; a server trace's whole hosts and IdentityServer entries reach the SDK | 253/0/33: 100%, 88% | 4637/120/4253: 97%, 52% | 18% |
+| 2026-12-11 | Server tool d8c7f53 (minimal-API routes, lambdas told apart; outputs of the d8c7f53 server run), now on all 400 tuning PRs (200 with expected exports) | 253/0/33: 100%, 88% | 6457/0/7749: 100%, 45% | 18% |
+| 2026-12-11 | Same, holdout g, totals only (50 PRs, 23 with expected exports) | | 930/0/1492: 100%, 38% | 25% |
 
 - Of the first score's 3,372 missed exports, 2,955 came from host-wide selections that never reached the SDK (only
   `endpoints` did), 100 from IdentityServer entries (the SDK sends `POST /connect/token` by hand), and 317 from routes.
-- The 120 left are PAM's: the server maps PAM as minimal APIs, which the tool reports as their mapper method, without
-  route templates, so they don't reach the SDK's PAM clients.
+- The 120 left were PAM's: the server maps PAM as minimal APIs, which the tool reported as their mapper method, without
+  route templates, so they didn't reach the SDK's PAM clients. Minimal-API routes fixed them; on the 400 tuning PRs the
+  last 11 misses came from handler lambdas of one mapper merged into one walk node (fixed in ae00d8f).
 - The mapping's 33 false exports: the encrypted migrator's background run (labelled wasm-only, as its unlock handler
   is only registered there; the tool follows every `dyn` implementation), and an attachment rollback whose admin or
   non-admin delete depends on a literal flag.
