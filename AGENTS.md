@@ -241,10 +241,12 @@ Order of work:
      can't be pinned.
      Registrations also count as a `ServiceDescriptor.Scoped<IFoo, Foo>()` (singleton, transient, keyed) handed to
      `TryAddEnumerable`, `TryAdd` or `Add` (a collection of them too), and an `if` that registers in each branch (2026-12-11).
-     A changed authorization handler registration (`IAuthorizationHandler` with an `AuthorizationHandler<TRequirement>` of a
-     solution requirement) starts from the requirement type, as `AuthorizationHandlerSite` does for the handler's code:
-     #7985 and #8343 changed `TryAddEnumerable([ServiceDescriptor.Scoped<IAuthorizationHandler, X>()])` and ran Api's whole
-     suite; #7959 swapped an `if`/`else` of registrations and ran six hosts'.
+     #7959 swapped an `if`/`else` of registrations and ran six hosts' suites before.
+     A changed authorization handler registration (`IAuthorizationHandler`) stays host-wide, as `LABELLING.md`'s rule for
+     a service the framework resolves says: #7389 and #8472 label `Startup.ConfigureServices`. A cut that started it from
+     the handler's requirement type, as `AuthorizationHandlerSite` does for the handler's code, lost those two entries and
+     was reverted (2026-12-11). #7985 and #8343's labels list no startup for the same kind of change, so the labels
+     disagree; the user decides which convention holds.
      On the tuning set this was the largest single cause of host-wide selections (174 of 449 host-wide entries;
      #9025's two `TryAddScoped` lines selected six hosts' whole suites for one new action).
      - A type with none of those origins and no implicit callers (no framework generic base) comes from wherever

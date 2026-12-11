@@ -19,7 +19,7 @@ public sealed class ServiceRegistrationSeed : MemberSeed
         {
             null => null,
             [] => Ignored("only removes registrations of services that are gone"),
-            var services => Starts(services.SelectMany(s => Registrations.IsSolutions(s) ? Symbols.CalledOn(s) : [s])),
+            var services => Starts(services.SelectMany(Symbols.CalledOn)),
         });
 
     /// <summary>
@@ -27,8 +27,8 @@ public sealed class ServiceRegistrationSeed : MemberSeed
     /// statement it adds or removes is a DI registration, or a call to a helper that only registers, of a service of the solution's: what calls those services is what the change affects, not every request to the
     /// hosts that run the method. Null otherwise. A removed registration of a type that's gone (the service, or the
     /// implementation of a framework one: #7985's removed authorization handler) adds nothing: the code that called the
-    /// service changed too. An authorization handler's registration starts from its requirement type
-    /// (see <c>AuthorizationHandlerSite</c>).
+    /// service changed too. A changed authorization handler registration stays host-wide, as `LABELLING.md`'s DI rule
+    /// says for a service the framework resolves (#7389, #8472), though the handler's code reaches its requirement's routes.
     /// </summary>
     static List<INamedTypeSymbol>? RegisteredServices(MemberChange change, SemanticModel model)
     {
@@ -53,10 +53,6 @@ public sealed class ServiceRegistrationSeed : MemberSeed
                 if (service is INamedTypeSymbol named && Registrations.IsSolutions(named))
                 {
                     services.Add(named);
-                }
-                else if (service.Name == "IAuthorizationHandler" && Registrations.RequirementOf(implementation) is { } requirement)
-                {
-                    services.Add(requirement);
                 }
                 else if (service is not { TypeKind: TypeKind.Error } && implementation is not { TypeKind: TypeKind.Error } || !statementModel.IsSpeculativeSemanticModel)
                 {

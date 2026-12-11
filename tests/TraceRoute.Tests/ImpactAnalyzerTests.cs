@@ -1860,13 +1860,14 @@ public class ImpactAnalyzerTests
 
     /// <summary>
     /// #8802: a registered <c>AuthorizationHandler&lt;TRequirement&gt;</c> runs where its requirement is used, not on all
-    /// of Api; so does a change to its registration (#7985, #8343: <c>TryAddEnumerable</c> of a <c>ServiceDescriptor</c>).
+    /// of Api. A change to its registration stays host-wide (#7389, #8472: `LABELLING.md`'s rule for a service the
+    /// framework resolves), unless it only removes a handler that's gone.
     /// </summary>
     [Theory]
-    [InlineData("=> Task.CompletedTask;\n}", "=> Task.Delay(1);\n}", "TaskHandler.HandleRequirementAsync")]
-    [InlineData("services.AddScoped<IAuthorizationHandler, TaskHandler>();", "services.TryAddEnumerable([ServiceDescriptor.Scoped<IAuthorizationHandler, TaskHandler>()]);", "CoreServices.AddCore")]
-    [InlineData(" services.TryAddEnumerable([ServiceDescriptor.Scoped<IAuthorizationHandler, GoneHandler>()]); }\n}\npublic class GoneHandler : TaskHandler { protected override Task HandleRequirementAsync(object context, TaskRequirement requirement) => Task.Delay(2); }", " }\n}", "GoneHandler.HandleRequirementAsync")] // a removed handler, not its registration's removal, reaches the requirement
-    public async Task RegisteredAuthorizationHandler_ReachesWhereItsRequirementIsUsed(string change, string changed, string member)
+    [InlineData("=> Task.CompletedTask;\n}", "=> Task.Delay(1);\n}", "TaskHandler.HandleRequirementAsync", false)]
+    [InlineData("services.AddScoped<IAuthorizationHandler, TaskHandler>();", "services.TryAddEnumerable([ServiceDescriptor.Scoped<IAuthorizationHandler, TaskHandler>()]);", "CoreServices.AddCore", true)]
+    [InlineData(" services.TryAddEnumerable([ServiceDescriptor.Scoped<IAuthorizationHandler, GoneHandler>()]); }\n}\npublic class GoneHandler : TaskHandler { protected override Task HandleRequirementAsync(object context, TaskRequirement requirement) => Task.Delay(2); }", " }\n}", "GoneHandler.HandleRequirementAsync", false)] // a removed handler, not its registration's removal, reaches the requirement
+    public async Task RegisteredAuthorizationHandler_ReachesWhereItsRequirementIsUsed(string change, string changed, string member, bool hostWide)
     {
         var authorization = CSharpCompilation.Create("Microsoft.AspNetCore.Authorization", [CSharpSyntaxTree.ParseText("""
             using System.Threading.Tasks;
@@ -1917,8 +1918,8 @@ public class ImpactAnalyzerTests
         var report = await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
 
         Assert.Contains(member, report.Impacts.Select(i => i.Change.Display));
-        Assert.Equal(["POST /tasks"], RoutesOf(report));
-        Assert.Empty(report.Impacts.SelectMany(i => i.EntryPoints));
+        Assert.Equal(hostWide ? [] : ["POST /tasks"], RoutesOf(report));
+        Assert.Equal(hostWide ? ["Startup.ConfigureServices"] : [], report.Impacts.SelectMany(i => i.EntryPoints).Select(e => e.Entry.ToString()).Distinct());
     }
 
     /// <summary>#8972, #8204, #7874: a Swagger filter changes the document each host serves, not every request to it.</summary>

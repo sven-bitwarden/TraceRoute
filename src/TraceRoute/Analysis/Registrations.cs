@@ -88,7 +88,7 @@ public static partial class Registrations
 
     /// <summary>
     /// The requirement type an authorization handler acts on (<c>H : AuthorizationHandler&lt;TRequirement&gt;</c>), when it's
-    /// the solution's: ASP.NET runs the handler where such a requirement is checked (see <c>AuthorizationHandlerSite</c>).
+    /// the solution's: ASP.NET runs the handler where such a requirement is checked.
     /// </summary>
     public static INamedTypeSymbol? RequirementOf(ITypeSymbol? handler) =>
         handler is INamedTypeSymbol named
