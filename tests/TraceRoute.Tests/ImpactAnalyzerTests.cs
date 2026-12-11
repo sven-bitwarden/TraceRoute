@@ -1587,6 +1587,46 @@ public class ImpactAnalyzerTests
     }
 
     /// <summary>
+    /// An implicit conversion runs where a value converts, which never names the operator: a return, an argument to a
+    /// method declared elsewhere, a generic result (#7375, #8908: "no callers", so the change widened).
+    /// </summary>
+    [Theory]
+    [InlineData("new() { Amount = amount }", "new() { Amount = decimal.Round(amount, 2) }", new[] { "GET /price", "POST /cart" })]
+    [InlineData("new() { Value = value }", "new() { Value = value! }", new[] { "GET /count" })]
+    public async Task ImplicitConversion_IsCalledWhereAValueConverts(string from, string to, string[] routes)
+    {
+        const string before = """
+            namespace Core;
+            public class Money
+            {
+                public decimal Amount { get; init; }
+                public static implicit operator Money(decimal amount) => new() { Amount = amount };
+            }
+            public class Result<T>
+            {
+                public T? Value { get; init; }
+                public static implicit operator Result<T>(T value) => new() { Value = value };
+            }
+            public static class Prices { public static Money Of(int cents) => cents / 100m; }
+            public class Cart { public void Add(Money price) { } }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace(from, to), ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class C : ControllerBase
+            {
+                [HttpGet("price")] public Money Price() => Prices.Of(5);
+                [HttpPost("cart")] public void Add(Cart cart) => cart.Add(3m);
+                [HttpGet("count")] public Result<int> Count() => 3;
+                [HttpGet("total")] public decimal Total() => 1m;
+            }
+            """));
+
+        Assert.Equal(routes, RoutesOf(report));
+    }
+
+    /// <summary>
     /// A <c>{Table}</c> template in an abstract generic repository names only its subclasses' tables: a table whose
     /// repository doesn't derive from it (#8427's <c>TwoFactorRememberToken</c>) isn't reached through every repository.
     /// </summary>

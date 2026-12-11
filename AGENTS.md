@@ -586,7 +586,12 @@ binaries' `main`, `untraced`, `ignored`).
   - A type parameter or error type on either side unifies with anything.
   - Constructors are found through creation expressions, `base(...)`/`this(...)`, primary-constructor base types and
     attributes.
-  - Operators and indexers fall back to Roslyn with the same filter.
+  - Operators and indexers fall back to Roslyn with the same filter, except user-defined conversions
+    (`References.ConversionSitesAsync`, 2026-12-11): Roslyn doesn't find an implicit one, which is called without a name,
+    so "no callers" widened (#7375, #8908: whole suites, now exactly their labels). Every expression's conversion is
+    checked in the documents naming a solution type the operator converts between, or a member whose signature holds one
+    (an argument or assignment converts there without naming it). A conversion inside a lambda in a document that names
+    neither would be missed.
 - **`SymbolIdentity`, not `SymbolEqualityComparer`, everywhere in the walk.** Roslyn can drop and rebuild a
   project's compilation, and then Core's symbols seen from Api are different objects. That made the interface-dispatch
   test fail about half the time under parallel test load. `SymbolFinder` hides this, but our own search can't. The
@@ -775,7 +780,7 @@ Tried and not worth it, or not possible:
   own layout), `.example` files (3; general), parameterless or `[JsonConstructor]` constructors (#7845; general),
   deserialization writing properties (#8538; general), `ServiceDescriptor`/`if` registrations (#7959, #7617; general).
   Not done, each one or two PRs: `TimeProvider` and other framework registrations (#7302), `Repository.UpsertAsync`
-  reaching every repository for a new entity (#8427: 484 false), implicit operators, exception constructors (#8087),
+  reaching every repository for a new entity (#8427: 484 false; cut since), implicit operators (done since), exception constructors (#8087),
   `GlobalSettings` readers (#9142), a property no code reads reaching every origin of its type (#8164), moved types
   (#8637). #9087's 6 silent misses were a group factory (fixed). Four labels were wrong (#8002, #7816: routes their
   code doesn't reach; #7985, #8343: no startup for an `IAuthorizationHandler` registration) and were changed. Silent

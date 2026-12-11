@@ -31,6 +31,10 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
     /// </summary>
     public async Task<IReadOnlyList<(Document Document, int Position)>> SitesAsync(ISymbol symbol, IReadOnlyList<ISymbol> contracts, bool anyMention, CancellationToken ct)
     {
+        if (symbol is IMethodSymbol { MethodKind: MethodKind.Conversion } conversion)
+        {
+            return await ConversionSitesAsync(conversion, contracts, ct);
+        }
         if (!SearchedByName(symbol))
         {
             // Operators, indexers and the like: rare, and called without their name, so let Roslyn find them.
@@ -70,6 +74,56 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
             }
         });
         return [.. sites];
+    }
+
+    /// <summary>
+    /// Where a user-defined conversion runs. An implicit one is called without a name (Roslyn's reference search doesn't
+    /// find it: #7375, #8908), so every conversion is checked in the documents that name a type of the solution's it
+    /// converts between, or a member whose signature holds one: an argument or an assignment converts there without
+    /// naming the type.
+    /// </summary>
+    async Task<IReadOnlyList<(Document Document, int Position)>> ConversionSitesAsync(IMethodSymbol conversion, IReadOnlyList<ISymbol> contracts, CancellationToken ct)
+    {
+        List<INamedTypeSymbol> types = [.. new[] { conversion.ReturnType, conversion.Parameters[0].Type }.OfType<INamedTypeSymbol>()
+            .Where(t => t.Locations.Any(l => l.IsInSource)).Select(t => t.OriginalDefinition)];
+        HashSet<string> names = [.. types.Select(t => t.Name)];
+        foreach (var project in solution.Projects)
+        {
+            var compilation = (await project.GetCompilationAsync(ct))!;
+            names.UnionWith(compilation.GetSymbolsWithName(_ => true, SymbolFilter.Member, ct)
+                .Where(member => Signature(member).Any(t => types.Any(type => Involves(t, type))))
+                .Select(member => member is IMethodSymbol { MethodKind: MethodKind.Constructor } ? member.ContainingType.Name : member.Name));
+        }
+        var identifiers = await _identifiers.Value;
+        var sites = new ConcurrentBag<(Document, int)>();
+        await Parallel.ForEachAsync(names.SelectMany(name => identifiers[name]).Distinct(), ct, async (id, ct) =>
+        {
+            var document = solution.GetDocument(id)!;
+            var model = (await document.GetSemanticModelAsync(ct))!;
+            foreach (var expression in (await document.GetSyntaxRootAsync(ct))!.DescendantNodes().OfType<ExpressionSyntax>())
+            {
+                if (model.GetConversion(expression, ct) is { IsUserDefined: true, MethodSymbol: { } method } && Dispatches(method, conversion, contracts))
+                {
+                    sites.Add((document, expression.SpanStart));
+                }
+            }
+        });
+        return [.. sites.Distinct()];
+
+        static IEnumerable<ITypeSymbol> Signature(ISymbol member) => member switch
+        {
+            IMethodSymbol method => method.Parameters.Select(p => p.Type).Prepend(method.ReturnType),
+            IPropertySymbol property => property.Parameters.Select(p => p.Type).Prepend(property.Type),
+            IFieldSymbol field => [field.Type],
+            _ => [],
+        };
+
+        static bool Involves(ITypeSymbol type, INamedTypeSymbol definition) => type switch
+        {
+            INamedTypeSymbol named => SymbolIdentity.Instance.Equals(named.OriginalDefinition, definition) || named.TypeArguments.Any(a => Involves(a, definition)),
+            IArrayTypeSymbol array => Involves(array.ElementType, definition),
+            _ => false,
+        };
     }
 
     /// <summary>
