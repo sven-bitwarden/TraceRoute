@@ -31,11 +31,18 @@ public static class ProjectCache
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..32];
     }
 
-    /// <summary>Every C# file git tracks or would add (ignored ones, like build output, aren't), as full paths.</summary>
-    public static HashSet<string> SourceFiles(Git git) =>
-        [.. git.Run("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.cs")
+    /// <summary>
+    /// Every C# file git tracks or would add (ignored ones, like build output, aren't), as full paths under git's root:
+    /// symlinks resolved, as in the solution's project paths. From the path given (macOS's <c>/tmp</c> is
+    /// <c>/private/tmp</c>) no added file matched a project, and cache hits silently left them out.
+    /// </summary>
+    public static HashSet<string> SourceFiles(Git git)
+    {
+        var root = git.Run("rev-parse", "--show-toplevel").Trim();
+        return [.. git.Run("ls-files", "-z", "--full-name", "--cached", "--others", "--exclude-standard", "--", ":(top)*.cs")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Select(path => Path.GetFullPath(Path.Combine(git.Directory, path)))];
+            .Select(path => Path.GetFullPath(Path.Combine(root, path)))];
+    }
 
     /// <param name="sources">The C# files there are now (see <see cref="SourceFiles"/>).</param>
     public static (Solution Solution, IReadOnlyList<string> Failures)? TryLoad(string key, IReadOnlySet<string> sources)

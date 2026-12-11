@@ -100,6 +100,29 @@ public sealed class ProjectCacheTests : IDisposable
         return solution;
     }
 
+    [Fact]
+    public void SourceFiles_AreUnderGitsRoot_SymlinksResolved_LikeTheSolutionsProjects()
+    {
+        Write("Api/A.cs", "class A { }");
+        Write("Api/obj/G.cs", "class G { }");
+        Write(".gitignore", "obj/\n");
+        var link = Path.Combine(Path.GetTempPath(), $"trace-route-link-{Guid.NewGuid():N}");
+        Directory.CreateSymbolicLink(link, _dir.FullName);
+        try
+        {
+            var git = new Git(Path.Combine(link, "Api"));
+            git.Run("init", "-q", _dir.FullName);
+            var root = git.Run("rev-parse", "--show-toplevel").Trim(); // where the solution is found, and MSBuild's paths start
+
+            Assert.Equal([Path.Combine(root, "Api", "A.cs")], ProjectCache.SourceFiles(git));
+            Assert.False(root.StartsWith(link, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
     void Write(string path, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_dir.FullName, path))!);
