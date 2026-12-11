@@ -4,7 +4,8 @@ using TraceRoute.Sdk;
 namespace TraceRoute.Output;
 
 /// <summary>
-/// The SDK trace's results. JSON sections: <c>exports</c> (binding, name, the changes or routes behind it),
+/// The SDK trace's results. JSON sections: <c>exports</c> (binding, name, the changes or routes behind it, and the
+/// methodologies every path to it needs and any path uses, as in <see cref="JsonReport"/>),
 /// <c>hosts</c> (bindings whose every export is affected), <c>entryPoints</c> (binaries' <c>main</c>s), and
 /// <c>untraced</c>/<c>ignored</c> as in <see cref="JsonReport"/>.
 /// </summary>
@@ -19,9 +20,9 @@ public static class SdkOutput
     public static object Json(SdkReport report) => new Result(
         1,
         [.. report.Hits.GroupBy(h => h.Export).OrderBy(g => g.Key.Binding).ThenBy(g => g.Key.Name, StringComparer.Ordinal)
-            .Select(g => new ExportJson(g.Key.Binding, g.Key.Name, Sorted(g.Select(h => h.Change))))],
+            .Select(g => new ExportJson(g.Key.Binding, g.Key.Name, Sorted(g.Select(h => h.Change)), JsonReport.Needs(g.Select(h => h.Needs)), JsonReport.Uses(g.Select(h => h.Uses))))],
         [.. report.Hosts],
-        [.. report.Entries.GroupBy(e => (e.Name, e.Kind)).Select(g => new EntryJson(g.Key.Name, g.Key.Kind, Sorted(g.Select(e => e.Change))))],
+        [.. report.Entries.GroupBy(e => (e.Name, e.Kind)).Select(g => new EntryJson(g.Key.Name, g.Key.Kind, Sorted(g.Select(e => e.Change)), JsonReport.Needs(g.Select(e => e.Needs)), JsonReport.Uses(g.Select(e => e.Uses))))],
         [.. report.Untraced.Distinct()],
         [.. report.Ignored.Distinct()]);
 
@@ -62,7 +63,7 @@ public static class SdkOutput
 
     sealed record Result(int Version, List<ExportJson> Exports, List<string> Hosts, List<EntryJson> EntryPoints, List<Remark> Untraced, List<Remark> Ignored);
 
-    sealed record ExportJson(string Binding, string Name, List<string> Changes);
+    sealed record ExportJson(string Binding, string Name, List<string> Changes, List<string> Needs, List<string> Uses);
 
-    sealed record EntryJson(string Name, string Kind, List<string> Changes);
+    sealed record EntryJson(string Name, string Kind, List<string> Changes, List<string> Needs, List<string> Uses);
 }

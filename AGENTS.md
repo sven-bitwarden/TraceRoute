@@ -264,6 +264,23 @@ and a server trace with `--sdk <sdk-repo>` appends the exports calling the route
 `Sdk/`; output in `Output/SdkOutput.cs` (JSON: `exports`, `hosts` = bindings affected as a whole, `entryPoints` =
 binaries' `main`, `untraced`, `ignored`).
 
+- **Methodologies, as on the C# side** (2026-12-10): every rule is a class in `Methodologies` (`RustSeeds`,
+  `RustSteps`), sharing `TraceMethodology`, `Rules`, `--without` and the timings printed at the end.
+  - *Seeds* (`Sdk/Seeds`, `RustSeedMethodology`) decide where a change starts and trace it on the `SdkTracer`; the
+    first in list order that decides wins. A changed item: `MacroCall`, `ChangedItem`, `DropImpl`, `DynTraitImpl`
+    (none deciding: added → ignored, outside shipped crates → ignored, else untraced). A whole file: `Imports` (every
+    `.rs`), `Cargo`, `Toolchain`, `BindingPackaging`, `UniffiConfig` (none deciding: untraced). A changed export is
+    reported as itself under `ChangedItem`. Route mode (`--routes`, `--sdk`) has no seed: its starts are the API
+    operations, so its `needs` only list steps.
+  - *Steps* (`Sdk/Steps`, `RustStepMethodology`) each find some of a symbol's callers (below); all run, none reads
+    another's result. What they share per symbol (its users, trait impl, whether calls through the trait dispatch to
+    it) is computed once in `RustStepContext`. `SdkTracer` caches the callers per symbol and tags each with its step.
+  - Every export and entry point gets `needs` (in every path) and `uses` (in any path), by the same fixpoint as
+    `CallerGraph.RulesOf`. `hosts` stay plain binding names. `--without` skips a seed (the next decides) and drops a
+    step's callers.
+  - The order steps return callers in decides which path a verbose chain shows and the order of `stopsAt`, not what
+    is reached.
+
 - **Names come from rust-analyzer**, not from us: `rust-analyzer scip` (stable toolchain's binary; the repo's pinned
   toolchain builds) writes a SCIP index of every definition (with its item's span) and reference, resolved through
   macros, traits and generics. `ScipIndex` is a hand-rolled protobuf reader (0.3 s for 60 MB). `SdkIndexer` caches it by
@@ -282,20 +299,20 @@ binaries' `main`, `untraced`, `ignored`).
   header: keying `impl From<X> for E` by trait name made every later `From` impl look changed), ignoring comments and
   tests (`#[cfg(test)]`, `#[test]`, `tests/`). An impl, trait or module whose header or attributes changed changes all
   its members (`#[wasm_export]` added to an impl).
-- **Callers** (`RustWorkspace.Callers`): the item around each reference (SCIP's innermost definition, so a field or
+- **Callers**: the item around each reference (`Reference`: SCIP's innermost definition, so a field or
   variant; the parser's item when SCIP's span misses its attributes), outside tests and `use` declarations. A reference
-  in an impl's header or attributes is used by every method of the impl. Plus:
-  - a field's or variant's type: variants always; fields only of types that serialization or the FFI reads (derive
+  in an impl's header or attributes is used by every method of the impl (`ImplHeader`). Plus:
+  - a field's or variant's type (`Container`): variants always; fields only of types that serialization or the FFI reads (derive
     serde/Tsify, uniffi or wasm attributes), so a service struct's private `Arc<dyn Repository>` field doesn't make
     every user of the service a caller of the repository;
-  - for a trait impl method, when calls through the trait's method can reach it (`Dispatches`: a workspace trait held
+  - for a trait impl method, when calls through the trait's method can reach it (`TraitDispatch`; `Dispatches`: a workspace trait held
     as `dyn` somewhere, or with this as its only non-test impl, so generic code `C: Trait` can only mean it): the
     trait's method, and nothing else. Concrete calls resolve to the impl's own method, so the trait method's callers
     are exactly the dynamic and generic ones. Adding the self type here too (as before 2026-12-10) reached every user
     of `IpcClientImpl` or `Client`: about 1,140 of 3,478 false exports on the tuning set.
-  - otherwise the self type (only a workspace type): `?`'s `From`, `.try_into()`, `Display`, generic helpers like
+  - otherwise the self type (`SelfType`; only a workspace type): `?`'s `From`, `.try_into()`, `Display`, generic helpers like
     `KeyStore::decrypt<T: Decryptable>` name no impl, so the method runs wherever its type is used. Plus calls from
-    blanket adapters over the trait (`impl<H: RpcHandler> ErasedRpcHandler for H`), which erase the type behind
+    blanket adapters over the trait (`BlanketAdapter`) (`impl<H: RpcHandler> ErasedRpcHandler for H`), which erase the type behind
     another trait (held as `dyn`, so a handler runs from `JsIpcClient.start`). Other generic code isn't followed: it's
     called with other types too (following every generic caller: 487 more false, nothing more found).
   - Symbols outside the workspace (std's `String`, `Debug::fmt`) are never walked: their references are everywhere.

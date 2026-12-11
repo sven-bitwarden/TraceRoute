@@ -56,7 +56,9 @@ FoldersClient.create  [uniffi]
 
 It needs rust-analyzer (`rustup component add rust-analyzer`), which indexes each commit once (1-3 minutes, cached);
 after that a trace takes about a second. `*  [wasm]` means every export of that binding. With `--sdk`, the JSON gains
-an `sdk` section with the same shape as the SDK's own JSON: `exports`, `hosts`, `entryPoints`, `untraced`, `ignored`.
+an `sdk` section with the same shape as the SDK's own JSON: `exports`, `hosts`, `entryPoints`, `untraced`, `ignored`. Each
+export and entry point lists the rules that found it in `needs` and `uses`, as endpoints do, and `--without` switches
+the SDK's rules off too (`ChangedItem`, `Reference`, `SelfType`...; see AGENTS.md).
 
 ## Output
 

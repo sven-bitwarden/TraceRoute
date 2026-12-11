@@ -24,7 +24,7 @@ public class CargoTests
         var index = new ScipBuilder().Define("crates/bitwarden-vault/src/lib.rs", Vault, "create", "bitwarden-vault impl#[FoldersClient]create().").Build();
         var workspace = new RustWorkspace(index, new Dictionary<string, string>(Manifests) { ["crates/bitwarden-vault/src/lib.rs"] = Vault });
         var tracer = new SdkTracer(workspace);
-        Cargo.Trace(path, old, @new, Manifests, workspace, tracer);
+        Cargo.Trace(path, old, @new, Manifests, workspace, tracer, Tracing.Methodologies.Get<TraceRoute.Sdk.Seeds.CargoSeed>());
         return tracer.Report();
     }
 

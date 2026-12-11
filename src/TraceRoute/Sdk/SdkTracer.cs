@@ -1,13 +1,15 @@
 using System.Text.RegularExpressions;
 using TraceRoute.Output;
+using TraceRoute.Sdk.Seeds;
+using TraceRoute.Tracing;
 
 namespace TraceRoute.Sdk;
 
-/// <summary>An export reached from a change, with the symbols in between (export first).</summary>
-public sealed record SdkHit(Export Export, string Change, IReadOnlyList<string> Chain);
+/// <summary>An export reached from a change, with the symbols in between (export first), and the methodologies every path to it needs and any path uses.</summary>
+public sealed record SdkHit(Export Export, string Change, IReadOnlyList<string> Chain, Rules Needs, Rules Uses);
 
 /// <summary>A binary's <c>main</c> reached from a change: not an export, but code something runs.</summary>
-public sealed record SdkEntry(string Name, string Kind, string Change);
+public sealed record SdkEntry(string Name, string Kind, string Change, Rules Needs, Rules Uses);
 
 /// <param name="Hosts">Bindings whose every export is affected ("wasm", "uniffi").</param>
 public sealed record SdkReport(IReadOnlyList<SdkHit> Hits, IReadOnlyList<SdkEntry> Entries, IReadOnlyList<string> Hosts, IReadOnlyList<Remark> Untraced, IReadOnlyList<Remark> Ignored);
@@ -16,14 +18,20 @@ public sealed record SdkReport(IReadOnlyList<SdkHit> Hits, IReadOnlyList<SdkEntr
 /// Walks from changed Rust items, or from API operations, up the callers in a <see cref="RustWorkspace"/> to the
 /// exports. The workspace is the base commit's: Rust only compiles if whatever named a removed or renamed item changed
 /// too, so callers of the head's new code are changes themselves, and everything else's callers are as they were.
+/// Seeds (<see cref="RustSeedMethodology"/>) say where a change starts; steps (<see cref="RustStepMethodology"/>) find
+/// each symbol's callers. <paramref name="without"/> switches methodologies off: a seed left out leaves the change to
+/// the next, a step's callers are dropped.
 /// </summary>
-public sealed class SdkTracer(RustWorkspace workspace)
+public sealed class SdkTracer(RustWorkspace workspace, Rules without = default)
 {
     readonly List<SdkHit> hits = [];
     readonly List<SdkEntry> entries = [];
     readonly List<Remark> untraced = [];
     readonly List<Remark> ignored = [];
     readonly HashSet<string> hosts = [];
+    readonly Dictionary<string, List<RustCaller>> callers = new(StringComparer.Ordinal);
+
+    public MethodologyTimings Timings { get; } = new();
 
     public SdkReport Report() => new(hits, entries, [.. hosts.Order()], untraced, ignored);
 
@@ -37,117 +45,136 @@ public sealed class SdkTracer(RustWorkspace workspace)
 
     public void Ignored(string reason, string? file = null, string? member = null) => ignored.Add(new Remark(reason, file, member));
 
-    /// <summary>Traces one file's changed items. <paramref name="head"/> is the file's head version, null when deleted.</summary>
-    public void TraceChanges(IReadOnlyList<RustChange> changes, RustFile? head)
+    /// <summary>Runs the seeds on a change, the first that decides it tracing it. False when none does.</summary>
+    public bool Seed(RustChangeContext change)
     {
-        var @base = changes.Count > 0 && workspace.Files.TryGetValue(changes[0].Path, out var file) ? file : null;
-        var headExports = (head?.Exports() ?? []).ToLookup(e => e.Item, e => e.Export);
-        foreach (var change in changes)
+        foreach (var seed in Methodologies.RustSeeds.Where(s => !without.Has(s) && s.ShouldRun(change)))
         {
-            foreach (var export in change.New is { } now ? headExports[now] : []) hits.Add(new SdkHit(export, change.Display, [export.Name]));
-            if (change.Item.Kind == "use") continue; // see TraceImports
-            if (change.Item.Kind == "macro call")
-            {
-                TraceMacroCall(change);
-                continue;
-            }
-            var symbol = change.Old is { } old ? @base?.Symbol(old) : null;
-            if (symbol is not null)
-            {
-                Trace(change.Display, change.Path, [symbol]);
-            }
-            else if (change.Old is null && change.Impl?.Trait == "Drop" && workspace.TypesNamed(change.Impl.Name).ToList() is [_, ..] types)
-            {
-                // Code that compiled without a trait impl can't call it, so a new one only runs from changed code, except a
-                // destructor: that runs wherever the type's values go out of scope.
-                Trace(change.Display, change.Path, types);
-            }
-            else if (change.Old is null && change.Impl?.Trait is { } trait && change.Item.Kind == "fn"
-                && workspace.DynTraitMethods(trait, change.Item.Name).ToList() is [_, ..] methods)
-            {
-                // Nor a new impl of a trait held as dyn: changed code registers it, and it runs wherever code calls through it.
-                Trace(change.Display, change.Path, methods);
-            }
-            else if (change.Old is null)
-            {
-                Ignored("added: whatever calls it changed too", change.Path, change.Display);
-            }
-            else if (!workspace.IsShipped(change.Path))
-            {
-                Ignored("in a crate no binding links", change.Path, change.Display);
-            }
-            else
-            {
-                Untraced("not in rust-analyzer's index (compiled out, or not part of a crate)", change.Path, change.Display);
-            }
+            var decided = false;
+            Timings.Time(seed, () => (decided = seed.Run(change, this)) ? 1 : 0);
+            if (decided) return true;
         }
+        return false;
     }
 
-    /// <summary>An item-level macro call (<c>register_setting_key!(pub const X ...)</c>) is traced from the items it defines.</summary>
-    void TraceMacroCall(RustChange change)
+    /// <summary>Traces a changed Rust file: each changed item (a changed export is itself), then its imports.</summary>
+    public void TraceRust(RustChangeContext file)
     {
-        var defined = change.Old is { } old
-            ? workspace.Index.DefinitionsByPath.GetValueOrDefault(change.Path)?.Where(d => old.Contains(d.Name)).Select(d => d.Symbol).ToList() ?? []
-            : [];
-        if (defined.Count > 0) Trace(change.Display, change.Path, defined);
-        else if (change.Old is null) Ignored("added: whatever uses what it defines changed too", change.Path, change.Display);
-        else if (!workspace.IsShipped(change.Path)) Ignored("in a crate no binding links", change.Path, change.Display);
-        else Untraced("a macro invoked outside any item changed, and defines nothing the index knows", change.Path, change.Display);
+        var headExports = (file.Head?.Exports() ?? []).ToLookup(e => e.Item, e => e.Export);
+        var changedItem = Methodologies.Get<ChangedItemSeed>();
+        foreach (var change in RustDiff.Compare(file.Path, file.OldItems, file.Head?.Items ?? []))
+        {
+            foreach (var export in change.New is { } now && !without.Has(changedItem) ? headExports[now] : [])
+            {
+                hits.Add(new SdkHit(export, change.Display, [export.Name], new Rules().With(changedItem), new Rules().With(changedItem)));
+            }
+            if (change.Item.Kind == "use" || Seed(file with { Item = change })) continue; // imports: ImportsSeed, below
+            if (change.Old is null) Ignored("added: whatever calls it changed too", change.Path, change.Display);
+            else if (!workspace.IsShipped(change.Path)) Ignored("in a crate no binding links", change.Path, change.Display);
+            else Untraced("not in rust-analyzer's index (compiled out, or not part of a crate)", change.Path, change.Display);
+        }
+        Seed(file);
     }
 
     /// <summary>
-    /// Imports: a name imported from a different path on each side binds to something else, so the file's items that
-    /// use it are traced. Added and removed names only matter to code that changed to use or stop using them.
+    /// Walks from <paramref name="starts"/> to every export above them, recording dead ends. <paramref name="seed"/> is
+    /// how the change got there; null for a route's API operations.
     /// </summary>
-    public void TraceImports(string path, IReadOnlyList<RustItem> old, IReadOnlyList<RustItem> @new)
+    public void Trace(string change, string? file, IReadOnlyCollection<string> starts, RustSeedMethodology? seed)
     {
-        if (!workspace.Files.TryGetValue(path, out var @base)) return;
-        var (before, after) = (RustDiff.Imports(old.SelectMany(i => i.Descendants().Prepend(i))), RustDiff.Imports(@new.SelectMany(i => i.Descendants().Prepend(i))));
-        var rebound = before.Where(b => after.TryGetValue(b.Key, out var now) && now != b.Value).Select(b => b.Key).ToHashSet();
-        if (rebound.Count == 0) return;
-        var users = @base.Items.SelectMany(i => i.Descendants().Prepend(i))
-            .Where(i => i is { Kind: not ("use" or "impl" or "mod" or "trait"), IsTest: false } && i.Text.Split(' ').Any(rebound.Contains))
-            .Select(@base.Symbol).OfType<string>().ToList();
-        if (users.Count > 0) Trace($"imports of {string.Join(", ", rebound.Order())}", path, users);
-    }
-
-    /// <summary>Walks from <paramref name="starts"/> to every export above them, recording dead ends.</summary>
-    public void Trace(string change, string? file, IReadOnlyCollection<string> starts)
-    {
-        var parent = new Dictionary<string, string?>(StringComparer.Ordinal);
-        var queue = new Queue<string>(starts.Where(s => parent.TryAdd(s, null)));
+        // Symbols are numbered as they're reached (the starts first): the rules' fixpoint runs over arrays, not strings.
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        var order = new List<string>();
+        var parent = new List<int>();
+        var steps = new List<List<(int From, RustStepMethodology By)>>();
+        foreach (var start in starts) Reach(start, -1);
+        var startCount = order.Count;
         var deadEnds = new List<string>();
-        var reached = false;
-        while (queue.TryDequeue(out var symbol))
+        var reached = new List<(int Node, Export? Export, string? Binary)>();
+        for (var node = 0; node < order.Count; node++)
         {
+            var symbol = order[node];
             var exports = workspace.Exports.GetValueOrDefault(symbol);
-            foreach (var export in exports ?? []) hits.Add(new SdkHit(export, change, Chain(symbol, parent)));
-            reached |= exports is not null;
-            var callers = workspace.Callers(symbol);
+            reached.AddRange((exports ?? []).Select(e => (node, (Export?)e, (string?)null)));
+            var callers = Callers(symbol);
             if (callers.Count == 0 && exports is null)
             {
-                if (Binary(symbol) is { } kind)
-                {
-                    entries.Add(new SdkEntry(Display(symbol), kind, change));
-                    reached = true;
-                }
-                else
-                {
-                    deadEnds.Add(Display(symbol));
-                }
+                if (Binary(symbol) is { } kind) reached.Add((node, null, kind));
+                else deadEnds.Add(Display(symbol));
             }
-            foreach (var caller in callers)
-            {
-                if (parent.TryAdd(caller, symbol)) queue.Enqueue(caller);
-            }
+            foreach (var caller in callers) steps[Reach(caller.Symbol, node)].Add((node, caller.FoundBy));
         }
-        if (!reached) ignored.Add(new Remark("reaches no export: nothing outside tests uses what it reaches", file, change, deadEnds.Count > 0 ? deadEnds : null));
+        var (needs, uses) = RulesOf(startCount, seed is null ? default : new Rules().With(seed), steps);
+        foreach (var (node, export, binary) in reached)
+        {
+            if (export is not null) hits.Add(new SdkHit(export, change, Chain(node, order, parent), needs[node], uses[node]));
+            else entries.Add(new SdkEntry(Display(order[node]), binary!, change, needs[node], uses[node]));
+        }
+        if (reached.Count == 0) ignored.Add(new Remark("reaches no export: nothing outside tests uses what it reaches", file, change, deadEnds.Count > 0 ? deadEnds : null));
+
+        int Reach(string symbol, int from)
+        {
+            if (index.TryGetValue(symbol, out var node)) return node;
+            index[symbol] = node = order.Count;
+            order.Add(symbol);
+            parent.Add(from);
+            steps.Add([]);
+            return node;
+        }
     }
 
-    static List<string> Chain(string symbol, Dictionary<string, string?> parent)
+    /// <summary>The symbols whose code runs <paramref name="symbol"/>, by the steps not switched off.</summary>
+    IReadOnlyList<RustCaller> Callers(string symbol)
+    {
+        if (!callers.TryGetValue(symbol, out var all))
+        {
+            var context = new RustStepContext(workspace, symbol);
+            var found = new List<RustCaller>();
+            foreach (var step in Methodologies.RustSteps.Where(s => s.ShouldRun(context)))
+            {
+                Timings.Time(step, () =>
+                {
+                    var count = found.Count;
+                    found.AddRange(step.Run(context).Select(s => new RustCaller(s, step)));
+                    return found.Count - count;
+                });
+            }
+            callers[symbol] = all = [.. found.Distinct()];
+        }
+        return without.Bits == 0 ? all : [.. all.Where(c => !without.Has(c.FoundBy))];
+    }
+
+    /// <summary>
+    /// For each node the walk reached, the methodologies every path to it from the starts takes, and those any path
+    /// takes: a fixpoint over the steps, since calls can be recursive.
+    /// </summary>
+    static (Rules[] Needs, Rules[] Uses) RulesOf(int startCount, Rules seed, List<List<(int From, RustStepMethodology By)>> steps)
+    {
+        var needs = new Rules[steps.Count];
+        var uses = new Rules[steps.Count];
+        for (var node = 0; node < steps.Count; node++) (needs[node], uses[node]) = node < startCount ? (seed, seed) : (Rules.All, default);
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            for (var node = startCount; node < steps.Count; node++)
+            {
+                var (need, use) = (Rules.All, default(Rules));
+                foreach (var (from, step) in steps[node])
+                {
+                    need = need.And(needs[from].With(step));
+                    use = use.Or(uses[from].With(step));
+                }
+                changed |= need != needs[node] || use != uses[node];
+                (needs[node], uses[node]) = (need, use);
+            }
+        }
+        return (needs, uses);
+    }
+
+    static List<string> Chain(int node, List<string> order, List<int> parent)
     {
         var chain = new List<string>();
-        for (string? s = symbol; s is not null && chain.Count < 64; s = parent[s]) chain.Add(Display(s));
+        for (var n = node; n >= 0 && chain.Count < 64; n = parent[n]) chain.Add(Display(order[n]));
         return chain;
     }
 

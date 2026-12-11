@@ -39,8 +39,8 @@ try
     {
         if (options.DiffPath is not null) throw new InvalidOperationException("In an SDK repo, pass commits (or --routes), not a diff.");
         var sdk = options.RoutesPath is { } routesPath
-            ? (await SdkAnalysis.TraceRoutesAsync(git, repoRoot, options.HeadRef, ReadRoutes(routesPath), log, cancel.Token)).Report
-            : await SdkAnalysis.TraceChangesAsync(git, repoRoot, options.BaseRef!, options.HeadRef, log, cancel.Token);
+            ? (await SdkAnalysis.TraceRoutesAsync(git, repoRoot, options.HeadRef, ReadRoutes(routesPath), options.Without, log, cancel.Token)).Report
+            : await SdkAnalysis.TraceChangesAsync(git, repoRoot, options.BaseRef!, options.HeadRef, options.Without, log, cancel.Token);
         log.WriteLine($"Done in {clock.Elapsed.TotalSeconds:0.0} s.");
         log.WriteLine();
         if (options.JsonPath is "-")
@@ -137,7 +137,7 @@ try
     {
         var sdkGit = new Git(sdkPath);
         var routes = report.ByRoute().Select(r => (r.Key.Host, r.Key.Verb, r.Key.Template)).ToList();
-        (exports, var matched) = await SdkAnalysis.TraceRoutesAsync(sdkGit, sdkGit.Run("rev-parse", "--show-toplevel").Trim(), "HEAD", routes, log, cancel.Token);
+        (exports, var matched) = await SdkAnalysis.TraceRoutesAsync(sdkGit, sdkGit.Run("rev-parse", "--show-toplevel").Trim(), "HEAD", routes, options.Without, log, cancel.Token);
         log.WriteLine($"{matched} of {routes.Count} routes have an SDK client; done in {clock.Elapsed.TotalSeconds:0.0} s.");
         log.WriteLine();
     }

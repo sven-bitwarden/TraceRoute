@@ -1,7 +1,10 @@
+using TraceRoute.Sdk;
 using TraceRoute.Tracing.Narrowings;
 using TraceRoute.Tracing.Seeds;
 using TraceRoute.Tracing.Sites;
 using TraceRoute.Tracing.Steps;
+using RustSeeds = TraceRoute.Sdk.Seeds;
+using RustSteps = TraceRoute.Sdk.Steps;
 
 namespace TraceRoute.Tracing;
 
@@ -57,7 +60,26 @@ public static class Methodologies
         [
             new ClosedWorldNarrowing(), new ThisNarrowing(), new TypeParameterNarrowing(), new ReceiverNarrowing(), new ParameterNarrowing(),
         ]);
-        All = [.. Seeds, .. steps, .. Sites, .. Narrowings];
+        // The SDK's (sdk-internal's Rust): seeds by precedence, as above; steps all run, each on its own.
+        RustSeeds = Ordered<RustSeedMethodology>(
+        [
+            // A changed Rust item.
+            new RustSeeds.MacroCallSeed(),
+            new RustSeeds.ChangedItemSeed(),
+            new RustSeeds.DropImplSeed(),
+            new RustSeeds.DynTraitImplSeed(),
+            // A changed file: a Rust file's imports, or a file that isn't Rust.
+            new RustSeeds.ImportsSeed(),
+            new RustSeeds.CargoSeed(),
+            new RustSeeds.ToolchainSeed(),
+            new RustSeeds.BindingPackagingSeed(),
+            new RustSeeds.UniffiConfigSeed(),
+        ]);
+        RustSteps = Ordered<RustStepMethodology>(
+        [
+            new RustSteps.ReferenceStep(), new RustSteps.ImplHeaderStep(), new RustSteps.ContainerStep(), new RustSteps.TraitDispatchStep(), new RustSteps.SelfTypeStep(), new RustSteps.BlanketAdapterStep(),
+        ]);
+        All = [.. Seeds, .. steps, .. Sites, .. Narrowings, .. RustSeeds, .. RustSteps];
         if (All.Count > 64)
         {
             throw new InvalidOperationException("Rules holds 64 methodologies at most.");
@@ -87,6 +109,8 @@ public static class Methodologies
     public static IReadOnlyList<SiteMethodology> Sites { get; }
 
     public static IReadOnlyList<NarrowingMethodology> Narrowings { get; }
+    public static IReadOnlyList<RustSeedMethodology> RustSeeds { get; }
+    public static IReadOnlyList<RustStepMethodology> RustSteps { get; }
 
     public static TraceMethodology Of(Type type) => ByType[type];
 

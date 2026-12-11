@@ -62,7 +62,8 @@ def actual(path):
     if "exports" in result:  # the SDK's
         routes = {f"{e['name']}  [{e['binding']}]" for e in result["exports"]} | {f"*  [{h}]" for h in result["hosts"]}
         entries = {f"{e['name']}  [{e['kind']}]" for e in result["entryPoints"]}
-        return routes, entries, result["untraced"], result.get("ignored", []), set(result["hosts"]), {}, {}
+        needs = {f"{e['name']}  [{e['binding']}]": e.get("needs", []) for e in result["exports"]}
+        return routes, entries, result["untraced"], result.get("ignored", []), set(result["hosts"]), needs, {}
     routes = {route(f"{e['verb']} {e['template']}  [{e['host']}]") for e in result["endpoints"]}
     entries = {f"{e['name']}  [{e['kind']}, {e['host']}]" for e in result["hosts"] + result["entryPoints"]}
     needs = {route(f"{e['verb']} {e['template']}  [{e['host']}]"): e.get("needs", []) for e in result["endpoints"]}

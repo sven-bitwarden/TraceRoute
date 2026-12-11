@@ -1,4 +1,9 @@
+using System.Text.Json;
+using TraceRoute.Output;
 using TraceRoute.Sdk;
+using TraceRoute.Sdk.Seeds;
+using TraceRoute.Sdk.Steps;
+using TraceRoute.Tracing;
 
 namespace TraceRoute.Tests;
 
@@ -55,6 +60,9 @@ public class SdkTracerTests
         });
     }
 
+    static void TraceRust(SdkTracer tracer, RustWorkspace workspace, string path, string head) =>
+        tracer.TraceRust(new RustChangeContext(path, workspace) { OldItems = workspace.Files[path].Items, Head = new RustFile(path, head, null) });
+
     static List<string> Exports(SdkReport report) => [.. report.Hits.Select(h => h.Export.ToString()).Distinct().Order()];
 
     [Fact]
@@ -66,7 +74,7 @@ public class SdkTracerTests
         Assert.Equal(ApiOperations.Key("Api", "POST", "/Folders/"), ApiOperations.Key(operation.Host, operation.Verb, operation.Template));
 
         var tracer = new SdkTracer(workspace);
-        tracer.Trace(operation.Route, null, [operation.Symbol]);
+        tracer.Trace(operation.Route, null, [operation.Symbol], null);
 
         var hit = Assert.Single(tracer.Report().Hits);
         Assert.Equal("FoldersClient.create  [wasm]", hit.Export.ToString());
@@ -77,9 +85,69 @@ public class SdkTracerTests
     public void TraitImplMethod_ReachesWhereverItsTypeIsUsed()
     {
         var tracer = new SdkTracer(Workspace());
-        tracer.Trace("Folder::from", null, ["rust-analyzer cargo vault 1.0.0 impl#[Folder][`From<String>`]from()."]);
+        tracer.Trace("Folder::from", null, ["rust-analyzer cargo vault 1.0.0 impl#[Folder][`From<String>`]from()."], null);
 
         Assert.Equal(["FoldersClient.rename  [wasm]"], Exports(tracer.Report())); // .into() names no From, but rename returns a Folder
+    }
+
+    [Fact]
+    public void EachExport_RecordsTheMethodologiesThatFoundIt_AndWithoutOneItsExportsGo()
+    {
+        const string From = "rust-analyzer cargo vault 1.0.0 impl#[Folder][`From<String>`]from().";
+        var tracer = new SdkTracer(Workspace());
+        tracer.Trace("Folder::from", null, [From], Methodologies.Get<ChangedItemSeed>());
+
+        var hit = Assert.Single(tracer.Report().Hits);
+        Assert.Equal("ChangedItem, Reference, SelfType", hit.Needs.ToString()); // from -> Folder (its self type) -> rename (returns one)
+        Assert.Equal(hit.Needs, hit.Uses);
+
+        var without = new SdkTracer(Workspace(), Rules.Of([Methodologies.Get<SelfTypeStep>()]));
+        without.Trace("Folder::from", null, [From], Methodologies.Get<ChangedItemSeed>());
+        Assert.Empty(without.Report().Hits);
+    }
+
+    [Fact]
+    public void Json_ListsEachExportOnce_NeedingWhatEveryChangeNeeds_UsingWhatAnyUses()
+    {
+        var (seed, reference, self) = (Methodologies.Get<ChangedItemSeed>(), Methodologies.Get<ReferenceStep>(), Methodologies.Get<SelfTypeStep>());
+        var export = new Export("wasm", "FoldersClient.rename");
+        var report = new SdkReport(
+            [new(export, "b", [], Rules.Of([seed, reference, self]), Rules.Of([seed, reference, self])), new(export, "a", [], Rules.Of([seed, reference]), Rules.Of([seed, reference]))],
+            [], [], [], []);
+        var output = new StringWriter();
+
+        SdkOutput.WriteJson(report, output);
+
+        var json = Assert.Single(JsonDocument.Parse(output.ToString()).RootElement.GetProperty("exports").EnumerateArray());
+        Assert.Equal(["a", "b"], json.GetProperty("changes").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["ChangedItem", "Reference"], json.GetProperty("needs").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["ChangedItem", "Reference", "SelfType"], json.GetProperty("uses").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
+    public void WithoutTheChangedItemSeed_AChangedExportIsNeitherItselfNorTraced()
+    {
+        var workspace = Workspace();
+        var tracer = new SdkTracer(workspace, Rules.Of([Methodologies.Get<ChangedItemSeed>()]));
+
+        TraceRust(tracer, workspace, "crates/vault/src/lib.rs", Vault.Replace("{ save(self, name) }", "{ save(self, name); }"));
+
+        Assert.Empty(tracer.Report().Hits);
+        Assert.Contains(tracer.Report().Ignored, r => r.Member == "FoldersClient::create" && r.Reason == "in a crate no binding links"); // no seed decided it
+    }
+
+    [Fact]
+    public void RustInABindingCrate_IsTracedLikeAnyOther_ItsOtherFilesPackageTheBinding()
+    {
+        const string Path = "crates/bitwarden-wasm-internal/src/lib.rs";
+        var workspace = new RustWorkspace(new ScipBuilder().Build(), new Dictionary<string, string> { [Path] = "fn a() { }" });
+        var tracer = new SdkTracer(workspace);
+
+        TraceRust(tracer, workspace, Path, "fn a() { b() }");
+        Assert.Empty(tracer.Report().Hosts);
+
+        Assert.True(tracer.Seed(new RustChangeContext("crates/bitwarden-wasm-internal/package.json", workspace)));
+        Assert.Equal(["wasm"], tracer.Report().Hosts);
     }
 
     [Fact]
@@ -87,10 +155,9 @@ public class SdkTracerTests
     {
         var workspace = Workspace();
         var head = Vault.Replace("client.api.post(&name)", "client.api.post(name.trim())").Replace("{ save(self, name) }", "{ save(self, name); }");
-        var headFile = new RustFile("crates/vault/src/lib.rs", head, null);
         var tracer = new SdkTracer(workspace);
 
-        tracer.TraceChanges(RustDiff.Compare("crates/vault/src/lib.rs", workspace.Files["crates/vault/src/lib.rs"].Items, headFile.Items), headFile);
+        TraceRust(tracer, workspace, "crates/vault/src/lib.rs", head);
 
         Assert.Equal(["FoldersClient.create  [wasm]"], Exports(tracer.Report()));
         Assert.Empty(tracer.Report().Untraced);
@@ -114,7 +181,7 @@ public class SdkTracerTests
         var workspace = new RustWorkspace(index, new Dictionary<string, string> { ["crates/core/src/pin.rs"] = Settings });
         var tracer = new SdkTracer(workspace);
 
-        tracer.TraceChanges(RustDiff.Compare("crates/core/src/pin.rs", workspace.Files["crates/core/src/pin.rs"].Items, RustSource.Parse(Settings.Replace("\"pin\"", "\"pin_v2\""))), null);
+        TraceRust(tracer, workspace, "crates/core/src/pin.rs", Settings.Replace("\"pin\"", "\"pin_v2\""));
 
         Assert.Equal(["PinClient.set  [wasm]"], Exports(tracer.Report()));
     }
@@ -154,7 +221,7 @@ public class SdkTracerTests
             .Build();
         var tracer = new SdkTracer(new RustWorkspace(index, new Dictionary<string, string> { [Path] = Ipc }));
 
-        tracer.Trace("Noise::send", Path, ["rust-analyzer cargo ipc 1.0.0 impl#[Noise][Crypto]send()."]);
+        tracer.Trace("Noise::send", Path, ["rust-analyzer cargo ipc 1.0.0 impl#[Noise][Crypto]send()."], null);
 
         // Not JsClient.new: it names Noise, but the one impl's callers are the calls through the trait.
         var hit = Assert.Single(tracer.Report().Hits);
@@ -204,7 +271,7 @@ public class SdkTracerTests
     {
         var tracer = new SdkTracer(HandlerWorkspace());
 
-        tracer.Trace("Discover::handle", null, ["rust-analyzer cargo ipc 1.0.0 impl#[Discover][Handler]handle()."]);
+        tracer.Trace("Discover::handle", null, ["rust-analyzer cargo ipc 1.0.0 impl#[Discover][Handler]handle()."], null);
 
         // register names Discover (the self type); start runs it through the adapter and the dyn registry.
         Assert.Equal(["IpcClient.register  [wasm]", "IpcClient.start  [wasm]"], Exports(tracer.Report()));
@@ -219,7 +286,7 @@ public class SdkTracerTests
         var head = Handlers + "pub struct Direct;\nimpl Erased for Direct { fn handle(&self) { } }\n";
         var tracer = new SdkTracer(workspace);
 
-        tracer.TraceChanges(RustDiff.Compare("crates/ipc/src/lib.rs", workspace.Files["crates/ipc/src/lib.rs"].Items, RustSource.Parse(head)), null);
+        TraceRust(tracer, workspace, "crates/ipc/src/lib.rs", head);
 
         Assert.Equal(["IpcClient.start  [wasm]"], Exports(tracer.Report()));
     }

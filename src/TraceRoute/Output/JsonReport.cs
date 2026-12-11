@@ -102,9 +102,9 @@ public static class JsonReport
     static List<string> Sorted(IEnumerable<string> items) => [.. items.Distinct().Order(StringComparer.Ordinal)];
 
     /// <summary>What every hit needs: a rule one change's path doesn't take isn't needed for the route.</summary>
-    static List<string> Needs(IEnumerable<Rules> hits) => [.. hits.Aggregate(Rules.All, (all, hit) => all.And(hit)).Each.Select(r => r.ToString())];
+    internal static List<string> Needs(IEnumerable<Rules> hits) => [.. hits.Aggregate(Rules.All, (all, hit) => all.And(hit)).Each.Select(r => r.ToString())];
 
-    static List<string> Uses(IEnumerable<Rules> hits) => [.. hits.Aggregate(default(Rules), (any, hit) => any.Or(hit)).Each.Select(r => r.ToString())];
+    internal static List<string> Uses(IEnumerable<Rules> hits) => [.. hits.Aggregate(default(Rules), (any, hit) => any.Or(hit)).Each.Select(r => r.ToString())];
 
     /// <summary>The narrowings every hit's paths pass, or when no one is common to all, those any path passes.</summary>
     static List<string> FilteredOutBy(IEnumerable<(Rules Needs, Rules Uses)> hits)

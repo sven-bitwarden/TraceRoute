@@ -11,7 +11,7 @@ namespace TraceRoute.Sdk;
 /// </summary>
 public static partial class Cargo
 {
-    public static void Trace(string path, string old, string @new, IReadOnlyDictionary<string, string> manifests, RustWorkspace workspace, SdkTracer tracer)
+    public static void Trace(string path, string old, string @new, IReadOnlyDictionary<string, string> manifests, RustWorkspace workspace, SdkTracer tracer, RustSeedMethodology seed)
     {
         var crates = new HashSet<string>(StringComparer.Ordinal); // crate folders
         if (path == "Cargo.lock")
@@ -66,7 +66,7 @@ public static partial class Cargo
         }
         foreach (var crate in crates.Order())
         {
-            tracer.Trace($"{path}: {crate}", path, CrateSymbols(workspace, crate));
+            tracer.Trace($"{path}: {crate}", path, CrateSymbols(workspace, crate), seed);
         }
     }
 
