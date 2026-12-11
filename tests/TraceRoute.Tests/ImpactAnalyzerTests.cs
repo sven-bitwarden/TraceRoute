@@ -1184,6 +1184,31 @@ public class ImpactAnalyzerTests
         Assert.Null(impact.Note);
     }
 
+    /// <summary>
+    /// The startup reaches the change through the job (found first, one step shorter) and on its own, through the warmer:
+    /// only an entry every path reaches through another entry is that entry. (#8232: a hosted service's callers hid
+    /// Identity's startup.)
+    /// </summary>
+    [Fact]
+    public async Task AnEntryPoint_AlsoReachedOnItsOwn_IsReportedThoughAShorterPathPassesAnother()
+    {
+        const string before = "namespace Core; public class Notifier { public Task NotifyAsync() => Task.CompletedTask; }";
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> Task.CompletedTask", "=> Task.Delay(1)"),
+            ("Jobs", "Jobs/Startup.cs", """
+                namespace Quartz { public interface IJob { Task Execute(); } }
+                public class NightlyJob(Core.Notifier notifier) : Quartz.IJob { public Task Execute() => notifier.NotifyAsync(); }
+                public class Warmer(Core.Notifier notifier) { public Task Warm() => Prime(); Task Prime() => notifier.NotifyAsync(); }
+                public class Startup(NightlyJob job, Warmer warmer)
+                {
+                    public async Task ConfigureServices() { await job.Execute(); await warmer.Warm(); }
+                }
+                """));
+
+        Assert.Equal(
+            ["NightlyJob.Execute [Quartz job]", "Startup.ConfigureServices [startup]"],
+            Assert.Single(report.Impacts).EntryPoints.Select(e => $"{e.Entry} [{e.Kind}]").Order());
+    }
+
     /// <summary>The user's decision (2026-12-10, #8873): the action's response doesn't depend on the job's code.</summary>
     [Fact]
     public async Task AJob_DoesntReachTheActionThatOnlyQueuesIt()

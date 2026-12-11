@@ -203,8 +203,12 @@ Order of work:
      changed EF query's `Run` reached all 8 callers of `GetCountFromQuery`, each passing another query, and through
      `UserService.DeleteAsync` (a `UserManager` override) six hosts' startups (#8422). Only parameters narrow:
      a local copied from one, a field, or a lambda's parameter doesn't.
-   - Actions and entry points are recorded and the walk continues past both. An entry reached through another entry
-     isn't reported again (`BaseJob.Execute` behind a job's `ExecuteJobAsync`).
+   - Actions and entry points are recorded and the walk continues past both. An entry that every path reaches through
+     another entry isn't reported again (`BaseJob.Execute` behind a job's `ExecuteJobAsync`); one that some path
+     reaches on its own is (`CallerGraph.EntryPointsOf`, 2026-12-10). Until then only the first path found was asked,
+     so an entry point that gained callers could hide another: with `RunByType`, a hosted service's
+     `AddHostedService<T>` reached Identity's `Startup.ConfigureServices` a step sooner than its own path through
+     `AddCustomIdentityServices`, and Identity's startup vanished from #8232 and seven other PRs.
    - Dead ends are classified (`CallerGraph.DeadEndOf`): an ordinary method nothing calls is dead code
      (`ignored`) unless a Razor view names it (and no executable includes the view); a static field or property
      nothing reads is `ignored`; an EF migration type is `ignored`; so is an attribute's constructor when nothing

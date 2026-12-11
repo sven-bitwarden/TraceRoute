@@ -91,26 +91,16 @@ public sealed class CallerGraph(
         var parents = new Dictionary<WalkNode, WalkNode?>(WalkNode.Comparer) { [first] = null };
         var steps = new Dictionary<WalkNode, List<(WalkNode From, Step Step)>>(WalkNode.Comparer);
         var reported = new HashSet<ISymbol>(SymbolIdentity.Instance);
-        List<(WalkNode Node, bool Action)> roots = [];
+        List<WalkNode> actions = [];
         List<DeadEnd> deadEnds = [];
         var depthLimited = false;
 
         List<WalkNode> level = [first];
         for (var depth = 0; level.Count > 0; depth++)
         {
-            foreach (var node in level.Where(n => reported.Add(n.Symbol)))
-            {
-                // Actions and entry points are recorded, but the walk goes on past them: code can call them too (deprecated
-                // aliases, wrappers, a job run from an admin action). An entry point reached through another one is the same entry.
-                if (Controllers.IsAction(node.Symbol))
-                {
-                    roots.Add((node, true));
-                }
-                else if (EntryPoint.Kind(node.Symbol) is not null && !PathFrom(node, parents).Skip(1).Any(s => EntryPoint.Kind(s) is not null))
-                {
-                    roots.Add((node, false));
-                }
-            }
+            // Actions are recorded, but the walk goes on past them, as past entry points (see EntryPointsOf): code can call
+            // them too (deprecated aliases, wrappers).
+            actions.AddRange(level.Where(n => reported.Add(n.Symbol) && Controllers.IsAction(n.Symbol)));
             if (depth >= maxDepth)
             {
                 depthLimited = true;
@@ -139,8 +129,37 @@ public sealed class CallerGraph(
         }
 
         var (needs, uses) = RulesOf(first, parents.Keys, steps);
-        var hits = roots.Select(root => (root.Action, Hit: new Hit(PathFrom(root.Node, parents), needs[root.Node.Symbol], uses[root.Node.Symbol]))).ToList();
-        return new Reach([.. hits.Where(h => h.Action).Select(h => h.Hit)], [.. hits.Where(h => !h.Action).Select(h => h.Hit)], deadEnds, depthLimited);
+        var direct = EntryPointsOf(first, steps);
+        Hit HitAt(WalkNode node, Dictionary<WalkNode, WalkNode?> path) => new(PathFrom(node, path), needs[node.Symbol], uses[node.Symbol]);
+        return new Reach(
+            [.. actions.Select(n => HitAt(n, parents))],
+            [.. direct.Keys.Where(n => EntryPoint.Kind(n.Symbol) is not null).DistinctBy(n => n.Symbol, SymbolIdentity.Instance).Select(n => HitAt(n, direct))],
+            deadEnds, depthLimited);
+    }
+
+    /// <summary>
+    /// The nodes some path from <paramref name="first"/> reaches without passing an entry point, each with its parent on
+    /// such a path. An entry point every path reaches through another one is that entry (<c>BaseJob.Execute</c> behind a
+    /// job's <c>ExecuteJobAsync</c>), but one a path also reaches on its own is its own: asking only the first path found
+    /// hid Identity's startup behind a hosted service's (#8232).
+    /// </summary>
+    static Dictionary<WalkNode, WalkNode?> EntryPointsOf(WalkNode first, Dictionary<WalkNode, List<(WalkNode From, Step Step)>> steps)
+    {
+        var callers = steps.SelectMany(s => s.Value.Select(v => (v.From, Caller: s.Key))).ToLookup(e => e.From, e => e.Caller, WalkNode.Comparer);
+        var parents = new Dictionary<WalkNode, WalkNode?>(WalkNode.Comparer) { [first] = null };
+        var queue = new Queue<WalkNode>([first]);
+        while (queue.TryDequeue(out var node))
+        {
+            if (EntryPoint.Kind(node.Symbol) is not null)
+            {
+                continue;
+            }
+            foreach (var caller in callers[node].Where(c => parents.TryAdd(c, node)))
+            {
+                queue.Enqueue(caller);
+            }
+        }
+        return parents;
     }
 
     /// <summary>
