@@ -10,6 +10,9 @@ public sealed class StepCandidate(PreparedNode from, Caller caller)
 
     public Caller Caller => caller;
 
+    /// <summary>The types the walked code can run as (see <see cref="PreparedNode.RunsAs"/>).</summary>
+    public IReadOnlyList<INamedTypeSymbol> RunsAs => from.RunsAs;
+
     public List<WalkNode> Nodes { get; set; } = [new(caller.Symbol, null)];
 
     /// <summary>A narrowing decided the step: the ones after it leave it alone.</summary>

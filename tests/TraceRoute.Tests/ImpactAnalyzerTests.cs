@@ -575,6 +575,61 @@ public class ImpactAnalyzerTests
         Assert.Equal(ignored, report.Impacts.SelectMany(i => i.Ignored).SingleOrDefault()?.Reason);
     }
 
+    /// <summary>
+    /// #8001, #8584, #8427: a generic repository calls <c>obj.SetNewId()</c> and reads <c>obj.Id</c> on its own type
+    /// parameter, so an entity's members run only in the repositories of that entity (a type parameter constrained by
+    /// a generic interface, <c>T : ITableObject&lt;TId&gt;</c>), not in every repository. Also when the walk reaches the
+    /// entity's member as the caller of another (<c>SetNewId</c> setting a new <c>Id</c>), so without a known runtime type.
+    /// </summary>
+    [Fact]
+    public async Task EntityMember_CalledOnAGenericRepositorysTypeParameter_ReachesOnlyThatEntitysRepositories()
+    {
+        const string before = """
+            namespace Core;
+            using System;
+            public interface ITableObject<T> where T : IEquatable<T> { T Id { get; set; } void SetNewId(); }
+            public class Lease : ITableObject<Guid> { public Guid Id { get; set; } public void SetNewId() => Id = NewId(); Guid NewId() => Guid.NewGuid(); }
+            public class Event : ITableObject<Guid> { public Guid Id { get; set; } public void SetNewId() => Id = Guid.Empty; }
+            public interface IRepository<T, TId> where TId : IEquatable<TId> where T : class, ITableObject<TId> { void Create(T obj); }
+            public interface IEventRepository : IRepository<Event, Guid> { void CreateEvent(Event e); }
+            public interface ILeaseReplacer { void ReplaceLease(); }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace("public class Lease : ITableObject<Guid> { public Guid Id { get; set; }", "public class Lease : ITableObject<Guid> { public Guid Id { get; set; } = Guid.Empty;"),
+            ("Infrastructure", "Infrastructure/Repositories.cs", """
+                namespace Infrastructure;
+                using System;
+                using Core;
+                public abstract class Repository<T, TId> : IRepository<T, TId> where TId : IEquatable<TId> where T : class, ITableObject<TId>
+                {
+                    public virtual void Create(T obj) => obj.SetNewId();
+                }
+                public class EventRepository : Repository<Event, Guid>, IEventRepository { public void CreateEvent(Event e) => base.Create(e); }
+                public class LeaseRepository : Repository<Lease, Guid> { }
+                // EF's shape: the entity's member is called on TEntity, a model deriving from the core entity.
+                public class EfLease : Lease { }
+                public class EfEvent : Event { }
+                public abstract class EfRepository<T, TEntity, TId> where TId : IEquatable<TId> where T : class, ITableObject<TId> where TEntity : class, T, new()
+                {
+                    public void Replace() => new TEntity().SetNewId();
+                }
+                public class EfLeaseRepository : EfRepository<Lease, EfLease, Guid>, ILeaseReplacer { public void ReplaceLease() => Replace(); }
+                public class EfEventRepository : EfRepository<Event, EfEvent, Guid> { }
+                """),
+            ("Api", "Api/C.cs", """
+                using System;
+                using Core;
+                using Microsoft.AspNetCore.Mvc;
+                public class C : ControllerBase
+                {
+                    [HttpPost("events")] public void Events(IEventRepository events) => events.CreateEvent(new Event());
+                    [HttpPost("leases")] public void Leases(IRepository<Lease, Guid> leases) => leases.Create(new Lease());
+                    [HttpPut("leases")] public void Replace(ILeaseReplacer leases) => leases.ReplaceLease();
+                }
+                """));
+
+        Assert.Equal(["POST /leases", "PUT /leases"], RoutesOf(report));
+    }
+
     [Fact]
     public async Task SerializingWrapper_ReadsWhatItsCallersPass_ConstrainedOrConcrete_ButNotJsonIgnored()
     {

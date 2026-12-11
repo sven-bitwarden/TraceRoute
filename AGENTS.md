@@ -266,6 +266,12 @@ Order of work:
      implementations are all in the solution, so a receiver counts only when one of them is a receiver's subtype.
      (#8349: `ApplicationCacheHostedService.Dispose` reached 108 routes through `IAmazonSimpleEmailService.Dispose`.)
      Runtime proxies (Castle, `DispatchProxy`) would break that; the server only uses them in tests.
+     A call on a generic class's own type parameter (`obj.SetNewId()` in `Repository<T, TId>.CreateAsync`) is the caller as
+     constructed for the types the walked code runs as (`TypeParameterNarrowing`): its `As`, else an instance member's own
+     type, with their subtypes (EF's `Repository<T, TEntity, TId>` passes a model deriving from the entity as `TEntity`).
+     Until 2026-12-11 it needed a known `As`, which a member reached as another's caller lacks: a new entity's `Id`, set
+     by its `SetNewId`, reached every repository's `CreateAsync` and so whole hosts (#8001: 399 false routes; #8584,
+     #8427, #8640).
      A call on one of the caller's own parameters (`query.Run()` in `GetCountFromQuery<T>(IQuery<T> query)`) is
      decided by what its callers pass (`WalkNode.Passed`, `ParameterNarrowing`): only call sites whose argument
      can be the walked type count, and one that passes on its own parameter carries that up a level. Unknown

@@ -15,4 +15,10 @@ public sealed class PreparedNode(WalkNode node, bool keepFilteredOut)
 
     /// <summary>Every type an <see cref="WalkNode.As"/> object can have, when the solution knows them all (see <see cref="Narrowings.ClosedWorldNarrowing"/>).</summary>
     public IReadOnlyList<INamedTypeSymbol>? RuntimeTypes { get; set; }
+
+    /// <summary>
+    /// The types the node's code can run as: its <see cref="WalkNode.As"/>, else an instance member's own type, with their
+    /// subtypes in the solution (see <see cref="Narrowings.TypeParameterNarrowing"/>).
+    /// </summary>
+    public IReadOnlyList<INamedTypeSymbol> RunsAs { get; set; } = [];
 }
