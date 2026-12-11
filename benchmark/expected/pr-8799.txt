@@ -1,4 +1,5 @@
 # confidence: high — mostly deletions; the deleted commands/models had one consumer (PreviewInvoiceController, deleted), the flag removal touches three endpoint-group files, and PreviewOrganizationPlanChangeCommand has one handler and one route (git grep at SHA and SHA^)
+# changed 2026-12-11: removed 5 routes the PR deletes (nothing left to test), deleted-routes rule of 2026-12-11; prompted by TraceRoute's output: yes
 # Changed members: PreviewInvoiceController (deleted, 5 actions); request models OrganizationSubscriptionPurchaseRequest/PlanChangeRequest/UpdateRequest and
 #   Preview*TaxRequest/PreviewPremiumUpgradeProrationRequest (deleted, bound only by PreviewInvoiceController); PreviewOrganizationTaxCommand, PreviewPremiumTaxCommand,
 #   PreviewPremiumUpgradeProrationCommand + their interfaces and DI registrations (deleted; only injected by PreviewInvoiceController at SHA^);
@@ -9,11 +10,6 @@
 #   InvoicingServiceCollectionExtensions and README changes are doc-only.
 
 # --- Removed routes (as of SHA^): PreviewInvoiceController [Route("billing/preview-invoice")], deleted ---
-POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]
-POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
-PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]
-POST /billing/preview-invoice/premium/subscriptions/purchase  [Api]
-POST /billing/preview-invoice/premium/subscriptions/upgrade  [Api]
 
 # --- Minimal API: RequireFeature(PM36631_PreviewDrivenCart) removed, endpoints now always enabled (groups mapped in Api Startup.MapSubscriptionEndpoints) ---
 # OrganizationSubscriptionEndpointsExtensions, group /organizations/{organizationId:guid}/billing/subscription

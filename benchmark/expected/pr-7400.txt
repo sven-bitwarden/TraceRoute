@@ -1,7 +1,7 @@
 # confidence: high — pure removal of one endpoint and its exclusive data path; grep at SHA^ shows GetOrganizationDomainSsoDetailsAsync had a single caller (the removed action)
+# changed 2026-12-11: removed 1 routes the PR deletes (nothing left to test), deleted-routes rule of 2026-12-11; prompted by TraceRoute's output: yes
 # Changed members (all removed): OrganizationDomainController.GetOrgDomainSsoDetails (POST domain/sso/details), OrganizationDomainSsoDetailsResponseModel, OrganizationDomainSsoDetailsData,
 #   IOrganizationDomainRepository.GetOrganizationDomainSsoDetailsAsync + Dapper/EF implementations, stored procedure OrganizationDomainSsoDetails_ReadByEmail (+ Migrator drop script, mirrors src/Sql).
 # OrganizationDomainSsoDetailsRequestModel is unchanged and still bound by POST domain/sso/verified, which does not touch any removed member.
 
 # Removed route (as of SHA^): GetOrgDomainSsoDetails -> IOrganizationDomainRepository.GetOrganizationDomainSsoDetailsAsync -> [dbo].[OrganizationDomainSsoDetails_ReadByEmail] (via SQL)
-POST /organizations/domain/sso/details  [Api]

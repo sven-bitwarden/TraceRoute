@@ -95,6 +95,59 @@ public static class MinimalApi
         return [.. routes.Distinct()];
     }
 
+    /// <summary>Every route the solution maps (whatever the handler): where a controller's route can move to.</summary>
+    public static async Task<List<Route>> AllAsync(Solution solution, CancellationToken ct)
+    {
+        var routes = new List<Route>();
+        foreach (var document in solution.Projects.SelectMany(p => p.Documents))
+        {
+            var text = (await document.GetTextAsync(ct)).ToString();
+            if (!Verbs.Keys.Any(verb => text.Contains(verb, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+            foreach (var call in (await document.GetSyntaxRootAsync(ct))!.DescendantNodes().OfType<InvocationExpressionSyntax>()
+                         .Where(c => c.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: var name } && Verbs.ContainsKey(name)))
+            {
+                routes.AddRange(await RoutesOfAsync(call, document, solution, ct));
+            }
+        }
+        return [.. routes.Distinct()];
+    }
+
+    /// <summary>
+    /// The <c>Map*</c> methods from outside the solution a project calls (<c>MapVersionEndpoint</c> from a package), and
+    /// those that don't bind: their routes don't show in source.
+    /// </summary>
+    public static async Task<HashSet<string>> ExternalMappersAsync(Project project, CancellationToken ct)
+    {
+        var mappers = new HashSet<string>();
+        foreach (var document in project.Documents)
+        {
+            if (!(await document.GetTextAsync(ct)).ToString().Contains(".Map", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            var model = (await document.GetSemanticModelAsync(ct))!;
+            foreach (var call in (await document.GetSyntaxRootAsync(ct))!.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                if (call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: var name } && name.StartsWith("Map", StringComparison.Ordinal))
+                {
+                    switch (model.GetSymbolInfo(call, ct).Symbol)
+                    {
+                        case IMethodSymbol method when !method.Locations.Any(l => l.IsInSource):
+                            mappers.Add((method.ReducedFrom ?? method).OriginalDefinition.ToDisplayString());
+                            break;
+                        case null:
+                            mappers.Add(name);
+                            break;
+                    }
+                }
+            }
+        }
+        return mappers;
+    }
+
     static async Task<List<Route>> RoutesOfAsync(InvocationExpressionSyntax call, Document document, Solution solution, CancellationToken ct)
     {
         var map = (MemberAccessExpressionSyntax)call.Expression;

@@ -1,3 +1,3 @@
 # confidence: high — pure removal; DeviceService.UpdateDevicesTrustAsync and UpdateDevicesTrustRequestModel had exactly one caller/binder (DevicesController.PostUpdateTrust) at SHA^
+# changed 2026-12-11: removed 1 routes the PR deletes (nothing left to test), deleted-routes rule of 2026-12-11; prompted by TraceRoute's output: yes
 # Removed endpoint (existed before the change); reaches removed IDeviceService/DeviceService.UpdateDevicesTrustAsync
-POST /devices/update-trust  [Api]

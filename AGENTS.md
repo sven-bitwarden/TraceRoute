@@ -489,10 +489,15 @@ binaries' `main`, `untraced`, `ignored`).
   step to their type (`StepContext.OwnerOfMember` is null for them), so nothing else reaches it.
 
 - **Deleted routes are marked, not dropped** (the user's decision, 2026-12-11): removed code is walked in the base
-  solution, so it can reach routes the head no longer serves. Those (served by the base's controllers, not the head's,
-  `ImpactAnalyzer.DeletedRoutesAsync`, only for the hosts involved) stay in `endpoints` with `deleted: true`, and the text
-  says "(deleted: nothing to test)": CI must not run tests for them. Minimal-API routes are never marked (no catalog yet),
-  so their tests still run. Labels don't list deleted routes and `score.py` skips marked ones.
+  solution, so it can reach routes the head no longer serves. Those (`ImpactAnalyzer.DeletedRoutesAsync`) stay in
+  `endpoints` with `deleted: true`, and the text says "(deleted: nothing to test)": CI must not run tests for them.
+  Deleted means the base's controllers serve it, and in the head neither a controller nor a minimal-API mapping does
+  (`MinimalApi.AllAsync`: #8605 moved `/alive` and `/now` to `MapGet`), and the host doesn't start calling a `Map*`
+  method from outside the solution (or one that doesn't bind; `MinimalApi.ExternalMappersAsync`): #8134 and #8137 moved
+  `/version` into WebEssentials' `MapVersionEndpoint`, which no source shows. A first cut checked controllers only and
+  marked those 10 live routes deleted. A gone minimal-API route is never marked, so its tests still run. On the tuning
+  set, 54 routes on 12 PRs are deleted, all checked against the server (endpoint removals: #8350, #8891, #8894...).
+  Labels don't list deleted routes (54 lines removed) and `score.py` skips marked ones.
 - **Quartz jobs reach nothing** (the user's decision, 2026-12-11, `LABELLING.md`): no endpoint runs a job, so a job's
   code and its registration select no tests. `QuartzJobNarrowing` drops every step from a job type to its callers (its
   registration, since Quartz resolves it, and so the registering startup, host-wide), and the type becomes an `ignored`

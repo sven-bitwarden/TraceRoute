@@ -1,12 +1,11 @@
 # confidence: high — pure removal: one Quartz job, the Billing controller that ran it ad hoc, its scheduling/registration and its two feature flags (git grep at SHA^)
 # changed 2026-12-11: removed the startup entry that rested only on a Quartz job's registration, Quartz job rule of 2026-12-11 (no endpoint runs a job); prompted by TraceRoute's output: yes
+# changed 2026-12-11: removed 2 routes the PR deletes (nothing left to test), deleted-routes rule of 2026-12-11; prompted by TraceRoute's output: yes
 # Changed members: ReconcileAdditionalStorageJob (deleted), Billing JobsController (deleted: RunJobAsync, StopJobAsync), JobsHostedService.StartAsync (job no longer scheduled),
 #   JobsHostedService.AddJobsServices (AddTransient<ReconcileAdditionalStorageJob> removed), FeatureFlagKeys.PM28265_EnableReconcileAdditionalStorageJob /
 #   PM28265_ReconcileAdditionalStorageJobEnableLiveMode (removed; read only by the deleted job).
 
 # --- Removed Billing controller (routes existed at SHA^) ---
-POST /jobs/run/{jobName}  [Billing]
-POST /jobs/stop/{jobName}  [Billing]
 
 # --- Removed job and its scheduling ---
 entry ReconcileAdditionalStorageJob.ExecuteJobAsync  [Quartz job]

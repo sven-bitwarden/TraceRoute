@@ -87,8 +87,10 @@ public sealed class ImpactAnalyzer(
         var impacts = await Task.WhenAll(traces);
         return new ImpactReport(impacts, outOfScope) { Deleted = await DeletedRoutesAsync(impacts, ct) };
 
-        // Removed code is walked where it was, so its routes can be gone: those the base's controllers serve and the head's don't.
-        // A minimal-API route is never marked (there's no catalog of them yet), so its tests still run.
+        // Removed code is walked where it was, so its routes can be gone: those the base's controllers serve and nothing in the
+        // head does, controller or minimal API (#8605 moved /alive and /now to MapGet). A host that starts calling a package's
+        // mapper keeps its routes: #8134 and #8137 moved /version to WebEssentials' MapVersionEndpoint, which no source shows.
+        // A minimal-API route that's gone is never marked, so its tests still run.
         async Task<IReadOnlySet<Route>> DeletedRoutesAsync(Impact[] impacts, CancellationToken ct)
         {
             var deleted = impacts.Where(i => i.Change.Kind == ChangeKind.Removed).SelectMany(i => i.Routes).Select(r => r.Route).ToHashSet();
@@ -97,6 +99,19 @@ public sealed class ImpactAnalyzer(
                 var hosts = deleted.Select(r => r.Host).ToHashSet();
                 deleted.IntersectWith(await Controllers.AllAsync(baseSolution, hosts, ct));
                 deleted.ExceptWith(await Controllers.AllAsync(headSolution, hosts, ct));
+            }
+            if (deleted.Count > 0)
+            {
+                deleted.ExceptWith(await MinimalApi.AllAsync(headSolution, ct));
+            }
+            foreach (var host in deleted.Select(r => r.Host).Distinct().ToList())
+            {
+                if (headSolution.Projects.FirstOrDefault(p => p.Name == host) is not { } head
+                    || baseSolution.Projects.FirstOrDefault(p => p.Name == host) is not { } old
+                    || !(await MinimalApi.ExternalMappersAsync(head, ct)).IsSubsetOf(await MinimalApi.ExternalMappersAsync(old, ct)))
+                {
+                    deleted.RemoveWhere(r => r.Host == host);
+                }
             }
             return deleted;
         }

@@ -1,4 +1,5 @@
 # confidence: medium — the removed Billing and Admin endpoints are certain; the Admin fan-out comes from _Layout.cshtml (rendered around every full view) and the Permission enum /
+# changed 2026-12-11: removed 4 routes the PR deletes (nothing left to test), deleted-routes rule of 2026-12-11; prompted by TraceRoute's output: yes
 #   RolePermissionMapping change (read by RequirePermission and in-body UserHasPermission checks). Admin controllers and views did not change between ac18ce9996 and SHA^ apart from
 #   this PR's files, so the per-action enumeration ([P] permission, [V] full view) is the one made at ac18ce9996, re-checked against the controller list at SHA^.
 # Changed members (all removals unless noted): Billing RecoveryController (InspectEventsAsync, ProcessEventsAsync) + Models/Recovery EventsRequestBody/EventsResponseBody;
@@ -8,13 +9,9 @@
 #   Views/Shared/_Layout.cshtml (top code block: canProcessStripeEvents removed; menu entry removed).
 
 # --- Billing: removed RecoveryController [Route("stripe/recovery")] (reached at SHA^)
-POST /stripe/recovery/events/inspect  [Billing]
-POST /stripe/recovery/events/process  [Billing]
 
 # --- Admin (conventional routing via MapDefaultControllerRoute unless attribute-routed)
 # Removed ProcessStripeEventsController [Route("process-stripe-events")] (reached at SHA^; renders the removed views)
-GET /process-stripe-events  [Admin]
-POST /process-stripe-events  [Admin]
 # Every other line below is reached via one or both of:
 #   [P] RequirePermissionAttribute -> AccessControlService.UserHasPermission -> RolePermissionMapping.RolePermissions (changed) / Permission enum (renumbered)
 #   [V] returns a full view; every Admin _ViewStart sets Layout = "_Layout", whose top code block changed (Razor)

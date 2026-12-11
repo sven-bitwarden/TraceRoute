@@ -1,5 +1,4 @@
 # confidence: high — pure deletion of two obsolete actions and their dedicated request/response models; models used nowhere else
+# changed 2026-12-11: removed 2 routes the PR deletes (nothing left to test), deleted-routes rule of 2026-12-11; prompted by TraceRoute's output: yes
 # TwoFactorController [Route("two-factor")], no derived controllers
-GET /two-factor/get-device-verification-settings  [Api]
-PUT /two-factor/device-verification-settings  [Api]
 # DeviceVerificationRequestModel / DeviceVerificationResponseModel (deleted) are bound/returned only by the two actions above

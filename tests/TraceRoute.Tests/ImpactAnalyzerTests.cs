@@ -172,15 +172,49 @@ public class ImpactAnalyzerTests
                 [HttpGet("items")] public void Get() => Helper();
                 [HttpGet("old")] public void Old() => Helper();
                 [HttpPost("moved")] public void Moved() { }
+                [HttpGet("~/alive")] public void Alive() { }
                 void Helper() { }
             }
+            public interface IEndpointRouteBuilder { void MapGet(string template, System.Delegate handler); }
             """;
-        var after = before.Replace("=> Helper();", "{ }").Replace("    [HttpGet(\"old\")] public void Old() { }\n", "").Replace("Moved()", "MovedAsync()").Replace("    void Helper() { }\n", "");
+        var after = before.Replace("=> Helper();", "{ }").Replace("    [HttpGet(\"old\")] public void Old() { }\n", "").Replace("Moved()", "MovedAsync()").Replace("    void Helper() { }\n", "")
+            .Replace("    [HttpGet(\"~/alive\")] public void Alive() { }\n", "")
+            + "public static class InfoEndpoints { public static void MapInfo(this IEndpointRouteBuilder app) => app.MapGet(\"/alive\", () => 1); }"; // #8605
 
         var report = await AnalyzeChangeAsync(before, after);
 
-        Assert.Equal(["GET /items", "GET /old", "POST /moved"], RoutesOf(report));
+        Assert.Equal(["GET /alive", "GET /items", "GET /old", "POST /moved"], RoutesOf(report));
         Assert.Equal(["GET /old"], report.Deleted.Select(r => r.ToString()));
+    }
+
+    /// <summary>#8134, #8137: a package's <c>MapVersionEndpoint</c> took over <c>GET /version</c>, which no source shows.</summary>
+    [Fact]
+    public async Task RouteOfAHostThatStartsCallingAPackagesMapper_IsntMarkedDeleted()
+    {
+        const string before = """
+            using Microsoft.AspNetCore.Mvc;
+            namespace Core;
+            public class InfoController : ControllerBase { [HttpGet("~/version")] public string GetVersion() => "1"; }
+            public static class Endpoints { public static void Map(WebEssentials.IEndpointRouteBuilder app) { } }
+            """;
+        const string after = """
+            using Microsoft.AspNetCore.Mvc;
+            using WebEssentials;
+            namespace Core;
+            public class InfoController : ControllerBase { }
+            public static class Endpoints { public static void Map(WebEssentials.IEndpointRouteBuilder app) => app.MapVersionEndpoint(); }
+            """;
+        var package = Package("WebEssentials", """
+            namespace WebEssentials;
+            public interface IEndpointRouteBuilder { }
+            public static class VersionEndpoint { public static void MapVersionEndpoint(this IEndpointRouteBuilder app) { } }
+            """);
+
+        var report = await AnalyzeWithPackageAsync(package, before, after);
+
+        Assert.Contains("GET /version", RoutesOf(report));
+        Assert.Empty(report.Deleted);
+        Assert.Equal(["GET /version"], (await AnalyzeWithPackageAsync(package, before, after.Replace("=> app.MapVersionEndpoint();", "{ }"))).Deleted.Select(r => r.ToString()));
     }
 
     [Fact]
@@ -2015,20 +2049,23 @@ public class ImpactAnalyzerTests
     const string Job = "\npublic class NightlyJob(IBarCommand bar) : Quartz.IJob { public void Execute() => bar.Run(); }";
 
     /// <summary>Quartz's <c>IJob</c> comes from a package, as on the server, so the framework resolves the job.</summary>
-    static readonly Lazy<MetadataReference> Quartz = new(() =>
-    {
-        var quartz = CSharpCompilation.Create("Quartz", [CSharpSyntaxTree.ParseText("namespace Quartz; public interface IJob { void Execute(); }")],
-            TestSolution.FrameworkReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        using var image = new MemoryStream();
-        Assert.True(quartz.Emit(image).Success);
-        return MetadataReference.CreateFromImage(image.ToArray());
-    });
+    static readonly Lazy<MetadataReference> Quartz = new(() => Package("Quartz", "namespace Quartz; public interface IJob { void Execute(); }"));
 
-    static async Task<ImpactReport> AnalyzeWithQuartzAsync(string before, string after, Rules without = default)
+    static MetadataReference Package(string name, string source)
+    {
+        var compilation = CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(source)], TestSolution.FrameworkReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        Assert.True(compilation.Emit(image).Success);
+        return MetadataReference.CreateFromImage(image.ToArray());
+    }
+
+    static Task<ImpactReport> AnalyzeWithQuartzAsync(string before, string after, Rules without = default) => AnalyzeWithPackageAsync(Quartz.Value, before, after, without);
+
+    static async Task<ImpactReport> AnalyzeWithPackageAsync(MetadataReference package, string before, string after, Rules without = default)
     {
         const string path = "Core/Changed.cs";
         var solution = TestSolution.Create([("Core", path, before), .. Host, ("Core", "Core/Mvc.cs", TestSolution.MvcStubs)]);
-        solution = solution.ProjectIds.Aggregate(solution, (s, id) => s.AddMetadataReference(id, Quartz.Value));
+        solution = solution.ProjectIds.Aggregate(solution, (s, id) => s.AddMetadataReference(id, package));
         var analyzer = new ImpactAnalyzer(solution, SolutionLoader.Apply(solution, TestSolution.Root, [new FileVersion(path, after)]), TestSolution.Root, _ => false, 64, without);
         return await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
     }
