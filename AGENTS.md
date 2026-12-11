@@ -179,7 +179,8 @@ Order of work:
      members, whatever method holds them (a `ServiceCollectionExtensions` helper, `Startup.ConfigureServices`). A new
      service's registration then reaches only the new code that calls it. A removed registration whose type is gone
      adds nothing (its callers changed too). A call to one of the solution's registration helpers counts as the
-     registrations it makes, when every statement of the helper is one (recursively), and a helper added or removed
+     registrations it makes, when every statement of the helper is one (recursively, within the project: another
+     project's helper is in another compilation, and following it crashed 14 benchmark PRs), and a helper added or removed
      whole starts from its services; a removed call whose helper is gone adds nothing, since the helper's removal is
      traced itself (#7534 renamed a helper, #7676 removed one; 2026-12-11). Any other statement (options, a named
      `HttpClient`, middleware, a framework service) traces the method as before: host-wide, since what it changes

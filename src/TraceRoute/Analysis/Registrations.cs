@@ -45,7 +45,7 @@ public static partial class Registrations
     /// <summary>
     /// The services a call to one of the solution's registration helpers registers (<c>services.AddOrganizationServices()</c>):
     /// every statement of the helper is a registration or a call to another such helper (a final <c>return services;</c>
-    /// aside). Null otherwise. A helper the call no longer binds to (a removed statement's, bound in the new code) registers
+    /// aside), in the same project (another project's is in another compilation). Null otherwise. A helper the call no longer binds to (a removed statement's, bound in the new code) registers
     /// nothing here: its removal is a change of its own.
     /// </summary>
     static List<ITypeSymbol>? HelperServices(InvocationExpressionSyntax call, SemanticModel model, HashSet<ISymbol> helpers)
@@ -56,7 +56,8 @@ public static partial class Registrations
             return [];
         }
         if (symbol is not IMethodSymbol method || !helpers.Add((method.ReducedFrom ?? method).OriginalDefinition)
-            || method.DeclaringSyntaxReferences is not [var reference] || reference.GetSyntax() is not MethodDeclarationSyntax { Body: { } body })
+            || method.DeclaringSyntaxReferences is not [var reference] || !model.Compilation.ContainsSyntaxTree(reference.SyntaxTree)
+            || reference.GetSyntax() is not MethodDeclarationSyntax { Body: { } body })
         {
             return null;
         }
