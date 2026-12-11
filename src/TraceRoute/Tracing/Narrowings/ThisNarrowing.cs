@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using TraceRoute.Analysis;
 
 namespace TraceRoute.Tracing.Narrowings;
@@ -17,7 +18,10 @@ public sealed class ThisNarrowing : NarrowingMethodology
         var caller = step.Caller.Symbol;
         if (step.From.As is not { } walked)
         {
-            step.Settle([new(caller, caller.ContainingType)]);
+            // No type yet (the changed member itself): its own code runs on its own type, so an override S.M keeps S.
+            // Taking the caller's type instead reached every token's Protect from one token's TokenIsValid (#9022).
+            var own = step.From.Symbol is { IsStatic: false } and not INamedTypeSymbol ? step.From.Symbol.ContainingType : null;
+            step.Settle([new(caller, own is not null && caller.ContainingType is { } called && Symbols.IsBase(called, own) ? own : caller.ContainingType)]);
             return;
         }
         if (caller.ContainingType is { } type && step.CanBe(type))

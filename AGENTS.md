@@ -263,7 +263,11 @@ Order of work:
        its route (2026-12-11; 90 of 99 Razor host-wide entries on the tuning set were links).
    - **Receivers** (`Tracing/WalkNode`, `ThisNarrowing`, `ReceiverNarrowing`): each step remembers the type the code runs as. Walking up from an override
      `S.M` through a call on `this` in a base type keeps `S`, and then only calls on receivers that can be an `S`
-     count. That removed #9022's 29 false routes. Unknown receivers (initializers, patterns) never narrow. "Can be"
+     count. That removed #9022's 29 false routes. When the walk has no type yet (a changed member, or one reached as a
+     constructor's caller), `S` is the walked member's own type when it derives from the caller's (2026-12-11): taking the
+     caller's type (`ExpiringTokenable`) made one token's `TokenIsValid` reach every token factory's `Protect` once
+     `TypeParameterNarrowing` constructed it for that type's subtypes (#9022, #8780, #8666, #7500: 30-40 false routes each,
+     now 2-7). Unknown receivers (initializers, patterns) never narrow. "Can be"
      is closed-world for a type declared in the solution (`ClosedWorldNarrowing`): its subclasses and
      implementations are all in the solution, so a receiver counts only when one of them is a receiver's subtype.
      (#8349: `ApplicationCacheHostedService.Dispose` reached 108 routes through `IAmazonSimpleEmailService.Dispose`.)

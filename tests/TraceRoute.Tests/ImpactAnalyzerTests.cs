@@ -1816,6 +1816,41 @@ public class ImpactAnalyzerTests
         Assert.Equal(["GET /any", "GET /email", "GET /expiring"], RoutesOf(report));
     }
 
+    /// <summary>
+    /// #9022: a token's changed constructor reaches its members without a known type; through <c>Valid</c>, read on
+    /// <c>this</c> by the serializer in <c>ToToken</c>, only the factory of that token protects it, not every token's.
+    /// </summary>
+    [Fact]
+    public async Task ChangedTokenConstructor_ReachesOnlyItsOwnFactory_ThroughThisCallsInItsBases()
+    {
+        const string before = """
+            namespace Core;
+            public abstract class Tokenable { public string ToToken() => System.Text.Json.JsonSerializer.Serialize(this); }
+            public abstract class ExpiringTokenable : Tokenable { public bool Valid => TokenIsValid(); protected abstract bool TokenIsValid(); }
+            public class InviteToken : ExpiringTokenable { protected override bool TokenIsValid() => true; }
+            public class EmailToken : ExpiringTokenable
+            {
+                public EmailToken() { Email = "a"; }
+                public string Email { get; set; }
+                protected override bool TokenIsValid() => Email != "";
+            }
+            public class Factory<T> where T : Tokenable { public string Protect(T data) => data.ToToken(); }
+            public static class Checks { public static bool Usable(ExpiringTokenable token) => token.Valid; } // code reads Valid too
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("Email = \"a\";", "Email = \"b\".Trim();"), ("Api", "Api/C.cs", """
+            using Core;
+            using Microsoft.AspNetCore.Mvc;
+            public class TokensController : ControllerBase
+            {
+                [HttpGet("invite")] public string Invite(Factory<InviteToken> factory) => factory.Protect(new InviteToken());
+                [HttpGet("email")] public string Email(Factory<EmailToken> factory) => factory.Protect(new EmailToken());
+            }
+            """));
+
+        Assert.Equal(["GET /email"], RoutesOf(report));
+    }
+
     const string Services = """
         using Microsoft.Extensions.DependencyInjection;
         namespace Core;
