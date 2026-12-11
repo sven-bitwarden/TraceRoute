@@ -342,9 +342,12 @@ binaries' `main`, `untraced`, `ignored`).
   route on a methodology, and credit a found one.
 - **Each rule of the trace is a methodology class** (2026-12-10, `Tracing/`, the user's design). Four kinds, each
   with `ShouldRun`/`Run` and an `Id` (the class name without `Seed`/`Step`/`Site`), a `Description`, and
-  `Dependencies` on methodologies of its own kind. `Tracing/Methodologies` lists them all (adding one is a class and a
-  line there), orders each kind by its dependencies, rejects cycles and cross-kind dependencies, and gives each its
-  `Index`, which is also its bit in `Rules` (64 at most).
+  `Dependencies`: the methodologies of its kind whose *results it reads* (only steps have any). Precedence, which seed
+  or site decides first and the order narrowings run in, is the order `Tracing/Methodologies` lists them in, not a
+  dependency (2026-12-10: the old "runs after" dependencies on seeds and sites only restated the list).
+  `Tracing/Methodologies` lists them all (adding one is a class and a line there), orders steps in tiers by their
+  dependencies, rejects cycles and cross-kind dependencies, and gives each its `Index`, which is also its bit in
+  `Rules` (64 at most; 53 with the SDK's).
   - **Seeds** (`ImpactAnalyzer.SeedAsync`): per change, in order; the first whose `RunAsync` returns a `SeedResult`
     (starts, ignored, or not traced) decides. The C# ones (`MemberSeed`) form one precedence chain:
     `ConstructorDependencies` → `EfConfiguration` → `ServiceRegistration` → `ControllerDeclaration` →
@@ -365,7 +368,15 @@ binaries' `main`, `untraced`, `ignored`).
     a node's steps (`ParameterNarrowing`'s argument check).
   - `--without` drops a step or site methodology's steps *after* the callers are computed, so the fallbacks that wait
     for "nothing found" still see what it found (switching one off measures its edges, not a different cascade).
-  - `MethodologyTimings` times every run; the progress log ends with time, runs and finds per methodology. Times
+  - **`--show-filtered-out`** (2026-12-10, the user's design): precise about what the narrowings remove. A second,
+    wider walk keeps the steps a narrowing would drop, tagged with it (`Step.FilteredOutBy`, set by
+    `StepCandidate.FilterOut`), and goes on from them; the normal walk is untouched, so the selection is the same by
+    construction. A filtered step adds its narrowing to `needs`/`uses` like any methodology. Routes and entry points
+    only the wider walk reaches go in the JSON's `filteredOut` section with `filteredOutBy`: the narrowings every path
+    needs, else those any path uses. When `ClosedWorld` is on and the open-world check would let the type through, the
+    blame goes to `ClosedWorld`, not the narrowing that saw the empty runtime-type list. `score.py` counts, per
+    narrowing, the expected routes it cut (recall it costs) and the false ones it removed. It costs a second walk.
+  - `MethodologyTimings` times every run; the progress log ends with time, runs and finds (removals, for narrowings) per methodology. Times
     overlap (the walk is concurrent and caches are shared): it's time spent inside, not time added.
 - **No MSBuildLocator.** Roslyn 5.x's `MSBuildWorkspace` runs an out-of-proc BuildHost. Loading the server's
   `.slnx` works without it.
@@ -394,10 +405,23 @@ binaries' `main`, `untraced`, `ignored`).
   (`BuildProjectReferences=false`, analyzer switches, `RestoreUseStaticGraphEvaluation`: all within noise).
 - **The MSBuild load is cached** (`ProjectCache`, 2026-12-10) under `~/.cache/trace-route/solutions/`. Each project's
   options, references and document paths are rebuilt into an `AdhocWorkspace`. The key covers the project, props,
-  targets, sln, lock and SDK files (by blob id), the C# file list, uncommitted project edits, and the tool and runtime
+  targets, sln, lock and SDK files (by blob id), uncommitted project edits, the solution path, and the tool and runtime
   versions. Text always comes from disk. Documents that don't exist at save time are dropped (the server's `RustSdk`
   compiles a `NativeMethods.g.cs` that only its Rust build writes). Without that, the cache never hit. On #8834 a hit
   took 13 s down to 6.6 s, with byte-identical JSON. `--no-cache` bypasses it.
+  - **Format 3: C# files come and go without a miss** (2026-12-10). The key used to include the C# file list, so every
+    PR that added or deleted a file missed: 0 of 250 benchmark PRs hit. Now, on load, a deleted source leaves its
+    project, and an added one joins every project whose folder globs it (under the folder, not `bin/`, `obj/` or a
+    hidden folder; checked-in generated code still left out). A project that leaves out a C# file under its folder
+    (`Compile Remove`, default items off) keeps it in `Excluded`; a file added to such a project is a miss, since it
+    might be left out too. Files from outside the folder say nothing: every host project compiles the server SDK
+    package's `HostBuilderExtensions.cs`, and counting those made every host project a miss.
+  - Sources are listed under `git rev-parse --show-toplevel`, symlinks resolved like the solution's paths. From the
+    path given (macOS's `/tmp` is `/private/tmp`) no added file matched a project and hits silently left them out: 27 of
+    250 PRs lost routes until the benchmark diff caught it. Compare JSON against a no-cache run after touching this.
+  - Benchmark (JOBS=4, empty cache at start): 36 of 250 tuning PRs and 29 of 50 holdout PRs hit, at a median 4-5 s
+    against 13-14 s for a miss; output identical. Tuning PRs span more project-file changes, and each `-jobN` clone
+    has its own solution path, so its own cache.
 - **Unknown lines are plain `Class.Method`** (the user's spec). The text cuts "stops at" lists at five names; the
   `Impact` and the JSON keep them all. Change kinds, Unknown reasons ("nothing calls it: X, Y",
   "not traced: ...") and the "Dead ends" section only appear with `-v`.

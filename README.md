@@ -119,7 +119,8 @@ picking which endpoints' e2e tests to run, so it never drops what it can't accou
   "endpoints": [
     { "host": "Api", "verb": "PUT", "template": "/organizations/{orgId}/users/{id}/restore",
       "actions": ["OrganizationUsersController.RestoreAsync"],
-      "changes": ["RestoreOrganizationUserCommand.RepositoryRestoreUserAsync"] }
+      "changes": ["RestoreOrganizationUserCommand.RepositoryRestoreUserAsync"],
+      "needs": ["ChangedMember", "Call"], "uses": ["ChangedMember", "Call", "Dispatch"] }
   ],
   "hosts": [
     { "host": "Admin", "kind": "startup", "name": "Startup.ConfigureServices", "changes": ["..."] }
@@ -138,7 +139,9 @@ picking which endpoints' e2e tests to run, so it never drops what it can't accou
 }
 ```
 
-- **`endpoints`**: run these endpoints' tests.
+- **`endpoints`**: run these endpoints' tests. `needs` lists the rules of the trace every path to it takes (without
+  one, it isn't found) and `uses` those any path takes, so a wrong route can be blamed on a rule and `--without` can
+  measure it. Entry points carry them too.
 - **`hosts`**: changes that affect every request to a host (startup code, and files that aren't code in a project
   the host includes: project and lock files, settings, views), so the host's whole suite applies.
 - **`entryPoints`**: other entry points that reach a change: jobs, hosted services, IdentityServer, SignalR hubs, and
@@ -151,6 +154,9 @@ picking which endpoints' e2e tests to run, so it never drops what it can't accou
 - **`ignored`**: where traces ended in code that can't run in production, with why: methods nothing calls (dead or
   test-only code), static fields nothing reads, types nothing names and reflection can't find, EF migrations, SQL
   objects no C# names, documentation, repository tooling, test files. Not gaps; listed so a reviewer can check the call.
+- **`filteredOut`**, only with `--show-filtered-out`: the endpoints and entry points the narrowings removed (the rules
+  that drop a call when the object it's made on can't be the changed type), each with `filteredOutBy`. Not part of the
+  selection; for judging the narrowings.
 
 A run that fails exits non-zero and its JSON shouldn't be trusted. Exit 0 with `endpoints`, `hosts`, `entryPoints`
 and `untraced` all empty is a claim that no endpoint can be affected.
@@ -170,9 +176,11 @@ Progress, timings and notes (skipped files, ignored test changes) go to stderr, 
 | `--sdk <dir>` | also list the SDK exports (an sdk-internal checkout) that call the routes found |
 | `--routes <file>` | in an SDK repo: trace these server routes instead of a change (TraceRoute's JSON, or `VERB /template  [Host]` lines; `-` for stdin) |
 | `--no-cache` | load the solution with MSBuild even when a cached load matches |
+| `--without <rules>` | switch rules of the trace off (comma-separated ids, as in `needs`), to measure what they add |
+| `--show-filtered-out` | also list, under `filteredOut`, what the narrowings removed and which removed it |
 
 **Caches** live in `~/.cache/trace-route` (`$TRACE_ROUTE_CACHE`): what MSBuild said about each project, keyed by the
-repo's project files and its list of C# files (a hit skips MSBuild's 7-8 s), and rust-analyzer's index of each SDK
+repo's project files; C# files added or deleted since are applied (a hit skips MSBuild's 7-8 s), and rust-analyzer's index of each SDK
 commit traced (a miss takes 1-3 minutes). Delete the folder to start over.
 
 The solution should be restored (`dotnet restore`) so that types resolve. Test projects, Aspire app hosts, and checked-in generated code (files marked
