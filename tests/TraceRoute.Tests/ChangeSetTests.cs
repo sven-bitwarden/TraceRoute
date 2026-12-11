@@ -93,6 +93,7 @@ public sealed class ChangeSetTests : IDisposable
     [InlineData("docs/notes.txt", "documentation")]
     [InlineData(".github/workflows/build.yml", "repository tooling")]
     [InlineData(".github/CODEOWNERS", "repository tooling")]
+    [InlineData("dev/secrets.json.example", "an example for developers to copy")]
     [InlineData(".claude/skills/data/evals.json", "repository tooling")]
     [InlineData(".gitignore", "repository tooling")]
     [InlineData("test/Api.Test/packages.lock.json", "test code")]

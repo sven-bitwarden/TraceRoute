@@ -161,6 +161,7 @@ public sealed record ChangeSet(
         ".md" or ".txt" => "documentation",
         ".sln" or ".slnx" => "solution file",
         ".mjml" => "mail template source (the .hbs built from it ships)",
+        ".example" or ".sample" => "an example for developers to copy",
         _ when path.StartsWith('.') || System.IO.Path.GetFileName(path) == "CODEOWNERS" => "repository tooling",
         _ when ProjectFilter.InTestFolder(path) => "test code",
         _ => null,

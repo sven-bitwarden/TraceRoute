@@ -1383,6 +1383,10 @@ public class ImpactAnalyzerTests
                 SqlChange("Sql/dbo/Tables/Item.sql", table, table.Replace("INT", "BIGINT")),
                 SqlChange("util/Migrator/DbScripts/2026-12-09_00_FixItems.sql", null, "UPDATE [dbo].[Item] SET [Id] = 1"),
                 SqlChange("util/Migrator/DbScripts/2026-12-09_01_Item.sql", null, $"IF 1 = 0 {table.Replace("CREATE", "ALTER")}"),
+                SqlChange("util/Migrator/DbScripts/2026-12-09_02_ItemIndex.sql", null, "IF 1 = 0 BEGIN CREATE NONCLUSTERED INDEX [IX_Item] ON [dbo].[Item] ([Id]) END"),
+                new FileChange("Sql/dbo/Stored Procedures/Item_Old.sql", null, "CREATE PROCEDURE [dbo].[Item_Old] AS SELECT 1", null),
+                SqlChange("util/Migrator/DbScripts/2026-12-09_03_DropOld.sql", null, "IF OBJECT_ID('[dbo].[Item_Old]') IS NOT NULL BEGIN DROP PROCEDURE [dbo].[Item_Old] END"),
+                SqlChange("util/Migrator/DbScripts/2026-12-09_04_DropDelete.sql", null, "DROP PROCEDURE IF EXISTS [dbo].[Item_Delete]"),
             ],
             ("Core", "Core/ItemRepository.cs", """
                 namespace Core;
@@ -1405,9 +1409,17 @@ public class ImpactAnalyzerTests
                 }
                 """));
 
-        Assert.Equal(["GET /items"], RoutesOf(report));
+        Assert.Equal(["DELETE /items", "GET /items"], RoutesOf(report));
         Assert.Equal(
-            ["2026-12-09_00_FixItems.sql: SQL that defines no procedure, function, view, table or type", "2026-12-09_01_Item.sql: mirrors a changed database-project script", "Item.sql: "],
+            [
+                "2026-12-09_00_FixItems.sql: SQL that defines no procedure, function, view, table or type",
+                "2026-12-09_01_Item.sql: mirrors a changed database-project script",
+                "2026-12-09_02_ItemIndex.sql: mirrors a changed database-project script",
+                "2026-12-09_03_DropOld.sql: mirrors a changed database-project script",
+                "2026-12-09_04_DropDelete.sql: ",
+                "Item_Old.sql: no C# names it or anything that uses it",
+                "Item.sql: ",
+            ],
             report.Impacts.Select(i => $"{i.Change.Display}: {i.Note}").Order());
     }
 

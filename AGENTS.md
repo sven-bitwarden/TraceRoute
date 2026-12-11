@@ -319,6 +319,10 @@ Order of work:
    - A **Migrator script** (a `.sql` file outside the database projects) that defines an object a changed
      database-project script in the same PR also defines only mirrors it: `ignored` as "mirrors a changed
      database-project script", and traced through the `src/Sql` change.
+     A script's objects include those it drops and the tables it adds or removes an index on (`SqlObjects.Changed`,
+     2026-12-11), so a Migrator `DROP PROCEDURE` of a procedure the PR deletes from `src/Sql`, or an index on a table
+     whose script changes, mirrors it too (#7400, #8879, #7732 widened on them). A drop nothing mirrors reaches the C#
+     that names the object.
 6. **`Endpoints/Controllers`**: finds actions and builds routes **by name, not symbol identity** (`ControllerBase`,
    `HttpPost`, `Route`...). That way it works with unresolved MVC types and with the test stubs. Handles controller
    plus action template combining, `~/` and `/` overrides, `[controller]`/`[action]`/`[area]` tokens, the `Async`
@@ -559,7 +563,8 @@ binaries' `main`, `untraced`, `ignored`).
   comparison uses assembly name plus documentation ID. A nullable annotation isn't part of it: a `Thing?`
   navigation property mentions `Thing`.
 - **Files that are neither C# nor SQL are traced by path** (`ProjectFileSeed`, `MailTemplateSeed`), after
-  `ChangeSet.NotShipped` drops what can't change the server: documentation, repository tooling (any path starting
+  `ChangeSet.NotShipped` drops what can't change the server: documentation, examples for developers to copy
+  (`dev/secrets.json.example`, `.env.example`: 3 tuning PRs widened on them), repository tooling (any path starting
   with `.`: `.github/`, `.claude/`, `.gitignore`), anything under `test/`, the solution file, and `.mjml` mail sources
   (the `.hbs` built from them ships). A `.hbs` mail template reaches the code that names it, a string
   (`"AdminConsole.OrganizationInvite.XView"`, `"Layouts.Full.html"`) or a view model of its name (the `IMailer`

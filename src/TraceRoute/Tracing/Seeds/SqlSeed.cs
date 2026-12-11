@@ -18,7 +18,7 @@ public sealed class SqlSeed : SeedMethodology
     {
         var file = change.FileChange!;
         var mirrored = change.Files.InDatabaseProject(file.Path) ? new HashSet<string>() : change.Files.Mirrored;
-        var defined = SqlObjects.Defined(file.NewText).Union(SqlObjects.Defined(file.OldText), StringComparer.OrdinalIgnoreCase).ToList();
+        var defined = SqlObjects.Changed(file.NewText).Union(SqlObjects.Changed(file.OldText), StringComparer.OrdinalIgnoreCase).ToList();
         if (defined.Count == 0)
         {
             return NotTraced("SQL that defines no procedure, function, view, table or type");

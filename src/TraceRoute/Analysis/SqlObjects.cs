@@ -25,6 +25,14 @@ public static partial class SqlObjects
         script is null ? [] : Definition().Matches(WithoutComments(script)).Select(m => m.Groups["name"].Value).Distinct(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The objects a script changes: those it creates or alters (<see cref="Defined"/>), drops, or adds or removes
+    /// an index on. A Migrator script that drops a procedure the database project deletes, or indexes a table whose
+    /// script changes too, only mirrors that change (#7400, #8879, #7732).
+    /// </summary>
+    public static IEnumerable<string> Changed(string? script) =>
+        script is null ? [] : Defined(script).Concat(Touch().Matches(WithoutComments(script)).Select(m => m.Groups["name"].Value)).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The objects a script's change affects: <paramref name="names"/>, the ones it defines, and every object that uses
     /// them, transitively (the views over a changed view, the procedures that read it). A table or view change that only
     /// adds <paramref name="columns"/> (see <see cref="AddedColumns"/>) reaches less: the scripts that use it and name a
@@ -102,6 +110,9 @@ public static partial class SqlObjects
         static List<string> Batches(string text) =>
             [.. Go().Split(WithoutComments(text)).Select(b => Whitespace().Replace(b, " ").Trim()).Where(b => b.Length > 0)];
     }
+
+    [GeneratedRegex(@"\bDROP\s+(?:PROCEDURE|PROC|FUNCTION|VIEW|TABLE|TYPE)\s+(?:IF\s+EXISTS\s+)?(?:\[?\w+\]?\.)?\[?(?<name>\w+)\]?|\bINDEX\s+\[?\w+\]?\s+ON\s+(?:\[?\w+\]?\.)?\[?(?<name>\w+)\]?", RegexOptions.IgnoreCase)]
+    private static partial Regex Touch();
 
     [GeneratedRegex(@"^CREATE\s+(?:NONCLUSTERED\s+)?INDEX\s", RegexOptions.IgnoreCase)]
     private static partial Regex Index();
