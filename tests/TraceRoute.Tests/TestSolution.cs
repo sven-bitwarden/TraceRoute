@@ -23,7 +23,7 @@ public static class TestSolution
         public sealed class HttpPatchAttribute : System.Attribute { public HttpPatchAttribute() { } public HttpPatchAttribute(string template) { } }
         """;
 
-    static readonly MetadataReference[] FrameworkReferences =
+    internal static readonly MetadataReference[] FrameworkReferences =
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)

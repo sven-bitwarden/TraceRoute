@@ -61,6 +61,10 @@ public sealed class CallerGraph(
 
     public Hosts Hosts { get; } = new(solution);
 
+    /// <summary>The framework's own calls, read from its IL (see <see cref="Analysis.FrameworkIl"/>).</summary>
+    public FrameworkIl FrameworkIl => field ??= new(solution.Projects.SelectMany(p => p.MetadataReferences).OfType<PortableExecutableReference>()
+        .Select(r => r.FilePath).OfType<string>().Distinct());
+
     public Serializers Serializers => field ??= new(References);
 
     public MethodologyTimings Timings { get; } = timings ?? new();

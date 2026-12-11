@@ -117,7 +117,7 @@ Order of work:
      declare. Usages are the attribute's constructor references inside `[...]`, including derived attributes', so
      `[BindOrganization]` counts for `BindOrganizationAttribute` (#8933). A change to an attribute's own declaration
      starts from those decorated members.
-   - **Implicit callers**, for code that runs without a call by name (`Tracing/Steps`: `ConstructorStep`, `StaticConstructorStep`, `FrameworkCallbackStep`, `ReflectionStep`, `SerializerStep`, `ControllerStep`, `FrameworkArgumentStep`):
+   - **Implicit callers**, for code that runs without a call by name (`Tracing/Steps`: `ConstructorStep`, `StaticConstructorStep`, `FrameworkIlStep`, `FrameworkCallbackStep`, `ReflectionStep`, `SerializerStep`, `ControllerStep`, `FrameworkArgumentStep`):
      - A constructor's callers are also its type's instance members: a constructor with logic runs for every use of
        the object. A controller's constructor reaches its actions. A static constructor's are all the type's members
        (#8137's `AssemblyHelpers`).
@@ -134,6 +134,30 @@ Order of work:
        `ShouldSerializeX` and minimal-API binding's static `TryParse`/`BindAsync`, only when they bind their own type
        (an `out` parameter or return of it): `AccessAuditEventKindNames.TryParse(name, out AccessAuditEventKind)` is
        a helper, and treating it as binding made its static class a dead end (#8507, #8685, #8956).
+     - Except a method that overrides or implements one of ASP.NET Core Identity's (`FrameworkIlStep`, 2026-12-11):
+       Identity's IL says where it's called. `Analysis/FrameworkIl` reads the *implementation* assemblies
+       (System.Reflection.Metadata; a reference-pack path `packs/X.Ref/<v>/ref/<tfm>/F.dll` maps to
+       `shared/X/<v>/F.dll`; .NET's own libraries are left out) and walks up from the framework member through its
+       callers (`call`, `callvirt`, `newobj`, `ldftn`) and what each caller overrides or implements. Members key by type
+       metadata name and method name (overloads merged: more callers, never fewer); async state machines, lambdas and
+       local functions count as their method. The member's callers are the solution's calls to every public method on
+       the way, including the solution interface members a solution type implements by inheriting one
+       (`IUserService.GenerateTwoFactorTokenAsync`, which `UserService : UserManager<User>` inherits). It decides
+       nothing, so `FrameworkCallbackStep` keeps the type as the caller (registration → startup), when the walk
+       leaves what's indexed (a supertype outside the index that declares the name: `IDisposable.Dispose`), passes 2,000
+       methods, or ends at a method nothing calls that something else might run: internal, a constructor (DI), or a
+       convention name (`Invoke`, `InvokeAsync`, `Configure`, `ConfigureServices`). A public method that nothing calls is
+       treated as not running. Only for Identity's assemblies (`Microsoft.Extensions.Identity.*`,
+       `Microsoft.AspNetCore.Identity*`) and ordinary methods without runtime attributes. Each assembly is indexed only
+       once a walk reaches an assembly it references (its reference table is read first), and closures are cached per
+       member. Benchmark: Api's whole suite went on 10 fewer tuning PRs; #8510's expected routes went from 12 of 32 to
+       all 32, since Identity's 2FA routes were only found through the host-wide entry before. Expected routes didn't
+       drop on any PR. False routes went up by 320, the real callers of the Identity methods that run it (for
+       example `UserService.GenerateTwoFactorTokenAsync`). A path through Razor appears too (#8525: Admin's
+       `LoginController.Index`, which Razor reaches only through a link). Cost: up to 2 s inside the step per PR.
+       Authorization handlers aren't worth the same treatment: `DefaultAuthorizationService` runs every handler from
+       `AuthorizationMiddleware.Invoke`, and which one acts depends on the requirement type at run time, which IL can't
+       show (2026-12-11: 8 of 86 host-wide tuning PRs have a handler path, 1 only that).
      - So does an instance property, field or event that no code uses: reflection reads it (model binding,
        serialization, configuration binding, Handlebars).
      - A public property that code *does* use is also read where its type is serialized (`Serializers`, 2026-12-10):
@@ -397,7 +421,7 @@ binaries' `main`, `untraced`, `ignored`).
   dependency (2026-12-10: the old "runs after" dependencies on seeds and sites only restated the list).
   `Tracing/Methodologies` lists them all (adding one is a class and a line there), orders steps in tiers by their
   dependencies, rejects cycles and cross-kind dependencies, and gives each its `Index`, which is also its bit in
-  `Rules` (64 at most; 53 with the SDK's).
+  `Rules` (64 at most; 55 with the SDK's).
   - **Seeds** (`ImpactAnalyzer.SeedAsync`): per change, in order; the first whose `RunAsync` returns a `SeedResult`
     (starts, ignored, or not traced) decides. The C# ones (`MemberSeed`) form one precedence chain:
     `ConstructorDependencies` → `EfConfiguration` → `ServiceRegistration` → `ControllerDeclaration` →
@@ -616,7 +640,7 @@ Tried and not worth it, or not possible:
   code already has a property for reaches every reader (#8647: 41 misses), framework generic bases' type arguments
   (handlers nothing names), `using` changes rebinding names, interfaces added to a declaration, and dropping source
   generators (-17% time). Left: #8108's `User.UserKeyId` (232 false: a property no code reads reaches every `User`
-  origin) and framework-internal paths (Identity's `UserManager`), which host-wide entries cover.
+  origin) and framework-internal paths (Identity's `UserManager`, read from its IL since 2026-12-11: `FrameworkIlStep`), which host-wide entries cover.
 
 - **Widening on all 100** (32 PRs to 0, routes unchanged at 1823/49, false 1682 to 1640): every untraced change
   was looked at. Dead types (unused requests and requirements) are ignored, scanned types come from the scanning
