@@ -1980,6 +1980,31 @@ public class ImpactAnalyzerTests
     }
 
     /// <summary>PAM's endpoints: a handler lambda is its route, after its groups' prefixes, in the host that maps them.</summary>
+    /// <summary>#8806: each handler lambda of a mapper is its own walk node, though every lambda displays alike.</summary>
+    [Fact]
+    public async Task MinimalApiHandlerLambdas_ThroughHandlersOfOneClass_AreEachTheirRoute()
+    {
+        const string before = """
+            namespace Core;
+            public static class Rules { public static int Count() => 1; }
+            public class Handler { public int A() => Rules.Count(); public int B() => Rules.Count(); public int C() => 0; }
+            public interface IEndpointRouteBuilder { void MapGet(string template, System.Delegate handler); }
+            public static class Endpoints
+            {
+                public static void Map(this IEndpointRouteBuilder app)
+                {
+                    app.MapGet("/a", (Handler h) => h.A());
+                    app.MapGet("/b", (Handler h) => h.B());
+                    app.MapGet("/c", (Handler h) => h.C());
+                }
+            }
+            """;
+        var report = await AnalyzeChangeAsync(before, before.Replace("Count() => 1;", "Count() => 2;"),
+            ("Api", "Api/Startup.cs", "using Core; public class Startup { public void Configure(IEndpointRouteBuilder app) => app.Map(); }"));
+
+        Assert.Equal(["GET /a", "GET /b"], RoutesOf(report));
+    }
+
     [Fact]
     public async Task MinimalApiHandlerLambda_IsItsRoute_WithTheGroupPrefixes_InTheMappingHost()
     {

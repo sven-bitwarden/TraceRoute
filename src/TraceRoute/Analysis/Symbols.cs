@@ -147,6 +147,9 @@ public static class Symbols
 /// </summary>
 public sealed class SymbolIdentity : IEqualityComparer<ISymbol>
 {
+    static string Where(ISymbol symbol) =>
+        symbol.Locations.FirstOrDefault(l => l.IsInSource) is { } location ? $"@{location.SourceTree?.FilePath}:{location.SourceSpan.Start}" : "";
+
     public static readonly SymbolIdentity Instance = new();
 
     public bool Equals(ISymbol? x, ISymbol? y) => ReferenceEquals(x, y) || (x is not null && y is not null && Key(x) == Key(y));
@@ -155,12 +158,14 @@ public sealed class SymbolIdentity : IEqualityComparer<ISymbol>
 
     /// <remarks>
     /// A constructed member (<c>Repository&lt;Widget&gt;.UpsertAsync</c>) keeps its type arguments apart from its
-    /// definition's. A nullable annotation doesn't: <c>Widget?</c> is <c>Widget</c>.
+    /// definition's. A nullable annotation doesn't: <c>Widget?</c> is <c>Widget</c>. A lambda or local function, whose
+    /// documentation ID is only its type's (<c>M:E.</c>), is told apart by where it's declared: three handler
+    /// lambdas of one minimal-API mapper were one walk node, and #8806 lost the route of one.
     /// </remarks>
     public static string Key(ISymbol symbol)
     {
         symbol = symbol is ITypeSymbol { NullableAnnotation: NullableAnnotation.Annotated } type ? type.WithNullableAnnotation(NullableAnnotation.None) : symbol;
-        return $"{symbol.ContainingAssembly?.Name}|{symbol.OriginalDefinition.GetDocumentationCommentId() ?? symbol.OriginalDefinition.ToDisplayString()}"
+        return $"{symbol.ContainingAssembly?.Name}|{(symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction } ? null : symbol.OriginalDefinition.GetDocumentationCommentId()) ?? symbol.OriginalDefinition.ToDisplayString() + Where(symbol.OriginalDefinition)}"
                + (symbol.IsDefinition ? "" : $"|{symbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat.WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.None))}");
     }
 }
