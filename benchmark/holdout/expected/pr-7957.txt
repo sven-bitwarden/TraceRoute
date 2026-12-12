@@ -1,4 +1,5 @@
 # confidence: medium — very wide SQL/entity fan-out; callers enumerated with a receiver-aware caller walk at the commit (git grep based) plus manual handling of dispatch the walk can't see (policy event handlers, discount filters, IdentityServer, hosted services, scenes); some over-/under-reach likely at the edges
+# changed 2026-12-11: GET /Organizations/Edit and /Organizations/View [Admin] renamed to ANY (the actions have no verb attribute); removed web-push-auth POST/PUT (they call the SaveAsync overload that takes the org ids, which reads no org users) and billing preview plan-change/update (their Run overloads don't call the discount service); prompted by TraceRoute's output: yes
 # Changed members: OrganizationUser.AccessPam (new entity property, so every Dapper Create/Replace now passes @AccessPam / JSON AccessPam to the changed sprocs);
 #   OrganizationUserOrganizationDetails.AccessPam, OrganizationUserUserDetails.AccessPam (new; filled by the changed views / EF view queries);
 #   IOrganizationUserRepository.GetOccupiedPamSeatCountByOrganizationIdAsync (new, Dapper + EF + new sproc + EF query): no production callers at <sha> (dead code);
@@ -15,9 +16,9 @@
 # Routes (via SQL; each annotated with its call chain, action first)
 GET /Account/ExternalCallback  [Sso]  # ExternalCallback -> CreateUserAndOrgUserConditionallyAsync
 POST /Organizations/DeleteInitiation  [Admin]  # DeleteInitiation -> InitiateDeleteAsync
-GET /Organizations/Edit  [Admin]  # Edit
+ANY /Organizations/Edit  [Admin]  # Edit
 POST /Organizations/Edit  [Admin]  # Edit
-GET /Organizations/View  [Admin]  # View
+ANY /Organizations/View  [Admin]  # View
 POST /Providers/CreateOrganization  [Admin]  # CreateOrganization -> SignUpResellerClientAsync -> CreateAndInviteOwnerAsync
 POST /Tools/PromoteAdmin  [Admin]  # PromoteAdmin
 GET /account/billing/vnext/discounts  [Api]  # GetApplicableDiscountsAsync -> Run -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
@@ -39,15 +40,11 @@ PUT /accounts/update-temp-password  [Api]  # PutUpdateTempPasswordAsync -> Repla
 POST /auth-requests  [Api]  # Post -> CreateAuthRequestAsync -> NotifyAdminsOfDeviceApprovalRequestAsync -> GetAdminAndAccountRecoveryEmailsAsync
 POST /auth-requests/admin-request  [Api]  # PostAdminRequest -> CreateAuthRequestAsync -> NotifyAdminsOfDeviceApprovalRequestAsync -> GetAdminAndAccountRecoveryEmailsAsync
 POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]  # PreviewOrganizationSubscriptionPurchaseTaxAsync -> Run -> ValidateDiscountEligibilityForUserAsync -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
-POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]  # PreviewOrganizationSubscriptionPlanChangeTaxAsync -> Run -> ValidateDiscountEligibilityForUserAsync -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
-PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]  # PreviewOrganizationSubscriptionUpdateTaxAsync -> Run -> ValidateDiscountEligibilityForUserAsync -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
 POST /billing/preview-invoice/premium/subscriptions/purchase  [Api]  # PreviewPremiumSubscriptionPurchaseTaxAsync -> Run -> ValidateDiscountEligibilityForUserAsync -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
 POST /collect  [Events]  # Post -> LogUserEventAsync -> OrganizationMembershipAsync
 POST /devices  [Api]  # Post -> SaveAsync
 POST /devices/identifier/{identifier}/token  [Api]  # PostToken -> PutToken -> SaveAsync
 PUT /devices/identifier/{identifier}/token  [Api]  # PutToken -> SaveAsync
-POST /devices/identifier/{identifier}/web-push-auth  [Api]  # PostWebPushAuth -> PutWebPushAuth -> SaveAsync
-PUT /devices/identifier/{identifier}/web-push-auth  [Api]  # PutWebPushAuth -> SaveAsync
 POST /devices/{identifier}/keys  [Api]  # PostKeys -> PutKeys -> SaveAsync
 PUT /devices/{identifier}/keys  [Api]  # PutKeys -> SaveAsync
 POST /devices/{id}  [Api]  # PostPut -> Put -> SaveAsync

@@ -1,4 +1,5 @@
 # confidence: medium — the C# change is a new entity property (OrganizationPlanMigrationCohortAssignment.RenewalNotificationSentDate) plus a new, uncalled repository method; with the table column, the refreshed SELECT-* view and the changed _Create/_Update sprocs, every load or save of a cohort assignment changes, and those loads sit under a wide billing fan-out (UpdateOrganizationSubscriptionCommand, PriceIncreaseScheduler, org seat autoscale); medium because that fan-out is large and only statically reachable on most routes (the reads mostly run only for orgs with an active schedule or a cohort assignment)
+# changed 2026-12-11: GET /Organizations/Edit [Admin] renamed to ANY (the action has no verb attribute); prompted by TraceRoute's output: yes
 # Changed members: OrganizationPlanMigrationCohortAssignment.RenewalNotificationSentDate (new property; mapped by Dapper reads/writes and by the EF model);
 #   IOrganizationPlanMigrationCohortAssignmentRepository.GetSendInvoiceCandidatesInWindowAsync (new; Dapper + EF): no production callers (dead code)
 # SQL: OrganizationPlanMigrationCohortAssignment table (new column), _Create / _Update (new parameter), new _ReadManyByExpirationDateRange (only the dead method names it);
@@ -13,7 +14,7 @@ POST /stripe/recovery/events/process  [Billing]
 
 # Admin: OrganizationsController.Edit GET reads the assignment; Edit POST -> ResolveMigrationCohortAssignmentChangeAsync (Get) + CreateAsync/DeleteAsync,
 #   and on re-enable ISubscriberService.ResumeFromUnpaidCancellationAsync -> IPriceIncreaseScheduler.ScheduleForSubscription (conventional route, MapDefaultControllerRoute)
-GET /Organizations/Edit  [Admin]
+ANY /Organizations/Edit  [Admin]
 POST /Organizations/Edit  [Admin]
 # Admin: ProvidersController.Edit POST and UsersController.Edit POST -> ISubscriberService.ResumeFromUnpaidCancellationAsync -> ScheduleForSubscription
 POST /Providers/Edit  [Admin]
