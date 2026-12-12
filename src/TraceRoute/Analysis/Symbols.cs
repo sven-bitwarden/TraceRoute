@@ -124,6 +124,10 @@ public static class Symbols
         || type is INamedTypeSymbol { TypeArguments: var arguments } && arguments.Any(a => Mentions(a, argument))
         || type is IArrayTypeSymbol array && Mentions(array.ElementType, argument);
 
+    /// <summary>Whether the type derives from <c>System.Exception</c>: only <c>new</c> creates one, never DI or a serializer.</summary>
+    public static bool IsException(INamedTypeSymbol type) =>
+        SelfAndBases(type).Skip(1).Any(t => t is { Name: "Exception", ContainingNamespace.Name: "System", ContainingNamespace.ContainingNamespace.IsGlobalNamespace: true });
+
     public static IEnumerable<INamedTypeSymbol> SelfAndBases(INamedTypeSymbol type)
     {
         for (var t = type; t is not null; t = t.BaseType)

@@ -458,6 +458,50 @@ public sealed partial class References(Solution solution, IReadOnlySet<string> n
         return sites;
     }
 
+    /// <summary>
+    /// The members whose string literals name <paramref name="name"/> as a whole or as a dotted segment: a mail template
+    /// (<c>"OrganizationUserConfirmed"</c>, <c>"AdminConsole.OrganizationInvite"</c>, <c>"Layouts.Full.html"</c>).
+    /// </summary>
+    public async Task<IReadOnlyList<ISymbol>> NamedAsTextAsync(string name, CancellationToken ct)
+    {
+        var users = new ConcurrentBag<ISymbol>();
+        await Parallel.ForEachAsync(solution.Projects.SelectMany(p => p.Documents), ct, async (document, ct) =>
+        {
+            if (!(await document.GetTextAsync(ct)).ToString().Contains(name, StringComparison.Ordinal))
+            {
+                return;
+            }
+            var model = (await document.GetSemanticModelAsync(ct))!;
+            foreach (var token in (await document.GetSyntaxRootAsync(ct))!.DescendantTokens().Where(t => IsText(t) && t.ValueText.Split('.').Contains(name)))
+            {
+                foreach (var user in await CallersAtAsync(model, token.SpanStart, ct))
+                {
+                    users.Add(user);
+                }
+            }
+        });
+        return [.. users.Distinct(SymbolIdentity.Instance).OrderBy(u => u.ToDisplayString(), StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// Where code takes an assembly from a type of it (<c>typeof(Program).Assembly</c>, <c>typeof(X).GetTypeInfo().Assembly</c>)
+    /// to scan it: <c>BenchmarkSwitcher.FromAssembly</c>, <c>ApplyConfigurationsFromAssembly</c>.
+    /// </summary>
+    public async Task<IReadOnlyList<(Document Document, int Position)>> AssemblyTakenAsync(IAssemblySymbol assembly, CancellationToken ct)
+    {
+        var sites = new List<(Document, int)>();
+        foreach (var document in (await _identifiers.Value)["Assembly"].Select(solution.GetDocument).OfType<Document>())
+        {
+            var model = (await document.GetSemanticModelAsync(ct))!;
+            sites.AddRange((await document.GetSyntaxRootAsync(ct))!.DescendantNodes().OfType<MemberAccessExpressionSyntax>()
+                .Where(access => access.Name.Identifier.ValueText == "Assembly"
+                                 && access.Expression.DescendantNodesAndSelf().OfType<TypeOfExpressionSyntax>().FirstOrDefault() is { } typeOf
+                                 && model.GetTypeInfo(typeOf.Type, ct).Type?.ContainingAssembly?.Name == assembly.Name)
+                .Select(access => (document, access.SpanStart)));
+        }
+        return sites;
+    }
+
     /// <summary>A generic method being called (<c>services.AddScoped&lt;T&gt;()</c>), not a generic type (<c>UserManager&lt;T&gt;</c>).</summary>
     static bool IsCall(GenericNameSyntax name) =>
         name.Parent is InvocationExpressionSyntax || name.Parent is MemberAccessExpressionSyntax access && access.Name == name;

@@ -965,6 +965,68 @@ public class ImpactAnalyzerTests
         Assert.Null(Assert.Single(report.Impacts).Note);
     }
 
+    /// <summary>Dapper's <c>InstallationRepository</c> declares only constructors: it's used wherever DI hands it out (#7898, #9142).</summary>
+    [Fact]
+    public async Task Constructor_OfATypeWithNoMembersOfItsOwn_ReachesWhereItComesFrom()
+    {
+        const string before = """
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Core;
+            public class Item { } public class Other { }
+            public interface IRepository<T> { void Create(T item); }
+            public class Repository<T> : IRepository<T> { public virtual void Create(T item) { } }
+            public interface IItemRepository : IRepository<Item> { }
+            public interface IOtherRepository : IRepository<Other> { }
+            public class ItemRepository : Repository<Item>, IItemRepository { public ItemRepository(string connection) { } }
+            public static class CoreServices { public static void AddCore(this IServiceCollection services) => services.AddScoped<IItemRepository, ItemRepository>(); }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("ItemRepository(string connection) { }", "ItemRepository(string connection) { _ = connection.Length; }"), Host[0], Host[1],
+            ("Api", "Api/C.cs", """
+                using Microsoft.AspNetCore.Mvc;
+                public class ItemsController(Core.IItemRepository items, Core.IOtherRepository others) : ControllerBase
+                {
+                    [HttpPost("items")] public void Create() => items.Create(new Core.Item());
+                    [HttpPost("others")] public void CreateOther() => others.Create(new Core.Other());
+                }
+                """));
+
+        Assert.Equal(["POST /items"], RoutesOf(report));
+        Assert.Empty(Assert.Single(report.Impacts).Untraced);
+    }
+
+    [Fact]
+    public async Task ExceptionNothingThrows_IsDeadCode()
+    {
+        const string before = "namespace Core; public class GoneException : System.Exception { public GoneException() : base(\"gone\") { } }";
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("\"gone\"", "\"gone!\""));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Empty(impact.Untraced);
+        Assert.Equal(["nothing names its type, and reflection has nothing to find it by"], impact.Ignored.Select(f => f.Reason)); // only new makes one
+    }
+
+    /// <summary>BenchmarkDotNet finds MicroBenchmarks' classes in <c>typeof(Program).Assembly</c>: no code names them (#8328, #9168).</summary>
+    [Theory]
+    [InlineData("typeof(Core.Benchmarks).Assembly", new[] { "Program.Main" })]
+    [InlineData("typeof(Program).Assembly", new string[0])]
+    public async Task TypeOnlyReflectionFinds_ComesFromCodeThatScansItsAssembly(string scanned, string[] entries)
+    {
+        const string before = """
+            namespace Core;
+            public class ConfigAttribute : System.Attribute { }
+            [Config] public class Benchmarks { public int Size { get; set; } }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("{ get; set; }", "{ get; set; } = 1;"),
+            ("Bench", "Bench/Program.cs", $"public static class Program {{ public static void Main() => Run({scanned}); static void Run(System.Reflection.Assembly assembly) {{ }} }}"));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal(entries, impact.EntryPoints.Select(e => e.Entry));
+        Assert.Equal(entries.Length == 0, impact.Untraced.Count > 0);
+    }
+
     [Theory]
     [InlineData("public void Delete() { }", new string[0])]
     [InlineData("public void Delete() => _ = _clock;", new[] { "DELETE /items" })]
@@ -2419,11 +2481,25 @@ public class ImpactAnalyzerTests
     public async Task FileThatIsntCode_ReachesTheExecutablesOfItsProject_ATemplateTheCodeThatNamesIt()
     {
         var solution = TestSolution.Create(
-            ("Core", "Core/Mail.cs", "namespace Core; public static class Mail { public static string Welcome() => Read(\"Auth.WelcomeView\"); static string Read(string name) => name; }"),
+            ("Core", "Core/Mail.cs", """
+                namespace Core;
+                public static class Mail
+                {
+                    public static string Welcome() => Read("Auth.WelcomeView");
+                    public static string Confirmed() => Read("Confirmed");
+                    public static string Lost() => Read("not Gone yet");
+                    static string Read(string name) => name;
+                }
+                """),
             ("Api", "Api/Program.cs", "public static class Program { public static void Main() { } }"),
             ("Api", "Api/C.cs", """
                 using Microsoft.AspNetCore.Mvc;
-                public class MailController : ControllerBase { [HttpPost("welcome")] public string Send() => Core.Mail.Welcome(); }
+                public class MailController : ControllerBase
+                {
+                    [HttpPost("welcome")] public string Send() => Core.Mail.Welcome();
+                    [HttpPost("confirmed")] public string Confirm() => Core.Mail.Confirmed();
+                    [HttpPost("lost")] public string Lose() => Core.Mail.Lost();
+                }
                 """),
             ("Api", "Api/Mvc.cs", TestSolution.MvcStubs),
             ("Tool", "Tool/Tool.cs", "class Tool { }"));
@@ -2432,13 +2508,14 @@ public class ImpactAnalyzerTests
         var analyzer = new ImpactAnalyzer(solution, solution, TestSolution.Root, _ => false, maxDepth: 64);
 
         var report = await analyzer.AnalyzeAsync(
-            [.. new[] { "Core/Core.csproj", "Api/appsettings.json", "Tool/data.json", "Core/Templates/Auth/WelcomeView.html.hbs", "Core/Templates/Gone.html.hbs", "Directory.Build.props", "util/Directory.Build.props" }
+            [.. new[] { "Core/Core.csproj", "Api/appsettings.json", "Tool/data.json", "Core/Templates/Auth/WelcomeView.html.hbs", "Core/Templates/Confirmed.text.hbs", "Core/Templates/Gone.html.hbs", "Directory.Build.props", "util/Directory.Build.props" }
                 .Select(path => new FileChange(path, path, null, null))],
             TextWriter.Null,
             TestContext.Current.CancellationToken);
 
         Assert.Equal(
             [
+                "Confirmed.text.hbs: POST /confirmed", // a whole string names it
                 "Core.csproj: Program.Main",
                 "Directory.Build.props: Program.Main", // every project under its folder
                 "Directory.Build.props: not C# or SQL, and in no project",

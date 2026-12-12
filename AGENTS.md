@@ -122,7 +122,12 @@ Order of work:
    - **Implicit callers**, for code that runs without a call by name (`Tracing/Steps`: `ConstructorStep`, `StaticConstructorStep`, `FrameworkIlStep`, `FrameworkCallbackStep`, `ReflectionStep`, `SerializerStep`, `ControllerStep`, `FrameworkArgumentStep`):
      - A constructor's callers are also its type's instance members: a constructor with logic runs for every use of
        the object. A controller's constructor reaches its actions. A static constructor's are all the type's members
-       (#8137's `AssemblyHelpers`).
+       (#8137's `AssemblyHelpers`). A type with no instance members of its own has the type as its constructor's caller:
+       it's used wherever it comes from (2026-12-12). Dapper's `InstallationRepository` declares only constructors, so
+       reading `GlobalSettings` in one was a dead end (#7228, #7569, #7898, #8438, #9142 widened); now it reaches its DI
+       registration, so what calls `IInstallationRepository`. Its bases' members instead: a response model's constructor
+       reached every reader of the shared `ResponseModel.Object` (60 tuning PRs ran whole suites), and a
+       `ListResponseModel<T>` subclass stopped at the base's `Data` setter.
      - Except a change that only adds, removes or renames stored dependencies (`ConstructorDependenciesSeed`):
        an explicit constructor that only assigns its parameters (`?? throw` allowed) or passes them to `base`/`this`,
        a class's primary-constructor parameter list, or a private field holding one. It's `ignored`: the members that
@@ -305,7 +310,9 @@ Order of work:
      applies the attribute. A type nothing names is `ignored` when reflection has nothing to find it by
      (`Discoverable`): no runtime attribute, and no base or interface outside the solution with members to call (not
      `System`'s own, like `IEquatable<T>`, nor a marker like `IAuthorizationRequirement`). Unused requests, responses
-     and requirements are dead code (#8108, #8124, #8507, #8630, #8647). Otherwise it, and a constructor or event with
+     and requirements are dead code (#8108, #8124, #8507, #8630, #8647). So is an exception (a `System.Exception`
+     subclass) nothing creates, whatever its bases: only `new` makes one, never DI or a serializer (#8087, #8090;
+     2026-12-12). Otherwise it, and a constructor or event with
      no callers, is `untraced`.
    - **AutoMapper profiles** (`AutoMapperStep`, `Analysis/AutoMapperMaps`, 2026-12-11): a `Profile`'s constructor runs
      where code maps a type of its `CreateMap<TSource, TDestination>` calls (`IMapper.Map`, `ProjectTo`; type arguments,
@@ -321,6 +328,11 @@ Order of work:
      2026-12-11 any unnamed type implementing a solution interface with members reached that interface's callers, so the
      never-named `OrganizationConnection<T> : ITableObject<Guid>` reached every repository through `ITableObject.Id`
      (#7927: 652 routes, now 15).
+     A type reflection could find (`CallerGraph.Discoverable`) whose bases nothing scans for comes from code that takes
+     its assembly from a type (`typeof(Program).Assembly`, `.GetTypeInfo().Assembly`; `References.AssemblyTakenAsync`,
+     2026-12-11): BenchmarkDotNet's `BenchmarkSwitcher.FromAssembly` finds MicroBenchmarks' `[MemoryDiagnoser]` classes
+     that way, which widened #7228, #7569, #7898, #8328, #9142, #9168. Now `Program.Main [startup, MicroBenchmarks]`,
+     a host with no e2e tests (labels call it "not a host").
    - Removed members are walked in the base solution; added and modified ones in the head solution.
    - **EF model configuration** (`Analysis/EfModel`: overrides of `DbContext.OnModelCreating`, implementations of
      `IEntityTypeConfiguration<T>.Configure`) runs once for the whole context, so walking up through it reached every
@@ -629,7 +641,10 @@ binaries' `main`, `untraced`, `ignored`).
   with `.`: `.github/`, `.claude/`, `.gitignore`), anything under `test/`, the solution file, and `.mjml` mail sources
   (the `.hbs` built from them ships). A `.hbs` mail template reaches the code that names it, a string
   (`"AdminConsole.OrganizationInvite.XView"`, `"Layouts.Full.html"`) or a view model of its name (the `IMailer`
-  convention); nothing naming it is `untraced`, since a computed name would be missed. Anything else in a loaded
+  convention); nothing naming it is `untraced`, since a computed name would be missed. The string match is a whole
+  literal or a dotted segment of one (`References.NamedAsTextAsync`, 2026-12-11): it used the SQL name pattern, which
+  only matches bracketed or dotted names, so the bare `"OrganizationUserConfirmed"` of `AddMessageContentAsync` was
+  missed and #8131 and #8203 widened. Anything else in a loaded
   project (`.csproj`, `packages.lock.json`, `appsettings*.json`, `.cshtml`, fixtures) reaches the `Main` of every
   executable that is or includes the project (`Analysis/Hosts`): a startup entry, so `hosts`-wide. None of them
   includes it: `ignored`. Outside every project (`global.json`): `untraced`.

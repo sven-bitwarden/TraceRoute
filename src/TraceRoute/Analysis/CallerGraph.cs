@@ -368,8 +368,9 @@ public sealed class CallerGraph(
     /// from a framework type the framework calls (a controller, a hub, an AutoMapper profile). Scanning for a type of
     /// the solution's is traced: see <see cref="Tracing.Steps.ScanningStep"/>.
     /// </summary>
-    static bool Discoverable(INamedTypeSymbol type) =>
-        type.GetAttributes().Any(a => !FrameworkCalls.IsAnnotation(a)) || Symbols.SelfAndBases(type).Skip(1).Concat(type.AllInterfaces).Any(FrameworkCalls.IsCalledType);
+    public static bool Discoverable(INamedTypeSymbol type) =>
+        !Symbols.IsException(type) // only new makes one
+        && (type.GetAttributes().Any(a => !FrameworkCalls.IsAnnotation(a)) || Symbols.SelfAndBases(type).Skip(1).Concat(type.AllInterfaces).Any(FrameworkCalls.IsCalledType));
 
     /// <summary>
     /// The members an attribute (or one derived from it) is applied to. On a parameter, that's its method; on a
