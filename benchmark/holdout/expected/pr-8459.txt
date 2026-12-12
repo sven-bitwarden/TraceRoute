@@ -1,0 +1,12 @@
+# confidence: high — purely additive: a new controller with two actions plus a new command, repository (Dapper + EF), sprocs, models and requirement used only by that controller
+# Changed members (all new): OrganizationUsersKeysController.GetPendingV2UpgradesAsync / PostV2UpgradesAsync / GetIdsAuthorizedForAccountRecoveryAsync,
+#   OrganizationUserV2UpgradesRequestModel (+ Validate, ToData), OrganizationUserPendingV2UpgradeResponseModel, OrganizationOwnerOrAdminRequirement,
+#   IApplyOrganizationUserV2UpgradesCommand / ApplyOrganizationUserV2UpgradesCommand, IOrganizationUserKeyRepository (Dapper + EF), OrganizationUserV2UpgradeDetails, OrganizationUserAccountRecoveryKeyUpdate;
+#   new registrations (AddScoped/AddSingleton) of the new services only (DI-registration rule: no startup entry)
+# SQL (new): OrganizationUser_ReadManyV2UpgradeDetailsByOrganizationId, OrganizationUser_UpdateManyV2UpgradedAccountRecoveryKeys (Migrator script mirrors them)
+
+# Api: OrganizationUsersKeysController.GetPendingV2UpgradesAsync -> IOrganizationUserKeyRepository.GetManyPendingV2UpgradesByOrganizationIdAsync (via SQL: OrganizationUser_ReadManyV2UpgradeDetailsByOrganizationId)
+GET /organizations/{orgId}/users/keys/pending-v2-upgrades  [Api]
+
+# Api: OrganizationUsersKeysController.PostV2UpgradesAsync (binds OrganizationUserV2UpgradesRequestModel) -> IApplyOrganizationUserV2UpgradesCommand -> repository (via SQL: OrganizationUser_UpdateManyV2UpgradedAccountRecoveryKeys)
+POST /organizations/{orgId}/users/keys/v2-upgrades  [Api]

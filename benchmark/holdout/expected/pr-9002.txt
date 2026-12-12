@@ -1,0 +1,78 @@
+# confidence: medium — narrow intent (a refused automated submit now emits a new RequestSubmissionRejected audit event), but two changed switch methods have wide callers: AccessAuditEventEmitter.MapToOrganizationEventType runs on every Outcome-phase IAccessAuditEventEmitter.EmitAsync (every PAM command and LeasingBypassAudit), and AccessAuditEventKindNames.From/TryParse back the audit trail. The new enum values (AccessAuditEventKind.RequestSubmissionRejected, EventType.Pam_AccessRequest_SubmissionRejected) reach only the code that names them (these two switches and SubmitAccessRequestCommand); listed through the switches' callers, though the new arm only fires for the new kind
+# Changed members: SubmitAccessRequestCommand.SubmitAsync (emit audit event before the BadRequest on a non-Allow evaluation);
+#   AccessAuditEventEmitter.MapToOrganizationEventType (new arm; called by FanOutToOrganizationEventLogAsync <- EmitAsync);
+#   AccessAuditEventKindNames.From (new arm) + new const RequestSubmissionRejected (also feeds _byName/TryParse);
+#   enums AccessAuditEventKind.RequestSubmissionRejected, EventType.Pam_AccessRequest_SubmissionRejected (new values)
+
+# SubmitAccessRequestCommand.SubmitAsync (CipherLeaseEndpointsHandler.Post) — the direct change
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+
+# AccessAuditEventKindNames.From (AccessAuditEventResponseModel ctor) and TryParse (AccessAuditTrailFilterRequestModel) -> AuditEndpointsHandler.GetTrail
+minimal-api GET /organizations/{orgId:guid}/audit  [Api]
+entry AuditEndpoints.MapAuditEndpoints  [minimal API]
+
+# Every other caller of IAccessAuditEventEmitter.EmitAsync -> FanOutToOrganizationEventLogAsync -> MapToOrganizationEventType
+# Access requests: Decide/Activate/Cancel commands
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+# Leases: RevokeAccessLeaseCommand (also -> HandleAccessGrantEndedCommand -> OfferRotationCommand), RequestLeaseExtensionCommand
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+minimal-api POST /leases/{id:guid}/extend  [Api]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+# Access rules: Create/Update/DeleteAccessRuleCommand
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+# Access connectors (admin): Register, SetAccessConnectorStatus, Delete, Assign/Unassign target
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/disable  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments/{targetSystemId:guid}  [Api]
+entry AccessConnectorEndpoints.MapAccessConnectorEndpoints  [minimal API]
+# Target systems: RegisterTargetSystem, SetTargetSystemStatus, UpdateTargetSystem, DeleteTargetSystem
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/disable  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+entry TargetSystemEndpoints.MapTargetSystemEndpoints  [minimal API]
+# Rotation configs: Create/UpdateRotationConfig, Pause, Resume, TriggerRotation -> OfferRotation, RecordManualRotation, DeleteRotationConfig
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/pause  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+# Connector-facing (machine) surface: ClaimRotationJob, ReportRotationSucceeded/Failed, SubmitCipherUpdate
+minimal-api POST /access-connectors/rotation/jobs/{id:guid}/claim  [Api]
+entry RotationJobEndpoints.MapRotationJobEndpoints  [minimal API]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/success  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/failure  [Api]
+entry RotationAttemptEndpoints.MapRotationAttemptEndpoints  [minimal API]
+minimal-api PUT /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+entry RotationAttemptCipherEndpoints.MapRotationAttemptCipherEndpoints  [minimal API, Api]
+
+# LeasingBypassAudit.AuditCollectionChangeAsync / AuditWholeVaultExportAsync -> EmitAsync
+# CiphersController single-cipher collection updates -> ICipherService.SaveCollectionsAsync -> AuditCollectionChangeAsync
+PUT /ciphers/{id}/shared-folders  [Api]
+PUT /ciphers/{id}/collections  [Api]  # delegates to PutSharedFolders
+POST /ciphers/{id}/collections  [Api]  # delegates to PutSharedFolders
+PUT /ciphers/{id}/shared-folders_v2  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]  # delegates to PutSharedFolders_vNext
+POST /ciphers/{id}/collections_v2  [Api]  # delegates to PutSharedFolders_vNext
+PUT /ciphers/{id}/shared-folders-admin  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]  # delegates to PutSharedFoldersAdmin
+POST /ciphers/{id}/collections-admin  [Api]  # delegates to PutSharedFoldersAdmin
+POST /ciphers/bulk-shared-folders  [Api]
+POST /ciphers/bulk-collections  [Api]  # delegates to PostBulkSharedFolders
+GET /organizations/{organizationId}/export  [Api]  # AuditWholeVaultExportAsync
+
+# Not listed: PamLeaseExpirySweepService / PamRotationSweepService (also emit) run only from Quartz jobs.

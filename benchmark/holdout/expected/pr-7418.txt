@@ -1,0 +1,12 @@
+# confidence: high — one controller action (Identity trial send-verification-email) binds the changed request model and is the only caller of the command/mail method; plus a removed FeatureFlagKeys constant (TrialPayment) that nothing else read
+# Changed members: TrialSendVerificationEmailRequestModel.PaymentOptional (new), Identity AccountsController.PostTrialInitiationSendVerificationEmailAsync,
+#   ISendTrialInitiationEmailForRegistrationCommand/SendTrialInitiationEmailForRegistrationCommand.Handle (new param),
+#   IMailService/HandlebarsMailService/NoopMailService.SendTrialInitiationSignupEmailAsync (new param), TrialInitiationVerifyEmail.Url/PaymentOptional,
+#   FeatureFlagKeys.TrialPayment (removed; no code read it at the parent commit)
+
+# Identity: AccountsController.PostTrialInitiationSendVerificationEmailAsync (changed directly, binds the changed model)
+#   -> ISendTrialInitiationEmailForRegistrationCommand.Handle -> IMailService.SendTrialInitiationSignupEmailAsync -> TrialInitiationVerifyEmail.Url
+POST /accounts/trial/send-verification-email  [Identity]
+
+# FeatureFlagKeys.TrialPayment removed: IFeatureService.GetAll (ConfigResponseModel.FeatureStates)
+GET /config  [Api]

@@ -1,0 +1,80 @@
+# confidence: high — new PAM access-connector/rotation minimal-API surface (all new routes listed); PamValidationEndpointFilter (now recursive) and the WithPamDefaults refactor apply to every PAM group, so every existing PAM route is reached too; new FeatureFlagKeys.PamAccessConnector reaches GET /config
+# Changed members: PamValidationEndpointFilter.InvokeAsync (+ new Validate, IsRequestModel), PamEndpointsExtensions.MapPamEndpoints / WithPamDefaults (policy + flag params)
+#   + new WithPamAccessConnectorAdminDefaults / WithPamAccessConnectorMachineDefaults, ManageAccessConnectorRequirement (new),
+#   new endpoint classes/handlers/request+response models for access connectors and rotation, FeatureFlagKeys.PamAccessConnector (new),
+#   new Pam.Domain enums (new types: only the new code names them), AddPamServices registrations of the new handlers (new code only)
+
+# Api (non-OSS builds), existing PAM groups: every request runs PamValidationEndpointFilter (changed) and the group chain built by the refactored WithPamDefaults
+minimal-api GET /leases/active  [Api]
+minimal-api GET /leases/history  [Api]
+minimal-api GET /leases/mine  [Api]
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+minimal-api POST /leases/{id:guid}/extend  [Api]
+minimal-api GET /access-requests/inbox  [Api]
+minimal-api GET /access-requests/history  [Api]
+minimal-api GET /access-requests/mine  [Api]
+minimal-api GET /access-requests/{id:guid}  [Api]
+minimal-api POST /access-requests/{id:guid}/decision  [Api]
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+minimal-api POST /access-requests/{id:guid}/revoke  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-rules  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-rules/{id:guid}  [Api]
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+
+# Api, new access-connector admin surface (AccessConnectorEndpoints -> AccessConnectorEndpointsHandler; ManageAccessConnectorRequirement; PamAccessConnector flag)
+minimal-api GET /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/disable  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/{id:guid}/assignments/{targetSystemId:guid}  [Api]
+
+# Api, new rotation target systems (TargetSystemEndpoints -> TargetSystemEndpointsHandler)
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/enable  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}/disable  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/target-systems/{id:guid}  [Api]
+
+# Api, new rotation configs (RotationConfigEndpoints -> RotationConfigEndpointsHandler)
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api GET /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs  [Api]
+minimal-api PUT /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/pause  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/resume  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/rotate  [Api]
+minimal-api POST /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}/record-manual  [Api]
+minimal-api DELETE /organizations/{orgId:guid}/access-connectors/rotation/configs/{id:guid}  [Api]
+
+# Api, new connector-facing (machine) surface: RotationJobEndpoints / RotationAttemptEndpoints
+minimal-api GET /access-connectors/rotation/jobs  [Api]
+minimal-api POST /access-connectors/rotation/jobs/{id:guid}/claim  [Api]
+minimal-api GET /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+minimal-api PUT /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/success  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/failure  [Api]
+
+# Minimal-API mapping methods (served by Api; declared in the Services.Pam library); MapPamEndpoints is called from Api Startup.Configure
+entry PamEndpointsExtensions.MapPamEndpoints  [minimal API]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+entry AccessConnectorEndpoints.MapAccessConnectorEndpoints  [minimal API]
+entry TargetSystemEndpoints.MapTargetSystemEndpoints  [minimal API]
+entry RotationConfigEndpoints.MapRotationConfigEndpoints  [minimal API]
+entry RotationJobEndpoints.MapRotationJobEndpoints  [minimal API]
+entry RotationAttemptEndpoints.MapRotationAttemptEndpoints  [minimal API]
+
+# New FeatureFlagKeys constant -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates (feature-flag-key rule)
+GET /config  [Api]
+
+# Not listed: rotation-server.allium (spec doc); handler registrations in AddPamServices (new handlers, reached via the routes above).

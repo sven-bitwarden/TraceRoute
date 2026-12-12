@@ -1,0 +1,83 @@
+# confidence: medium — the C# change is a new entity property (OrganizationPlanMigrationCohortAssignment.RenewalNotificationSentDate) plus a new, uncalled repository method; with the table column, the refreshed SELECT-* view and the changed _Create/_Update sprocs, every load or save of a cohort assignment changes, and those loads sit under a wide billing fan-out (UpdateOrganizationSubscriptionCommand, PriceIncreaseScheduler, org seat autoscale); medium because that fan-out is large and only statically reachable on most routes (the reads mostly run only for orgs with an active schedule or a cohort assignment)
+# Changed members: OrganizationPlanMigrationCohortAssignment.RenewalNotificationSentDate (new property; mapped by Dapper reads/writes and by the EF model);
+#   IOrganizationPlanMigrationCohortAssignmentRepository.GetSendInvoiceCandidatesInWindowAsync (new; Dapper + EF): no production callers (dead code)
+# SQL: OrganizationPlanMigrationCohortAssignment table (new column), _Create / _Update (new parameter), new _ReadManyByExpirationDateRange (only the dead method names it);
+#   the Migrator script refreshes OrganizationPlanMigrationCohortAssignmentView (SELECT *), so _ReadByOrganizationId now returns the column; EF migrations only mirror the change.
+# Affected repository operations: GetByOrganizationIdAsync (view, via SQL; EF query), CreateAsync (_Create, via SQL), ReplaceAsync (_Update, via SQL; EF override), DeleteAsync (EF maps the entity), GetByIdAsync (no callers).
+# Not affected: SyncManyAsync (Dapper _UpdateManySync unchanged; EF throws), GetExportRowsByCohortIdAsync (projects export rows), GetCohortNonPendingAssignmentsCountAsync (count).
+
+# Billing: StripeController.PostWebhook / RecoveryController.ProcessEventsAsync -> IStripeEventProcessor -> SubscriptionUpdatedHandler (GetByOrganizationIdAsync, ReplaceAsync; PriceIncreaseScheduler.ScheduleForSubscription)
+#   and UpcomingInvoiceHandler (GetByOrganizationIdAsync; PriceIncreaseScheduler.ScheduleForSubscription -> DispatchOrganizationScheduleAsync -> ScheduleBusinessPriceIncrease: Get + Replace)
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# Admin: OrganizationsController.Edit GET reads the assignment; Edit POST -> ResolveMigrationCohortAssignmentChangeAsync (Get) + CreateAsync/DeleteAsync,
+#   and on re-enable ISubscriberService.ResumeFromUnpaidCancellationAsync -> IPriceIncreaseScheduler.ScheduleForSubscription (conventional route, MapDefaultControllerRoute)
+GET /Organizations/Edit  [Admin]
+POST /Organizations/Edit  [Admin]
+# Admin: ProvidersController.Edit POST and UsersController.Edit POST -> ISubscriberService.ResumeFromUnpaidCancellationAsync -> ScheduleForSubscription
+POST /Providers/Edit  [Admin]
+POST /Users/Edit  [Admin]
+
+# Api billing OrganizationsController
+POST /organizations/{id:guid}/upgrade  [Api]  # IUpgradeOrganizationPlanCommand.UpgradePlanAsync -> IUpgradeOrganizationPlanVNextCommand.Run -> PriceIncreaseScheduler.Release(orgId) (Get + Delete) and IUpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{id}/sm-subscription  [Api]  # IUpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> FinalizeSubscriptionAdjustmentAsync -> IUpdateOrganizationSubscriptionCommand.Run; AdjustOrganizationSeatsForSmTrialAsync -> IOrganizationService.UpdateSubscription
+POST /organizations/{id:guid}/subscription  [Api]  # IOrganizationService.UpdateSubscription -> AdjustSeatsAsync -> IUpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]  # IAddSecretsManagerSubscriptionCommand.RunAsync -> IUpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{id:guid}/seat  [Api]  # IOrganizationService.AdjustSeatsAsync -> IUpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{id:guid}/reinstate  [Api]  # IReinstateSubscriptionCommand -> PriceIncreaseScheduler.ScheduleForSubscription
+# Api: UpdateOrganizationSubscriptionCommand.Run -> ResolvePhasePlansAsync -> TryResolveMigrationPathAsync -> GetByOrganizationIdAsync is the shared path for the seat/storage/SM routes below
+
+# Api billing vNext
+GET /organizations/{organizationId:guid}/billing/vnext/warnings  [Api]  # IGetOrganizationWarningsQuery.Run -> GetScheduledPriceIncreaseWarningAsync (Get)
+GET /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer  [Api]  # IGetChurnMitigationOfferQuery.Run (Get)
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]  # IRedeemChurnMitigationOfferCommand.Run (Get + Replace)
+POST /account/billing/vnext/subscription/reinstate  [Api]  # IReinstateSubscriptionCommand -> ScheduleForSubscription (static: the org branch reads the assignment)
+
+# Api public API
+PUT /public/organization/subscription  [Api]  # UpdatePasswordManagerAsync -> IOrganizationService.UpdateSubscription / AdjustStorageAsync; UpdateSecretsManagerAsync -> IUpdateSecretsManagerSubscriptionCommand
+POST /public/organization/import  [Api]  # IImportOrganizationUsersAndGroupsCommand.ImportAsync -> AddNewUsers -> IOrganizationService.InviteUsersAsync
+POST /public/members  [Api]  # IInviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync -> AdjustSecretsManagerSeatsAsync / RevertSecretsManagerChangesAsync -> IUpdateSecretsManagerSubscriptionCommand
+PUT /public/members/{id}  [Api]  # IUpdateOrganizationUserCommand.UpdateUserAsync -> IUpdateSecretsManagerSubscriptionCommand
+POST /public/members/{id}/restore  [Api]  # IRestoreOrganizationUserCommand.RestoreUserAsync -> IOrganizationService.AutoAddSeatsAsync -> AdjustSeatsAsync
+
+# Api admin console: storage, members, invite links (seat autoscale -> IOrganizationService.AdjustSeatsAsync / IUpdateSecretsManagerSubscriptionCommand -> IUpdateOrganizationSubscriptionCommand.Run)
+POST /organizations/{id}/storage  [Api]  # IOrganizationService.AdjustStorageAsync -> BillingHelpers.AdjustStorageAsync -> IUpdateOrganizationSubscriptionCommand.Run
+POST /organizations/{orgId}/users/invite  [Api]  # IOrganizationService.InviteUsersAsync (SM + PM seat adjust and revert)
+PUT /organizations/{orgId}/users/{id}  [Api]  # IUpdateOrganizationUserCommand.UpdateUserAsync
+POST /organizations/{orgId}/users/{id}  [Api]  # PostPut delegates to Put
+PUT /organizations/{orgId}/users/{id}/restore  [Api]  # IRestoreOrganizationUserCommand.RestoreUserAsync -> AutoAddSeatsAsync
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]  # PatchRestoreAsync delegates to RestoreAsync
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]  # RestoreUsersAsync -> AutoAddSeatsAsync
+PATCH /organizations/{orgId}/users/restore  [Api]  # PatchBulkRestoreAsync delegates to BulkRestoreAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]  # IUpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]  # delegates to BulkEnableSecretsManagerAsync
+POST /organizations/users/invite-link/accept  [Api]  # IAcceptOrganizationInviteLinkCommand -> TryExpandSeatsAsync -> AutoAddSeatsAsync
+POST /organizations/users/invite-link/confirm  [Api]  # IConfirmOrganizationInviteLinkCommand -> TryExpandSeatsAsync -> AutoAddSeatsAsync
+
+# Api secrets manager
+POST /organizations/{organizationId}/service-accounts  [Api]  # ServiceAccountsController.CreateAsync -> IUpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+
+# Api sponsorships
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]  # ICreateSponsorshipCommand.CreateSponsorshipAsync -> AutoAddSeatsAsync
+POST /organization/sponsorship/redeem  [Api]  # ISetUpSponsorshipCommand.SetUpSponsorshipAsync -> IUpdateOrganizationSubscriptionCommand.Run
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]  # ICreateSponsorshipCommand.CreateSponsorshipAsync -> AutoAddSeatsAsync
+
+# Api providers
+POST /providers/{providerId:guid}/clients  [Api]  # IProviderService.CreateOrganizationAsync -> IOrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients/existing  [Api]  # IProviderBillingService.AddExistingOrganization -> PriceIncreaseScheduler.Release(orgId) (Get + Delete)
+POST /providers/{providerId:guid}/organizations  [Api]  # IProviderService.CreateOrganizationAsync -> InviteUsersAsync
+
+# Scim: IPostUserCommand -> IInviteOrganizationUsersCommand.InviteScimOrganizationUserAsync; Put / IPatchUserCommand -> IRestoreOrganizationUserCommand.RestoreUserAsync -> AutoAddSeatsAsync
+POST /v2/{organizationId}/users  [Scim]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# Sso: AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> IOrganizationService.AutoAddSeatsAsync / AdjustSeatsAsync (conventional route)
+GET /Account/ExternalCallback  [Sso]
+
+# Not listed: BulkUpdateOrganizationSubscriptionsCommand is only run by OrganizationSubscriptionUpdateJob (Quartz job);
+# PriceIncreaseScheduler.Release callers that pass no organizationId (SubscriberService, UpgradePremiumToOrganizationCommand, SetUpSponsorshipCommand, SubscriptionUpdatedHandler) skip the assignment code;
+# Admin ProvidersController.AddExistingOrganization POST goes through IProviderService.AddOrganizationsToReseller, not the billing service;
+# BulkSyncCohortAssignmentsCommand / export / cohort-state queries use only unaffected repository methods.

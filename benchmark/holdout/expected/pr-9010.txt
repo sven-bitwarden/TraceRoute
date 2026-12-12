@@ -1,0 +1,32 @@
+# confidence: high — exception type/message changes in the master-password data validators (KdfSettings, MasterPasswordAuthenticationData, MasterPasswordUnlockData) and the two rotate-data ValidateForUser catch clauses; callers enumerated through MasterPasswordService and the password/KDF/rotation commands to 10 Api actions
+# Changed members: KdfSettings.ValidateUnchangedForUser, MasterPasswordAuthenticationData.ValidateSaltUnchangedForUser,
+#   MasterPasswordUnlockData.ValidateSaltUnchangedForUser / ValidateKeyIdUnchangedForUser / ValidateKeyIdMatchesNewUserKeyId (message only),
+#   MasterPasswordRotateUserAccountKeysData.ValidateForUser, PasswordChangeAndRotateUserAccountKeysData.ValidateForUser (catch UnprocessableEntityException)
+
+# Direct callers in controllers: AccountsController.SetInitialPasswordV1Async, SsoJitProvisionFinishController.FinishJitProvisionForPasswordAsync (ValidateSaltUnchangedForUser);
+# also via ITdeSetPasswordCommand.SetMasterPasswordAsync / IFinishSsoJitProvisionMasterPasswordCommand.FinishProvisionAsync -> IMasterPasswordService.BuildUpdateUserDelegateSetInitialMasterPassword -> SetInitialPasswordData.ValidateDataForUser
+POST /accounts/set-password  [Api]
+POST /sso-jit-provision-finish/password  [Api]
+
+# AccountsController.PostPassword -> ISelfServicePasswordChangeCommand.ChangePasswordAsync (ValidateKeyIdUnchangedForUser; IMasterPasswordService.SaveUpdateExistingMasterPasswordAsync -> UpdateExistingPasswordData.ValidateDataForUser)
+POST /accounts/password  [Api]
+
+# AccountsController.PostKdf -> IChangeKdfCommand.ChangeKdfAsync (ValidateSaltUnchangedForUser, ValidateKeyIdUnchangedForUser; SaveUpdateExistingKdfConfigurationAsync -> UpdateExistingKdfConfigurationData.ValidateDataForUser)
+POST /accounts/kdf  [Api]
+
+# AccountsController.PutUpdateTempPasswordAsync -> IReplaceAdminSetTemporaryPasswordCommand.ReplaceTemporaryPasswordAsync -> PrepareUpdateExistingMasterPasswordAsync -> UpdateExistingPasswordData.ValidateDataForUser
+PUT /accounts/update-temp-password  [Api]
+
+# AccountsController.PutUpdateTdePasswordAsync -> ITdeOffboardingPasswordCommand.UpdateTdeOffboardingPasswordAsync -> PrepareSetInitialMasterPasswordAsync -> SetInitialPasswordData.ValidateDataForUser
+PUT /accounts/update-tde-offboarding-password  [Api]
+
+# EmergencyAccessController.Password -> IEmergencyAccessService.FinishRecoveryTakeoverAsync -> PrepareSetInitialOrUpdateExistingMasterPasswordAsync -> Set/Update data ValidateDataForUser
+POST /emergency-access/{id}/password  [Api]
+
+# OrganizationUsersController.RecoverAccount -> IAdminRecoverAccountCommand.RecoverAccountAsync -> PrepareSetInitialOrUpdateExistingMasterPasswordAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+
+# AccountsKeyManagementController -> IRotateUserAccountKeysCommand.PasswordChangeAndRotateUserAccountKeysAsync (PasswordChangeAndRotateUserAccountKeysData.ValidateForUser + PrepareUpdateExistingMasterPasswordAsync)
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+# AccountsKeyManagementController.RotateUserKeysAsync -> IRotateUserAccountKeysCommand.MasterPasswordRotateUserAccountKeysAsync -> MasterPasswordRotateUserAccountKeysData.ValidateForUser
+POST /accounts/key-management/rotate-user-keys  [Api]

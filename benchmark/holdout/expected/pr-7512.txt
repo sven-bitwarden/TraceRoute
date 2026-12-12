@@ -1,0 +1,74 @@
+# confidence: medium — new cipher types: CipherRequestModel gains DriversLicense/Passport properties and ToCipher cases (binding), CipherMiniResponseModel gains properties and ctor cases (serialization of every cipher response, incl. derived and nested models), SyncController filters the new types; fan-out enumerated from every action that binds or returns these models
+# Changed members: CipherRequestModel (new DriversLicense/Passport properties; ToCipher(existing) new cases; new private ToCipherDriversLicenseData/ToCipherPassportData);
+#   CipherMiniResponseModel ctor (new cases) + new DriversLicense/Passport properties (inherited by CipherResponseModel, CipherDetailsResponseModel, CipherMiniDetailsResponseModel);
+#   new CipherDriversLicenseModel/CipherPassportModel (used only by those two models); SyncController.FilterUnsupportedCipherTypes (+ field rename);
+#   Constants.BankAccountCipherMinimumVersion renamed PM32009NewItemTypeMinimumVersion (same value); new CipherDriversLicenseData/CipherPassportData;
+#   CipherService.SerializeCipherData/DeserializeCipherData (new cases) — private, no callers (dead);
+#   Seeder: CipherViewDto/EncryptedCipherDto new properties (serialized/deserialized by CipherEncryption for every seeded cipher), new DriversLicense/Passport seeders and
+#   EncryptedCipherDtoExtensions.ToDriversLicenseData/ToPassportData (no callers besides the new seeders, which have none)
+# New enum values (rule since 2026-12-11): CipherType.DriversLicense/Passport reach only the code naming them (all listed members above);
+#   EventType.Cipher_ClientCopiedLicenseNumber.. (1123-1126) are named nowhere, so they reach nothing.
+
+# Request binding: CipherRequestModel (direct, CipherCreateRequestModel.Cipher, CipherShareRequestModel.Cipher, CipherBulkShareRequestModel.Ciphers (CipherWithIdRequestModel))
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+POST /ciphers/admin  [Api]
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]  # PostPut
+PUT /ciphers/{id}/admin  [Api]
+POST /ciphers/{id}/admin  [Api]  # PostPutAdmin
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]
+# ImportCiphersRequestModel / ImportOrganizationCiphersRequestModel: CipherRequestModel[] Ciphers
+POST /ciphers/import  [Api]
+POST /ciphers/import-organization  [Api]
+# Key rotation: AccountDataRequestModel.Ciphers (CipherWithIdRequestModel), bound inside RotateUserAccountKeysAndDataRequestModel / RotateUserKeysRequestModel
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# Response serialization: CipherMiniResponseModel and derived models (CiphersController)
+GET /ciphers/{id}  [Api]
+GET /ciphers/{id}/admin  [Api]
+GET /ciphers/{id}/details  [Api]
+GET /ciphers/{id}/full-details  [Api]
+GET /ciphers  [Api]
+GET /ciphers/organization-details  [Api]
+GET /ciphers/organization-details/assigned  [Api]
+PUT /ciphers/{id}/partial  [Api]
+POST /ciphers/{id}/partial  [Api]
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]  # OptionalCipherDetailsResponseModel.Cipher
+POST /ciphers/{id}/collections_v2  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]
+PUT /ciphers/{id}/archive  [Api]
+PUT /ciphers/archive  [Api]
+PUT /ciphers/{id}/unarchive  [Api]
+PUT /ciphers/unarchive  [Api]
+PUT /ciphers/{id}/restore  [Api]
+PUT /ciphers/{id}/restore-admin  [Api]
+PUT /ciphers/restore  [Api]
+PUT /ciphers/restore-admin  [Api]
+# AttachmentUploadDataResponseModel.CipherResponse/CipherMiniResponse, and CipherResponseModel/CipherMiniResponseModel from the v1 attachment actions
+POST /ciphers/{id}/attachment/v2  [Api]
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]
+POST /ciphers/{id}/attachment  [Api]
+POST /ciphers/{id}/attachment-admin  [Api]
+# DeleteAttachmentResponseModel.Cipher (CipherMiniResponseModel)
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]
+# EmergencyAccessController.ViewCiphers: EmergencyAccessViewResponseModel.Ciphers (CipherResponseModel)
+POST /emergency-access/{id}/view  [Api]
+# OrganizationExportController.Export: OrganizationExportResponseModel.Ciphers (CipherMiniDetailsResponseModel)
+GET /organizations/{organizationId}/export  [Api]
+# SyncController.Get: FilterUnsupportedCipherTypes (changed) + SyncResponseModel.Ciphers (CipherDetailsResponseModel)
+GET /sync  [Api]
+
+# Seeder: CipherViewDto/EncryptedCipherDto (new properties) are (de)serialized by CipherEncryption for every cipher a scene or recipe seeds
+POST /seed  [SeederApi]
+entry Program.Main  [CLI, SeederUtility]

@@ -1,0 +1,9 @@
+# confidence: high — one behavioural change (GetOrganizationReportSummaryDataByDateRangeQuery stops down-sampling to 6 entries); the query's only caller is one controller action; the controller change is XML doc comments only
+# Changed members: GetOrganizationReportSummaryDataByDateRangeQuery.GetOrganizationReportSummaryDataByDateRangeAsync (cache factory returns all data),
+#   removed private GetMostRecentEntries and MaxRecordsForWidget; OrganizationReportsController.GetOrganizationReportSummaryDataByDateRangeAsync (doc comment only)
+
+# OrganizationReportsController.GetOrganizationReportSummaryDataByDateRangeAsync -> IGetOrganizationReportSummaryDataByDateRangeQuery.GetOrganizationReportSummaryDataByDateRangeAsync
+GET /reports/organizations/{organizationId}/data/summary  [Api]
+
+# The action's XML doc comment changed; Api builds Api.xml (DocumentationFile) and AddSwaggerGen's IncludeXmlComments reads it into the OpenAPI document
+entry GET /specs/{documentName}/swagger.json  [Swagger document, Api]

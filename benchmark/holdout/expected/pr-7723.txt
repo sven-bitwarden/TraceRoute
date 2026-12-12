@@ -1,0 +1,6 @@
+# confidence: high — changes confined to AccountsController.PostSetPasswordAsync (+ new private SetInitialPasswordV1Async) and SetInitialPasswordRequestModel, which only that action binds
+# Changed members: AccountsController.PostSetPasswordAsync, AccountsController.SetInitialPasswordV1Async (new private),
+#   SetInitialPasswordRequestModel.ToUser / Validate / IsTdeSetPasswordRequest, IsV2Request renamed HasAuthAndUnlockData, property order/[Obsolete] text
+
+# Api: action changed directly; request model bound only here (model binding + IValidatableObject.Validate)
+POST /accounts/set-password  [Api]

@@ -1,0 +1,157 @@
+# confidence: medium — very wide SQL/entity fan-out; callers enumerated with a receiver-aware caller walk at the commit (git grep based) plus manual handling of dispatch the walk can't see (policy event handlers, discount filters, IdentityServer, hosted services, scenes); some over-/under-reach likely at the edges
+# Changed members: OrganizationUser.AccessPam (new entity property, so every Dapper Create/Replace now passes @AccessPam / JSON AccessPam to the changed sprocs);
+#   OrganizationUserOrganizationDetails.AccessPam, OrganizationUserUserDetails.AccessPam (new; filled by the changed views / EF view queries);
+#   IOrganizationUserRepository.GetOccupiedPamSeatCountByOrganizationIdAsync (new, Dapper + EF + new sproc + EF query): no production callers at <sha> (dead code);
+#   EF OrganizationUserRepository.GetManyDetailsByOrganizationAsync_vNext, OrganizationUserOrganizationDetailsViewQuery, OrganizationUserUserDetailsViewQuery (select AccessPam)
+# via SQL: OrganizationUser table (+AccessPam), sprocs OrganizationUser_Create / _Update (base Repository CreateAsync/ReplaceAsync, BuildConfirmOwnerAction),
+#   _CreateWithCollections / _UpdateWithCollections (CreateAsync/ReplaceAsync with collections), _CreateMany / _UpdateMany (CreateManyAsync/ReplaceManyAsync),
+#   _CreateManyWithCollectionsAndGroups (CreateManyAsync(CreateOrganizationUser)); views OrganizationUserOrganizationDetailsView (GetManyDetailsByUserAsync,
+#   GetManyConfirmedAcceptedDetailsByUserAsync, GetDetailsByUserAsync) and OrganizationUserUserDetailsView (GetDetailsByIdAsync, GetDetailsByIdWithSharedCollectionsAsync,
+#   GetManyDetailsByOrganizationAsync(_vNext), GetManyByMinimumRoleAsync, GetManyDetailsByRoleAsync, GetDetailsByOrganizationIdUserIdAsync)
+# Not traced: plain OrganizationUser reads through the SELECT * OrganizationUserView (they only gain the column); EF migrations / Migrator script mirror src/Sql.
+# Notable wide paths: CurrentContext.OrganizationMembershipAsync reads GetManyDetailsByUserAsync and is called by EventService.LogUserEventAsync / LogSendEventAsync,
+#   so every route that logs a user or Send event is listed.
+
+# Routes (via SQL; each annotated with its call chain, action first)
+GET /Account/ExternalCallback  [Sso]  # ExternalCallback -> CreateUserAndOrgUserConditionallyAsync
+POST /Organizations/DeleteInitiation  [Admin]  # DeleteInitiation -> InitiateDeleteAsync
+GET /Organizations/Edit  [Admin]  # Edit
+POST /Organizations/Edit  [Admin]  # Edit
+GET /Organizations/View  [Admin]  # View
+POST /Providers/CreateOrganization  [Admin]  # CreateOrganization -> SignUpResellerClientAsync -> CreateAndInviteOwnerAsync
+POST /Tools/PromoteAdmin  [Admin]  # PromoteAdmin
+GET /account/billing/vnext/discounts  [Api]  # GetApplicableDiscountsAsync -> Run -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
+POST /account/billing/vnext/subscription  [Api]  # CreateSubscriptionAsync -> Run -> ValidateDiscountEligibilityForUserAsync -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
+POST /account/billing/vnext/upgrade  [Api]  # UpgradePremiumToOrganizationAsync -> Run -> SaveOrganizationAsync
+DELETE /accounts  [Api]  # Delete -> DeleteAsync
+POST /accounts/convert-to-key-connector  [Api]  # PostConvertToKeyConnectorAsync -> ConvertAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+POST /accounts/delete  [Api]  # PostDelete -> Delete -> DeleteAsync
+POST /accounts/delete-recover-token  [Api]  # PostDeleteRecoverToken -> DeleteAsync
+POST /accounts/key-connector/enroll  [Api]  # PostEnrollToKeyConnectorAsync -> ConvertAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+GET /accounts/key-management/key-rotation-data  [Api]  # GetKeyRotationDataAsync -> Run
+GET /accounts/organizations  [Api]  # GetOrganizations
+POST /accounts/password  [Api]  # PostPassword -> ChangePasswordAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+GET /accounts/profile  [Api]  # GetProfile
+POST /accounts/set-key-connector-key  [Api]  # PostSetKeyConnectorKeyAsync -> SetKeyConnectorKeyForUserAsync -> AcceptOrgUserByOrgSsoIdAsync -> AcceptOrgUserAsync
+POST /accounts/set-password  [Api]  # PostSetPasswordAsync -> FinishProvisionAsync -> AcceptOrgUserAsync
+PUT /accounts/update-tde-offboarding-password  [Api]  # PutUpdateTdePasswordAsync -> UpdateTdeOffboardingPasswordAsync
+PUT /accounts/update-temp-password  [Api]  # PutUpdateTempPasswordAsync -> ReplaceTemporaryPasswordAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+POST /auth-requests  [Api]  # Post -> CreateAuthRequestAsync -> NotifyAdminsOfDeviceApprovalRequestAsync -> GetAdminAndAccountRecoveryEmailsAsync
+POST /auth-requests/admin-request  [Api]  # PostAdminRequest -> CreateAuthRequestAsync -> NotifyAdminsOfDeviceApprovalRequestAsync -> GetAdminAndAccountRecoveryEmailsAsync
+POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]  # PreviewOrganizationSubscriptionPurchaseTaxAsync -> Run -> ValidateDiscountEligibilityForUserAsync -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]  # PreviewOrganizationSubscriptionPlanChangeTaxAsync -> Run -> ValidateDiscountEligibilityForUserAsync -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]  # PreviewOrganizationSubscriptionUpdateTaxAsync -> Run -> ValidateDiscountEligibilityForUserAsync -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
+POST /billing/preview-invoice/premium/subscriptions/purchase  [Api]  # PreviewPremiumSubscriptionPurchaseTaxAsync -> Run -> ValidateDiscountEligibilityForUserAsync -> GetEligibleDiscountsAsync -> GetTierEligibilityAsync
+POST /collect  [Events]  # Post -> LogUserEventAsync -> OrganizationMembershipAsync
+POST /devices  [Api]  # Post -> SaveAsync
+POST /devices/identifier/{identifier}/token  [Api]  # PostToken -> PutToken -> SaveAsync
+PUT /devices/identifier/{identifier}/token  [Api]  # PutToken -> SaveAsync
+POST /devices/identifier/{identifier}/web-push-auth  [Api]  # PostWebPushAuth -> PutWebPushAuth -> SaveAsync
+PUT /devices/identifier/{identifier}/web-push-auth  [Api]  # PutWebPushAuth -> SaveAsync
+POST /devices/{identifier}/keys  [Api]  # PostKeys -> PutKeys -> SaveAsync
+PUT /devices/{identifier}/keys  [Api]  # PutKeys -> SaveAsync
+POST /devices/{id}  [Api]  # PostPut -> Put -> SaveAsync
+PUT /devices/{id}  [Api]  # Put -> SaveAsync
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]  # CreateSponsorship -> CreateSponsorshipAsync -> AutoAddSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]  # CreateSponsorship -> CreateSponsorshipAsync -> AutoAddSeatsAsync
+GET /organizations  [Api]  # GetUser
+POST /organizations  [Api]  # Post -> SignUpOrganizationAsync -> SignUpAsync
+POST /organizations/create-without-payment  [Api]  # CreateWithoutPaymentAsync -> SignUpOrganizationAsync -> SignUpAsync
+POST /organizations/licenses/self-hosted  [Api]  # CreateLicenseAsync -> SignUpAsync
+POST /organizations/users/invite-link/accept  [Api]  # AcceptInviteLink -> AcceptAsync -> AcceptExistingInviteAsync
+POST /organizations/users/invite-link/confirm  [Api]  # ConfirmInviteLink -> ConfirmAsync -> UpdateUserResetPasswordEnrollmentAsync
+POST /organizations/{id:guid}/seat  [Api]  # PostSeat -> AdjustSeatsAsync
+POST /organizations/{id:guid}/sso  [Api]  # PostSso -> SaveAsync -> AnyOrgUserHasKeyConnectorEnabledAsync
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]  # PostSubscribeSecretsManagerAsync -> TryGrantOwnerAccessToSecretsManagerAsync
+POST /organizations/{id:guid}/subscription  [Api]  # PostSubscription -> GetProfileOrganizationResponseModelAsync
+POST /organizations/{id:guid}/upgrade  [Api]  # PostUpgrade -> TryGrantOwnerAccessToSecretsManagerAsync
+POST /organizations/{id}/sm-subscription  [Api]  # PostSmSubscription -> GetProfileOrganizationResponseModelAsync
+POST /organizations/{orgId}/domain/{id}/verify  [Api]  # Verify -> UserVerifyOrganizationDomainAsync -> VerifyOrganizationDomainAsync -> DomainVerificationSideEffectsAsync -> SendVerifiedDomainUserEmailAsync
+PUT /organizations/{orgId}/policies/{type}  [Api]  # Put -> SaveAsync
+GET /organizations/{orgId}/users  [Api]  # GetAll -> Get
+POST /organizations/{orgId}/users/confirm  [Api]  # BulkConfirm -> ConfirmUsersAsync -> SaveChangesToDatabaseAsync
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]  # PatchBulkEnableSecretsManagerAsync -> BulkEnableSecretsManagerAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]  # BulkEnableSecretsManagerAsync
+POST /organizations/{orgId}/users/invite  [Api]  # Invite -> InviteUsersAsync -> SaveUsersSendInvitesAsync
+GET /organizations/{orgId}/users/mini-details  [Api]  # GetMiniDetails
+PATCH /organizations/{orgId}/users/restore  [Api]  # PatchBulkRestoreAsync -> BulkRestoreAsync -> RestoreUsersAsync -> AutoAddSeatsAsync
+PUT /organizations/{orgId}/users/restore  [Api]  # BulkRestoreAsync -> RestoreUsersAsync -> AutoAddSeatsAsync
+GET /organizations/{orgId}/users/{id}  [Api]  # Get
+POST /organizations/{orgId}/users/{id}  [Api]  # PostPut -> Put -> UpdateUserAsync
+PUT /organizations/{orgId}/users/{id}  [Api]  # Put -> UpdateUserAsync
+POST /organizations/{orgId}/users/{id}/confirm  [Api]  # Confirm -> ConfirmUserAsync -> SaveChangesToDatabaseAsync
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]  # PatchRestoreAsync -> RestoreAsync -> RestoreUserAsync -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync
+PUT /organizations/{orgId}/users/{id}/restore  [Api]  # RestoreAsync -> RestoreUserAsync -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]  # RestoreAsync_vNext -> RestoreUserAsync -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]  # Accept -> UpdateUserResetPasswordEnrollmentAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]  # AcceptInit -> InitPendingOrganizationAsync
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]  # PutResetPasswordEnrollment -> UpdateUserResetPasswordEnrollmentAsync
+POST /organizations/{organizationId}/service-accounts  [Api]  # CreateAsync -> UpdateSubscriptionAsync -> ValidateAutoScaleLimitsAsync -> SendSeatLimitEmailAsync
+POST /providers/{providerId:guid}/clients  [Api]  # CreateAsync -> CreateOrganizationAsync -> InviteUsersAsync -> SaveUsersSendInvitesAsync
+POST /providers/{providerId:guid}/organizations  [Api]  # Post -> CreateOrganizationAsync -> InviteUsersAsync -> SaveUsersSendInvitesAsync
+GET /public/members  [Api]  # List
+POST /public/members  [Api]  # Post -> InviteImportedOrganizationUsersAsync -> InviteOrganizationUsersAsync
+GET /public/members/{id}  [Api]  # Get
+PUT /public/members/{id}  [Api]  # Put
+POST /public/members/{id}/restore  [Api]  # Restore -> RestoreUserAsync -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync
+POST /public/organization/import  [Api]  # Import -> ImportAsync
+PUT /public/organization/subscription  [Api]  # PostSubscriptionAsync -> UpdatePasswordManagerAsync -> UpdateSubscription -> AdjustSeatsAsync
+PUT /public/policies/{type}  [Api]  # Put -> SaveAsync
+POST /request-access/request-sm-access  [Api]  # RequestSMAccessFromAdmins
+POST /sends  [Api]  # Post -> SaveSendAsync -> LogSendCreatedEventAsync -> LogSendEventAsync -> OrganizationMembershipAsync
+POST /sends/access  [Api]  # AccessUsingAuth -> LogSendEventAsync -> OrganizationMembershipAsync
+POST /sends/access/file/{fileId}  [Api]  # GetSendFileDownloadDataUsingAuth -> LogSendEventAsync -> OrganizationMembershipAsync
+POST /sends/access/{id}  [Api]  # Access -> LogSendEventAsync -> OrganizationMembershipAsync
+POST /sends/file/v2  [Api]  # PostFile -> SaveFileSendAsync -> SaveSendAsync -> LogSendCreatedEventAsync -> LogSendEventAsync -> OrganizationMembershipAsync
+POST /sends/file/validate/azure  [Api]  # AzureValidateFile -> ConfirmFileSize -> SaveSendAsync -> LogSendCreatedEventAsync -> LogSendEventAsync -> OrganizationMembershipAsync
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]  # GetSendFileDownloadData -> LogSendEventAsync -> OrganizationMembershipAsync
+DELETE /sends/{id}  [Api]  # Delete -> DeleteSendAsync -> LogSendDeletedEventAsync -> LogSendEventAsync -> OrganizationMembershipAsync
+PUT /sends/{id}  [Api]  # Put -> SaveSendAsync -> LogSendCreatedEventAsync -> LogSendEventAsync -> OrganizationMembershipAsync
+POST /sends/{id}/file/{fileId}  [Api]  # PostFileForExistingSend -> UploadFileToExistingSendAsync -> ConfirmFileSize -> SaveSendAsync -> LogSendCreatedEventAsync -> LogSendEventAsync -> OrganizationMembershipAsync
+PUT /sends/{id}/remove-auth  [Api]  # PutRemoveAuth -> SaveSendAsync -> LogSendCreatedEventAsync -> LogSendEventAsync -> OrganizationMembershipAsync
+PUT /sends/{id}/remove-password  [Api]  # PutRemovePassword -> PutRemoveAuth -> SaveSendAsync -> LogSendCreatedEventAsync -> LogSendEventAsync -> OrganizationMembershipAsync
+GET /sync  [Api]  # Get
+POST /tasks/{orgId:guid}/bulk-create  [Api]  # BulkCreateTasks -> CreateAsync
+DELETE /two-factor/authenticator  [Api]  # DeleteAuthenticator -> DisableTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+POST /two-factor/authenticator  [Api]  # PostAuthenticator -> PutAuthenticator -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+PUT /two-factor/authenticator  [Api]  # PutAuthenticator -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+DELETE /two-factor/duo  [Api]  # DeleteDuo -> DisableTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+POST /two-factor/duo  [Api]  # PostDuo -> PutDuo -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+PUT /two-factor/duo  [Api]  # PutDuo -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+DELETE /two-factor/email  [Api]  # DeleteEmail -> DisableTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+POST /two-factor/email  [Api]  # PostEmail -> PutEmail -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+PUT /two-factor/email  [Api]  # PutEmail -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+POST /two-factor/get-webauthn-challenge  [Api]  # GetWebAuthnChallenge -> StartTwoFactorWebAuthnRegistrationAsync -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+DELETE /two-factor/webauthn  [Api]  # DeleteWebAuthn -> DeleteTwoFactorWebAuthnCredentialAsync -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+POST /two-factor/webauthn  [Api]  # PostWebAuthn -> PutWebAuthn -> CompleteTwoFactorWebAuthnRegistrationAsync -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+PUT /two-factor/webauthn  [Api]  # PutWebAuthn -> CompleteTwoFactorWebAuthnRegistrationAsync -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+DELETE /two-factor/webauthn/all  [Api]  # DeleteWebAuthnAll -> DisableTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+DELETE /two-factor/yubikey  [Api]  # DeleteYubiKey -> DisableTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+POST /two-factor/yubikey  [Api]  # PostYubiKey -> PutYubiKey -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+PUT /two-factor/yubikey  [Api]  # PutYubiKey -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
+GET /v2/{organizationId}/users  [Scim]  # Get -> GetUsersListAsync
+POST /v2/{organizationId}/users  [Scim]  # Post -> PostUserAsync -> StageScimOrganizationUserAsync
+GET /v2/{organizationId}/users/{id}  [Scim]  # Get
+PATCH /v2/{organizationId}/users/{id}  [Scim]  # Patch -> PatchUserAsync -> HandleExternalIdOperationAsync
+PUT /v2/{organizationId}/users/{id}  [Scim]  # Put
+
+# Policy saves: ISavePolicyCommand.SaveAsync -> policy event handlers (SingleOrg/TwoFactor pre-upsert revoke, AutomaticUserConfirmation validation) -> org user writes/detail reads
+# (PUT /organizations/{orgId}/policies/{type}, PUT /public/policies/{type}, POST /organizations/{orgId}/domain/{id}/verify, POST /organizations/{id:guid}/sso are listed above)
+
+# SeederApi: SeedController.SeedAsync -> ISceneExecutor -> IScene.SeedAsync (SingleOrganizationScene / OrganizationUserScene -> IOrganizationUserRepository.CreateAsync)
+POST /seed  [SeederApi]
+
+# IdentityServer (Identity host): login validators log User_LoggedIn etc. via EventService.LogUserEventAsync -> CurrentContext.OrganizationMembershipAsync,
+# and TwoFactorAuthenticationValidator / ProfileService / UserClientProvider call OrganizationMembershipAsync directly
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+entry ProfileService.GetProfileDataAsync  [IdentityServer, Identity]
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]
+
+# Event integration listeners: EventLoggingListenerService -> EventIntegrationHandler.BuildContextAsync -> GetUserFromCacheAsync -> GetDetailsByOrganizationIdUserIdAsync
+entry RabbitMqEventListenerService.ExecuteAsync  [hosted service, Events]
+entry AzureServiceBusEventListenerService.ExecuteAsync  [hosted service, EventsProcessor]
+
+# Not listed: OrganizationDomainService.ValidateOrganizationsDomainAsync / OrganizationDomainMaintenanceAsync (Quartz jobs only);
+# OrganizationUserUserDetailsQuery.GetOrganizationUserUserDetails (no callers); GetOccupiedPamSeatCountByOrganizationIdAsync (no callers).

@@ -1,0 +1,51 @@
+# confidence: high — four provider controllers move their authorization checks into [Authorize<...>] attributes (every action's attributes or body changed; ProvidersController's route parameter renamed id -> providerId); BaseAdminConsoleController.Handle now builds results through a new nested Error class, which reaches OrganizationUsersController's Handle callers; removed ICurrentContext members were only used by ProviderOrganizationsController
+# Changed members: ProviderClientsController (class [Authorize("Application")], base class BaseProviderController -> BaseAdminConsoleController, all 4 actions, new private TryGetBillableProviderAsync);
+#   ProviderOrganizationsController (all 5 actions); ProviderUsersController (all actions; ctor drops ICurrentContext, dependency-only); ProvidersController (all actions; route templates {id} -> {providerId});
+#   NoopAuthorizeAttribute (new, decorates ProviderUsersController.Accept only); BaseAdminConsoleController.Handle + new nested Error class;
+#   CurrentContext/ICurrentContext.AccessProviderOrganizations/ManageProviderOrganizations (removed; callers at ^ were ProviderOrganizationsController only)
+
+# ProviderClientsController (class attribute + each action changed)
+POST /providers/{providerId:guid}/clients  [Api]
+PUT /providers/{providerId:guid}/clients/{providerOrganizationId:guid}  [Api]
+GET /providers/{providerId:guid}/clients/addable  [Api]
+POST /providers/{providerId:guid}/clients/existing  [Api]
+
+# ProviderOrganizationsController (attribute + body changed)
+GET /providers/{providerId:guid}/organizations  [Api]
+POST /providers/{providerId:guid}/organizations/add  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]  # attribute added; delegates to Delete
+
+# ProviderUsersController (attribute + body changed)
+GET /providers/{providerId:guid}/users/{id:guid}  [Api]
+GET /providers/{providerId:guid}/users  [Api]
+POST /providers/{providerId:guid}/users/invite  [Api]
+POST /providers/{providerId:guid}/users/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/reinvite  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/accept  [Api]  # [NoopAuthorize] (new attribute class) only
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]
+POST /providers/{providerId:guid}/users/confirm  [Api]
+POST /providers/{providerId:guid}/users/public-keys  [Api]
+PUT /providers/{providerId:guid}/users/{id:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}  [Api]  # PostPut: attribute added; delegates to Put
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]
+POST /providers/{providerId:guid}/users/{id:guid}/delete  [Api]  # PostDelete: attribute added; delegates to Delete
+DELETE /providers/{providerId:guid}/users  [Api]
+POST /providers/{providerId:guid}/users/delete  [Api]  # PostBulkDelete: attribute added; delegates to BulkDelete
+
+# ProvidersController (attribute + body changed; route parameter renamed)
+GET /providers/{providerId:guid}  [Api]
+PUT /providers/{providerId:guid}  [Api]
+POST /providers/{providerId:guid}  [Api]
+POST /providers/{providerId:guid}/setup  [Api]
+POST /providers/{providerId}/delete-recover-token  [Api]  # parameter rename only
+DELETE /providers/{providerId}  [Api]
+POST /providers/{providerId}/delete  [Api]
+
+# OrganizationUsersController (derives from BaseAdminConsoleController) actions that return Handle(...)
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]  # PutResetPassword delegates to PutRecoverAccount
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]

@@ -1,0 +1,7 @@
+# confidence: high — changed AcceptOrganizationInviteLinkCommand.AcceptAsync and AcceptInviteLinkMembershipValidator.ValidateAsync (and its request record); the validator's only caller is the command, whose only caller is one OrganizationUsersController action
+# Changed members: AcceptOrganizationInviteLinkCommand.AcceptAsync (eligibility via InviteLinkRules.ValidateEligibility),
+#   AcceptInviteLinkMembershipValidator.ValidateAsync (membership status via InviteLinkRules; email/domain checks removed),
+#   AcceptInviteLinkMembershipValidator.ValidateExistingMembershipStatus (removed), AcceptInviteLinkMembershipValidationRequest.AllowedDomains (removed)
+
+# Api: OrganizationUsersController.AcceptInviteLink -> IAcceptOrganizationInviteLinkCommand.AcceptAsync -> IAcceptInviteLinkMembershipValidator.ValidateAsync
+POST /organizations/users/invite-link/accept  [Api]

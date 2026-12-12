@@ -1,0 +1,122 @@
+# confidence: medium — large PR: (1) OrganizationService.ReplaceAndUpdateCacheAsync is removed and every former caller now calls the new IReplaceOrganizationAndUpdateCacheCommand.RunAsync (same logic), so each of those callers is a changed member; (2) new Privileged Controls seat reserve/revert/seat-needed-email commands wired into invite, restore, staged invite, update-member, bulk enable PAM, invite links and Sso JIT provisioning; (3) AutoscalePrivilegedControlsSeatsCommand renamed Run->RunAsync with a trial branch; (4) a new registration-helper call in five hosts' startup. Wide fan-out through OrganizationService and UpdateSecretsManagerSubscriptionCommand; enumerated with git grep
+# Changed members: OrganizationService.AdjustStorageAsync / UpdateAutoscalingAsync (<- UpdateSubscription) / private AdjustSeatsAsync (<- UpdateSubscription,
+#   AdjustSeatsAsync(Guid), AutoAddSeatsAsync, InviteUsersAsync) / UpdateExpirationDateAsync / UpdateAsync / InviteUsersAsync (PAM seat reserve + release),
+#   removed ReplaceAndUpdateCacheAsync; new ReplaceOrganizationAndUpdateCacheCommand;
+#   callers switched to it: OrganizationUpdateCommand.UpdateCloudAsync/UpdateSelfHostedAsync, AddSecretsManagerSubscriptionCommand.SignUpAsync,
+#   UpdateOrganizationLicenseCommand.UpdateLicenseAsync, UpgradeOrganizationPlanVNextCommand.Run, RestartSubscriptionCommand.Run,
+#   UpdateSecretsManagerSubscriptionCommand.FinalizeSubscriptionAdjustmentAsync (<- UpdateSubscriptionAsync), UpgradeOrganizationPlanCommand.UpgradePlanAsync,
+#   BusinessUnitConverter.FinalizeConversion, ProviderBillingService.AddExistingOrganization, RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider,
+#   SubscriptionUpdatedHandler (3 sites), AddPrivilegedControlsToExistingSubscriptionCommand / ChangePrivilegedControlsSeatsCommand / RemovePrivilegedControlsCommand;
+#   AutoscalePrivilegedControlsSeatsCommand.RunAsync (trial branch, mail subject) + PrivilegedControlsSeatLimitReachedView templates;
+#   new Reserve/Revert/SendPrivilegedControlsSeatNeededEmail commands (+ new seat-needed mail view) used by: RestoreOrganizationUserCommand (RestoreUserAsync x2, RestoreUsersAsync),
+#   InviteStagedOrganizationUsersCommand, UpdateOrganizationUserCommand (v2), BulkEnablePamCommand, Accept/ConfirmOrganizationInviteLinkCommand, Sso AccountController;
+#   Startup.ConfigureServices of Admin, Billing, Identity, Scim, Sso (new AddPrivilegedControlsSeatAutoscaling call); AddOrganizationSubscriptions now calls it (Api)
+
+# OrganizationService.AdjustStorageAsync
+POST /organizations/{id}/storage  [Api]
+PUT /public/organization/subscription  [Api]  # also UpdateSubscription and UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+
+# OrganizationService.UpdateSubscription (UpdateAutoscalingAsync, AdjustSeatsAsync) / AdjustSeatsAsync(Guid)
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/seat  [Api]
+POST /organizations/{id}/sm-subscription  [Api]  # AdjustOrganizationSeatsForSmTrialAsync -> UpdateSubscription; also UpdateSecretsManagerSubscriptionCommand
+
+# OrganizationService.UpdateAsync
+POST /organizations/{id:guid}/sso  [Api]
+POST /organizations/{id}/keys  [Api]  # OrganizationUpdateKeysCommand -> UpdateAsync
+
+# OrganizationService.UpdateExpirationDateAsync
+POST /organizations/billing/{organizationId:guid}/trial/extend  [Admin]  # ExtendOrganizationTrialCommand
+
+# Billing webhook: StripeEventProcessor -> SubscriptionUpdatedHandler (switched cache command; UpdateExpirationDateAsync)
+POST /stripe/webhook  [Billing]
+
+# OrganizationService.InviteUsersAsync (PAM seat reserve/release; AutoAddSeatsAsync; SM update)
+POST /organizations/{orgId}/users/invite  [Api]
+POST /public/organization/import  [Api]  # ImportOrganizationUsersAndGroupsCommand.ImportAsync
+POST /providers/{providerId:guid}/clients  [Api]  # ProviderService.CreateOrganizationAsync
+POST /providers/{providerId:guid}/organizations  [Api]  # ProviderService.CreateOrganizationAsync
+POST /v2/{organizationId}/users  [Scim]  # PostUserCommand -> InviteUserAsync (legacy) or InviteOrganizationUsersCommand (-> UpdateSecretsManagerSubscriptionCommand)
+
+# OrganizationService.AutoAddSeatsAsync -> private AdjustSeatsAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]  # CreateSponsorshipCommand
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]  # CreateSponsorshipCommand
+
+# IUpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync (FinalizeSubscriptionAdjustmentAsync)
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+POST /organizations/{organizationId}/service-accounts  [Api]
+POST /public/members  [Api]  # IInviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync
+
+# Restore (IRestoreOrganizationUserCommand: PAM seat reserve, PM seat release, seat-needed email for SCIM)
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+POST /public/members/{id}/restore  [Api]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]  # PatchUserCommand -> RestoreUserAsync
+
+# UpdateOrganizationUserCommand (v2): reserve PAM seat (also UpdateSecretsManagerSubscriptionCommand)
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /public/members/{id}  [Api]
+
+# InviteStagedOrganizationUsersCommand (reserve/release PAM seats; AutoAddSeatsAsync, AdjustSeatsAsync, SM update)
+POST /organizations/{orgId}/users/send-invite  [Api]
+
+# BulkEnablePamCommand -> IReservePrivilegedControlsSeatsCommand
+PUT /organizations/{orgId}/users/enable-pam  [Api]
+
+# Accept/ConfirmOrganizationInviteLinkCommand (reserve PAM seat, seat-needed email; AutoAddSeatsAsync)
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+
+# OrganizationUpdateCommand.UpdateAsync
+PUT /organizations/{organizationId:guid}  [Api]
+
+# AddSecretsManagerSubscriptionCommand.SignUpAsync
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]
+
+# UpgradeOrganizationPlanCommand.UpgradePlanAsync (+ UpgradeOrganizationPlanVNextCommand.Run)
+POST /organizations/{id:guid}/upgrade  [Api]
+
+# UpdateOrganizationLicenseCommand.UpdateLicenseAsync
+POST /organizations/licenses/self-hosted/{id}  [Api]
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]
+
+# RestartSubscriptionCommand.Run
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]
+
+# BusinessUnitConverter.FinalizeConversion
+POST /organizations/{organizationId:guid}/billing/setup-business-unit  [Api]
+
+# ProviderBillingService.AddExistingOrganization
+POST /providers/{providerId:guid}/clients/existing  [Api]
+
+# RemoveOrganizationFromProviderCommand.RemoveOrganizationFromProvider
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]  # conventional route (no [Route]; MapDefaultControllerRoute)
+POST /ProviderOrganizations/Delete  [Admin]  # conventional route
+
+# Subscriptions.Organization minimal APIs (Api Startup.MapSubscriptionEndpoints: /organizations/{organizationId:guid}/billing/subscription)
+minimal-api PUT /organizations/{organizationId:guid}/billing/subscription/privileged-controls  [Api]  # ChangePrivilegedControlsSeatsCommand
+minimal-api DELETE /organizations/{organizationId:guid}/billing/subscription/privileged-controls  [Api]  # RemovePrivilegedControlsCommand
+entry OrganizationPrivilegedControlsEndpointsExtensions.MapOrganizationPrivilegedControlsEndpoints  [minimal API]
+minimal-api POST /organizations/{organizationId:guid}/billing/subscription/privileged-controls/purchase  [Api]  # AddPrivilegedControlsToExistingSubscriptionCommand
+entry OrganizationSubscriptionEndpointsExtensions.MapOrganizationSubscriptionEndpoints  [minimal API]
+
+# Sso: ExternalCallback -> CreateUserAndOrgUserConditionallyAsync / PromoteStagedOrgUserAndSendInviteAsync (PAM seat reserve, seat-needed email,
+# AutoAddSeatsAsync / AdjustSeatsAsync)
+GET /Account/ExternalCallback  [Sso]
+
+# Startup: new call to the registration helper AddPrivilegedControlsSeatAutoscaling (Admin, Billing, Identity, Scim, Sso);
+# Api reaches it through AddOrganizationSubscriptions, whose body now calls it
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+
+# Not listed: csproj changes only add a ProjectReference; packages.lock.json changes only add projects (perf/test lock files are not hosts);
+# PreviewOrganizationPlanChangeCommand, PreviewOrganizationRestartCommand, CreateOrganizationSubscriptionCommand and the five handlers only move
+# namespace / change a using (no behaviour change); Errors.cs -> SecretsManagerErrors.cs is a pure rename; constructors only swap/add dependencies;
+# BulkUpdateOrganizationSubscriptionsCommand untouched. Obsolete PATCH/POST aliases of the restore/put actions no longer exist at this commit.

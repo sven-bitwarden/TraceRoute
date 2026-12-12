@@ -1,0 +1,5 @@
+# confidence: high — four Seeder scenes gain a Favorite request property and a branch in SeedAsync; scenes are only reached through SeederApi's scene executor (registered by AddScenes scanning, keyed IScene)
+# Changed members: UserCardCipherScene / UserIdentityCipherScene / UserSecureNoteCipherScene / UserSshKeyCipherScene: Request.Favorite (new property), SeedAsync (sets Cipher.Favorites)
+
+# SeederApi: SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene.SeedAsync (request type deserialized from the body's arguments)
+POST /seed  [SeederApi]

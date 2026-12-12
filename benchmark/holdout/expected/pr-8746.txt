@@ -1,0 +1,30 @@
+# confidence: high — the rotation job/attempt handlers and the Api cipher routes go from NotImplemented scaffolds to real bodies backed by new commands/queries, all called only from those handlers; RevokeAccessLeaseCommand gains an access-end trigger; the rest is new Quartz sweep jobs (not listed), their registration and docs
+# Changed members: RotationJobEndpointsHandler.GetJobs / Claim (-> new ClaimRotationJobCommand);
+#   RotationAttemptEndpointsHandler.Success / Failure (-> new ReportRotationSucceededCommand / ReportRotationFailedCommand);
+#   RotationAttemptCipherEndpoints.GetCipherAsync / PutCipherAsync / new ValidateRequest (-> new GetRotationCipherQuery,
+#   SubmitCipherUpdateCommand; new ICipherLeaseGate.AuthorizeAccessConnectorRotationRead in CipherLeaseGate/UnrestrictedCipherLeaseGate);
+#   RevokeAccessLeaseCommand.RevokeAsync (-> new HandleAccessGrantEndedCommand -> IOfferRotationCommand.OfferAsync)
+
+# Connector-facing rotation jobs (PamEndpointsExtensions: /access-connectors + /rotation/jobs)
+minimal-api GET /access-connectors/rotation/jobs  [Api]
+minimal-api POST /access-connectors/rotation/jobs/{id:guid}/claim  [Api]
+entry RotationJobEndpoints.MapRotationJobEndpoints  [minimal API]
+
+# Connector-facing rotation attempt reports (/access-connectors/rotation/attempts)
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/success  [Api]
+minimal-api POST /access-connectors/rotation/attempts/{id:guid}/failure  [Api]
+entry RotationAttemptEndpoints.MapRotationAttemptEndpoints  [minimal API]
+
+# Api's rotation attempt cipher routes (Startup.MapPamRotationAttemptCipherEndpoints: /access-connectors/rotation/attempts)
+minimal-api GET /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+minimal-api PUT /access-connectors/rotation/attempts/{id:guid}/cipher  [Api]
+entry RotationAttemptCipherEndpoints.MapRotationAttemptCipherEndpoints  [minimal API, Api]
+
+# LeaseEndpointsHandler.Revoke -> IRevokeAccessLeaseCommand.RevokeAsync -> IHandleAccessGrantEndedCommand.HandleAsync
+minimal-api POST /leases/{id:guid}/revoke  [Api]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+
+# Not listed: PamRotationSweepJob/PamLeaseExpirySweepJob and their sweep services (Quartz jobs), their JobsHostedService
+# schedule and AddPamJobServices (registers only the jobs and the services only they use); the AddPamRotationServices
+# registrations are of the new commands/queries, whose callers are listed above. AccessAuditEventKind change is a comment.
+# RevokeAccessLeaseCommand ctor only adds dependencies.

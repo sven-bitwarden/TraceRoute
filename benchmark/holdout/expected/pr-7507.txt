@@ -1,0 +1,12 @@
+# confidence: high — the vNext invite flow (IInviteOrganizationUsersCommand and its validators) now gets the plan itself and tolerates a null plan; its only callers are the public-API member invite and SCIM user provisioning
+# Changed members: InviteOrganizationUsersCommand.InviteOrganizationUsersAsync/FilterExistingUsersAsync/RevertSecretsManagerChangesAsync/InviteImportedOrganizationUsersAsync + scim invite path (request.Organization instead of InviteOrganization);
+#   InviteOrganizationUsersRequest (Organization instead of InviteOrganization); InviteOrganizationUsersValidator (null-plan guard); InviteUsersPasswordManagerValidator.ValidateAsync (null-plan pass-through);
+#   PasswordManagerSubscriptionUpdate ctors (Plan?.PasswordManager); PaymentsSubscription ctor; PasswordManagerPlanOnlyAllowsMaxAdditionalSeatsError.GetErrorMessage; InviteOrganization (nullable annotations only);
+#   Public MembersController.PostInviteUserAsync_vNext, MemberCreateRequestModel.ToInviteRequest; Scim PostUserCommand.PostUserAsync, ScimUserRequestModel.ToRequest
+#   (MembersController/PostUserCommand ctors only drop the IPricingClient dependency: nothing by itself)
+
+# Api public API: MembersController.Post -> PostInviteUserAsync_vNext (PublicMembersInviteRefactor flag) -> MemberCreateRequestModel.ToInviteRequest -> IInviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync
+POST /public/members  [Api]
+
+# Scim: UsersController.Post -> IPostUserCommand.PostUserAsync -> ScimUserRequestModel.ToRequest -> IInviteOrganizationUsersCommand (SCIM invite)
+POST /v2/{organizationId}/users  [Scim]

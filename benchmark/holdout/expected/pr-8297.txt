@@ -1,0 +1,11 @@
+# confidence: high — the single-user auto-confirm action now calls the bulk command; the removed single-user command/validator/request were only used by that action; other changes are ctor-only dependency removals and DI registrations of removed services
+# Changed members: OrganizationUsersController.AutomaticallyConfirmOrganizationUserAsync (now IBulkAutomaticallyConfirmOrganizationUsersCommand.RunAsync, [BindOrganization]);
+#   removed: AutomaticallyConfirmOrganizationUserCommand, IAutomaticallyConfirmOrganizationUserCommand, AutomaticallyConfirmOrganizationUsersValidator,
+#   IAutomaticallyConfirmOrganizationUsersValidator, AutomaticallyConfirmOrganizationUserRequest, AutomaticallyConfirmOrganizationUserValidationRequest.PerformedBy
+#   (only set by the removed command); their DI registrations; OrganizationUsersController ctor (dependency removed only: reaches nothing)
+
+# Api: action body changed directly; at <sha>^ the only caller of the removed command/validator
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+
+# Not listed: bulk auto-confirm routes. BulkAutomaticallyConfirmOrganizationUsersCommand/Validator are unchanged; the removed
+# ValidationRequest.PerformedBy property was never read or set by the bulk code.

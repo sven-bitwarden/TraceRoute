@@ -1,0 +1,14 @@
+# confidence: high — delete tokenables' ctors changed (48h expiry via TimeProvider; JSON ctor replaced by parameterless one, so token deserialization changes too); Protect callers are the two Admin delete-initiation actions, TryUnprotect callers the two Api delete-recover-token actions
+# Changed members: OrgDeleteTokenable ctors (new(Organization, TimeProvider), parameterless replaces [JsonConstructor](DateTime)),
+#   ProviderDeleteTokenable ctors (same), OrganizationInitiateDeleteCommand.InitiateDeleteAsync, ProviderService.InitiateDeleteAsync;
+#   OrganizationInitiateDeleteCommand / ProviderService ctors (TimeProvider added: dependency only, reach nothing by themselves)
+
+# Admin: token creation. OrganizationsController.DeleteInitiation -> IOrganizationInitiateDeleteCommand.InitiateDeleteAsync -> new OrgDeleteTokenable(org, timeProvider)
+POST /Organizations/DeleteInitiation  [Admin]
+# Admin: ProvidersController.DeleteInitiation -> IProviderService.InitiateDeleteAsync -> new ProviderDeleteTokenable(provider, timeProvider)
+POST /Providers/DeleteInitiation  [Admin]
+
+# Api: token validation (deserialization via the changed ctors) — OrganizationsController -> IDataProtectorTokenFactory<OrgDeleteTokenable>.TryUnprotect
+POST /organizations/{id}/delete-recover-token  [Api]
+# Api: ProvidersController.PostDeleteRecoverToken -> IProviderService.DeleteAsync(provider, token) -> IDataProtectorTokenFactory<ProviderDeleteTokenable>.TryUnprotect
+POST /providers/{providerId}/delete-recover-token  [Api]

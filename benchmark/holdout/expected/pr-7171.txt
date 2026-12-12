@@ -1,0 +1,41 @@
+# confidence: medium — .NET 8 -> 10 upgrade: Directory.Build.props TargetFramework (and global.json SDK) changes every project, so every executable's startup entry is listed; the few behavioural code edits are traced to their routes on top. LicensingService's ctor (resolved through UserService almost everywhere) now loads certs via the changed CoreHelpers methods; that is left to the host-wide startup entries rather than enumerating every route
+# Changed members: Directory.Build.props (TargetFramework net10.0; NuGetAuditLevel reaches nothing), global.json (SDK 10, Microsoft.Build.Sql 2.1.0), Notifications.csproj (SignalR/MessagePack versions),
+#   Core.csproj/Sso.csproj (pinned PackageReferences removed: nothing by itself), RustSdk/Seeder/SeederApi/SeederUtility.csproj (explicit net8.0 removed, now inherit net10.0);
+#   CoreHelpers.GetCertificate(file, password)/GetEmbeddedCertificateAsync/GetBlobCertificateAsync + new LoadCertificateByContentType (X509CertificateLoader);
+#   SsoConfigurationDataRequest.Validate (X509CertificateLoader), DynamicAuthenticationSchemeProvider.GetSaml2AuthenticationScheme (X509CertificateLoader);
+#   EF NotificationStatusDetailsViewQuery.Run; GlobalSettings connection-string setters (null-safe Trim, config binding at startup);
+#   SharedWeb ServiceCollectionExtensions forwarded-headers setup (KnownIPNetworks); remaining .cs edits are blank lines only
+
+# Project-file change (TargetFramework via Directory.Build.props, SDK via global.json): every executable, host-wide
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+entry Startup.ConfigureServices  [startup, Icons]
+entry Startup.ConfigureServices  [startup, Notifications]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, SeederApi]
+entry Startup.ConfigureServices  [startup, Server]
+entry Program.Main  [CLI, MsSqlMigratorUtility]
+entry Program.Main  [CLI, SeederUtility]
+entry Program.Main  [CLI, Setup]
+entry Program.Main  [CLI, MicroBenchmarks]  # perf/MicroBenchmarks (top-level statements), also under the root Directory.Build.props
+# Also host-wide (startup): GlobalSettings setters (configuration binding), SharedWeb forwarded-headers options, data-protection and IdentityServer
+# certificate loading (CoreHelpers.GetCertificate/GetBlobCertificateAsync via AddCustomDataProtectionServices / GetIdentityServerCertificate),
+# LicensingService ctor (GetEmbeddedCertificateAsync/GetBlobCertificateAsync) wherever ILicensingService is resolved.
+
+# via model binding: OrganizationSsoRequestModel -> SsoConfigurationDataRequest.Validate (IValidatableObject)
+POST /organizations/{id:guid}/sso  [Api]
+
+# EF NotificationStatusDetailsViewQuery.Run -> EF NotificationRepository.GetByUserIdAndStatusAsync -> GetNotificationStatusDetailsForUserQuery.GetByUserIdStatusFilterAsync
+GET /notifications  [Api]
+
+# Sso: DynamicAuthenticationSchemeProvider.GetSaml2AuthenticationScheme <- GetSchemeFromSsoConfig <- GetSchemeAsync / GetAllSchemesAsync / GetRequestHandlerSchemesAsync
+entry SsoAuthenticationMiddleware.Invoke  [middleware, Sso]  # GetRequestHandlerSchemesAsync on every request
+GET /Account/PreValidate  [Sso]  # AccountController.PreValidateAsync -> _schemeProvider.GetSchemeAsync
+GET /saml2/{scheme}  [Sso]  # MetadataController.ViewAsync -> _schemeProvider.GetSchemeAsync
+GET /Account/ExternalChallenge  [Sso]  # Challenge(scheme) -> framework resolves the dynamic scheme
+GET /Account/ExternalCallback  [Sso]  # AuthenticateAsync -> framework resolves the dynamic scheme

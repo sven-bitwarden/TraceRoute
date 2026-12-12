@@ -1,0 +1,13 @@
+# confidence: high — Seeder-only change: OrganizationDomainScene.SeedAsync (reached through the SeederApi scene executor) and OrganizationDomainSeeder.Create (also used by the recipe pipeline's CreateOrganizationDomainsStep, run by the SeederUtility CLI)
+# Changed members: OrganizationDomainScene.SeedAsync (validation, lowercase, claimed/duplicate checks, DomainName in result),
+#   OrganizationDomainScene.Request (validation attributes), OrganizationDomainSceneResult (new DomainName),
+#   OrganizationDomainSeeder.Create (TXT record format, named constants)
+
+# SeederApi: scenes are registered by scanning (AddScenes, keyed IScene by class name);
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> IScene.SeedAsync -> OrganizationDomainScene.SeedAsync -> OrganizationDomainSeeder.Create
+POST /seed  [SeederApi]
+
+# SeederUtility CLI: OrganizationRecipe.SeedAsync -> RecipeOrchestrator (options.ClaimedDomains, or PresetLoader for presets)
+# -> RecipeBuilder.WithOrganizationDomain -> CreateOrganizationDomainsStep.Execute -> OrganizationDomainSeeder.Create
+entry OrganizationCommand.ExecuteAsync  [CLI, SeederUtility]
+entry PresetCommand.ExecuteAsync  [CLI, SeederUtility]

@@ -1,0 +1,7 @@
+# confidence: high — Seeder-only change in SingleUserScene (new request flags, new private helpers, new result fields); the scene is only run by the SeederApi scene executor
+# Changed members: SingleUserScene.SeedAsync, SingleUserScene.Request (EnrollInAuthenticator2Fa, EnrollInYubiKey2Fa),
+#   SingleUserSceneResult (AuthenticatorKey, YubiKeyId), new private SingleUserScene.BuildTwoFactorProviders / GetMetaData
+
+# SeederApi: scenes are registered by scanning (AddScenes, keyed IScene by class name);
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> IScene.SeedAsync -> SingleUserScene.SeedAsync
+POST /seed  [SeederApi]

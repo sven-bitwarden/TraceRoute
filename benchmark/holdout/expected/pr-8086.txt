@@ -1,0 +1,12 @@
+# confidence: high — new Quartz job (not listed), new lower-env Billing JobsController that triggers it via new BaseJobsHostedService.TriggerJobNowAsync, a new FeatureFlagKeys constant (GET /config), and the Billing job schedule (reaches nothing)
+# Changed members: JobsController.RunJobAsync (new), BaseJobsHostedService.TriggerJobNowAsync (new, only caller JobsController),
+#   JobsHostedService.StartAsync / AddJobsServices (job schedule + job registration: Quartz rule, reaches nothing),
+#   SendInvoicePriceMigrationJob (new Quartz job: not listed), FeatureFlagKeys.PM38728_SendInvoicePriceMigration (new)
+
+# Billing: new JobsController (lower environments only) -> JobsHostedService.TriggerJobNowAsync<SendInvoicePriceMigrationJob>
+POST /jobs/run/{jobName}  [Billing]
+
+# New FeatureFlagKeys constant -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates (feature-flag-key rule)
+GET /config  [Api]
+
+# Not listed: SendInvoicePriceMigrationJob (Quartz job) and its schedule/registration in Billing JobsHostedService (Quartz rule).

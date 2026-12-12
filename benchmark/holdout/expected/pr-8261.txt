@@ -1,0 +1,8 @@
+# confidence: high — Sso-only behaviour change inside AccountController: EnsureSeatAvailableAsync throws the new SsoAuthnNoSeatsAvailableException, and ExternalCallback catches it and redirects via the new SsoRedirectUrlBuilder.BuildSsoLoginFailedRedirectUrl; every changed path is under the ExternalCallback action
+# Changed members: AccountController.ExternalCallback (new catch), AccountController.EnsureSeatAvailableAsync (self-hosted check, new exception;
+#   called from CreateUserAndOrgUserConditionallyAsync and PromoteStagedOrgUserAndSendInviteAsync, both under ExternalCallback),
+#   new SsoAuthnNoSeatsAvailableException, new SsoRedirectUrlBuilder.BuildSsoLoginFailedRedirectUrl / SsoLoginFailedErrorKind;
+#   SharedResources.en.resx: removed NoSeatsAvailable string (its only user was the replaced throw)
+
+# Sso AccountController has no [Route]; Sso maps MapDefaultControllerRoute (conventional /{controller}/{action})
+GET /Account/ExternalCallback  [Sso]

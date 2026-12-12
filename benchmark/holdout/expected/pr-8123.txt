@@ -1,0 +1,13 @@
+# confidence: high — new PolicyType.FillAssist (new enum value: only code naming it counts); changed code is PolicyTypeExtensions.GetName and PolicyDataValidator.ValidateAndSerialize (new arms), and a new IPolicyUpdateEvent registration whose Type is read by SavePolicyCommand on every save; all reached only through ISavePolicyCommand.SaveAsync and the two policy request models
+# Changed members: PolicyType.FillAssist (new value), PolicyTypeExtensions.GetName (new arm), PolicyDataValidator.ValidateAndSerialize (new case),
+#   FillAssistPolicyData (new), FillAssistPolicyEventHandler (new IPolicyValidationEvent), PolicyServiceCollectionExtensions.AddPolicyUpdateEvents (+ AddScoped<IPolicyUpdateEvent, FillAssistPolicyEventHandler>)
+
+# DI registration of a new IPolicyUpdateEvent: SavePolicyCommand enumerates IEnumerable<IPolicyUpdateEvent> and PolicyEventHandlerHandlerFactory.GetHandler
+# reads every handler's Type on each save; GetName is called from SavePolicyCommand's dependency checks. So every ISavePolicyCommand.SaveAsync caller:
+PUT /organizations/{orgId}/policies/{type}  [Api]  # PoliciesController.Put (also binds SavePolicyRequest -> PolicyRequestModel -> PolicyDataValidator.ValidateAndSerialize)
+PUT /public/policies/{type}  [Api]  # Public PoliciesController.Put (also PolicyUpdateRequestModel.ToSavePolicyModel -> PolicyDataValidator.ValidateAndSerialize)
+POST /organizations/{orgId}/domain/{id}/verify  [Api]  # OrganizationDomainController.Verify -> VerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync -> EnableSingleOrganizationPolicyAsync -> SaveAsync
+POST /organizations/{id:guid}/sso  [Api]  # OrganizationsController.PostSso -> SsoConfigService.SaveAsync -> SaveAsync (TDE auto-enabled policies)
+
+# Not listed: ValidateOrganizationDomainJob -> OrganizationDomainService.ValidateOrganizationsDomainAsync -> SystemVerifyOrganizationDomainAsync is a Quartz job.
+# Not listed: routes that merely bind or return PolicyType (new enum value rule).

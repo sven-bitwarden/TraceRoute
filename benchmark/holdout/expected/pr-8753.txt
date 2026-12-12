@@ -1,0 +1,35 @@
+# confidence: high — CiphersController collection-assignment actions rewritten around new shared-folders actions; CipherDetailsResponseModel and CipherMiniDetailsResponseModel gain SharedFolderIds + JsonIgnore(WhenWritingNull) on CollectionIds (serialization change), so every action returning them (directly or nested) is listed
+# Changed members: CiphersController.PutSharedFolders/PutSharedFolders_vNext/PutSharedFoldersAdmin/PostBulkSharedFolders (new, bodies moved from the collections actions),
+#   PutCollections/PostCollections/PutCollections_vNext/PostCollections_vNext/PutCollectionsAdmin/PostCollectionsAdmin/PostBulkCollections (now forward), ToSharedFoldersRequest (new);
+#   CipherSharedFoldersRequestModel, CipherBulkUpdateSharedFoldersRequestModel (new request models, bound only by the new actions);
+#   CipherDetailsResponseModel and CipherMiniDetailsResponseModel: CollectionIds now nullable + [JsonIgnore(WhenWritingNull)], new SharedFolderIds, UseSharedFolderTerms/UseCollectionTerms
+
+# Api: single-cipher collection assignment (bodies changed directly)
+PUT /ciphers/{id}/shared-folders  [Api]
+PUT /ciphers/{id}/collections  [Api]  # forwards to PutSharedFolders
+POST /ciphers/{id}/collections  [Api]  # forwards to PutSharedFolders
+PUT /ciphers/{id}/shared-folders_v2  [Api]
+PUT /ciphers/{id}/collections_v2  [Api]  # forwards to PutSharedFolders_vNext (OptionalCipherDetailsResponseModel.Cipher)
+POST /ciphers/{id}/collections_v2  [Api]  # forwards to PutSharedFolders_vNext
+PUT /ciphers/{id}/shared-folders-admin  [Api]
+PUT /ciphers/{id}/collections-admin  [Api]  # forwards to PutSharedFoldersAdmin
+POST /ciphers/{id}/collections-admin  [Api]  # forwards to PutSharedFoldersAdmin
+
+# Api: bulk collection assignment (body changed directly)
+POST /ciphers/bulk-shared-folders  [Api]
+POST /ciphers/bulk-collections  [Api]  # forwards to PostBulkSharedFolders
+
+# via serialization: actions returning CipherDetailsResponseModel (directly, in ListResponseModel, or nested in SyncResponseModel.Ciphers)
+GET /ciphers/{id}/details  [Api]
+GET /ciphers/{id}/full-details  [Api]  # delegates to GetDetails
+GET /ciphers  [Api]
+GET /ciphers/organization-details/assigned  [Api]
+GET /sync  [Api]
+
+# via serialization: actions returning CipherMiniDetailsResponseModel (GetAdmin's runtime type, ListResponseModel, OrganizationExportResponseModel.Ciphers)
+GET /ciphers/{id}/admin  [Api]
+GET /ciphers/organization-details  [Api]
+GET /ciphers/organization-details/logins  [Api]
+GET /organizations/{organizationId}/export  [Api]
+
+# Not listed: other CiphersController actions build CipherResponseModel/CipherMiniResponseModel (non-details) shapes, untouched.

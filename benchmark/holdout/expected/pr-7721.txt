@@ -1,0 +1,25 @@
+# confidence: medium — one changed member (IPAddressExtensions.IsInternal); fan-out runs through SsrfProtectionHandler, a delegating handler on every named HttpClient registered with AddSsrfProtection, so the routes are the ones that send requests through those clients; the Admin action has no verb attribute (listed as GET)
+# Changed members: Bit.Core.Utilities.IPAddressExtensions.IsInternal (rewritten: reserved-network tables, IPv4-mapped/NAT64/6to4 decoding), new private IsReservedIPv4 and static network tables
+# Callers: Icons' IPAddressExtension.IsInternal (delegates) -> IconUri.IsValid; SsrfProtectionHandler.SendAsync (handler added by AddSsrfProtection to the
+#   "Icons", "ChangePasswordUri", Admin "HomeControllerExternal", Slack, Teams, Webhook and Datadog named clients)
+
+# Icons: IconsController.Get -> IIconFetchingService.GetIconAsync -> DomainIcons/IconHttpRequest ("Icons" client with SsrfProtectionHandler; IUriService -> IconUri.IsValid)
+GET /{hostname}/icon.png  [Icons]
+# Icons: ChangePasswordUriController.Get -> IChangePasswordUriService.GetChangePasswordUri ("ChangePasswordUri" client with SsrfProtectionHandler)
+GET /change-password-uri  [Icons]
+
+# Admin: HomeController.GetLatestVersion -> "HomeControllerExternal" client (SsrfProtectionHandler); conventional route, no verb attribute (called with GET)
+GET /Home/GetLatestVersion  [Admin]
+
+# Api: Slack OAuth callback -> ISlackService.ObtainTokenViaOAuth ("SlackServiceHttpClient", SsrfProtectionHandler)
+GET /organizations/integrations/slack/create  [Api]
+# Api: Teams OAuth callback -> ITeamsService.ObtainTokenViaOAuth / GetJoinedTeamsAsync ("TeamsServiceHttpClient", SsrfProtectionHandler)
+GET /organizations/integrations/teams/create  [Api]
+
+# Event integration listeners -> IIntegrationHandler.HandleAsync: SlackIntegrationHandler (SlackService.SendSlackMessageByChannelIdAsync),
+# WebhookIntegrationHandler and DatadogIntegrationHandler (their named clients carry SsrfProtectionHandler)
+entry AzureServiceBusIntegrationListenerService.ExecuteAsync  [hosted service, EventsProcessor]
+entry RabbitMqIntegrationListenerService.ExecuteAsync  [hosted service, Events]
+
+# Not listed: Teams incoming bot (POST /organizations/integrations/teams/incoming) and TeamsIntegrationHandler use the Bot Framework
+# connector, not the Teams named HttpClient; the redirect actions only build URLs.

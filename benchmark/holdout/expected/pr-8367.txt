@@ -1,0 +1,13 @@
+# confidence: high — changes are confined to Identity's static IdentityServer clients (StaticClientStore ctor with logic, ApiClient ctor, new ApiClientConfiguration), a new GlobalSettings property read only by that code, and a validation statement in AddCustomIdentityServerServices
+# Changed members: StaticClientStore ctor (override + warning, BuildConfig, LocalhostPortUris), ApiClient ctor (takes ApiClientConfiguration), ApiClientConfiguration (new record),
+#   GlobalSettings.IdentityServerSettings.AccessTokenLifetimeSeconds (new; read only by the code above), ServiceCollectionExtensions.ValidateAccessTokenLifetimeOverride (new) and its call in AddCustomIdentityServerServices
+
+# Identity: StaticClientStore (singleton, ctor builds the clients) is only used by DynamicClientStore, the IdentityServer IClientStore (framework callback):
+# every IdentityServer endpoint that looks up a client (/connect/token, /connect/authorize, ...) runs FindClientByIdAsync -> StaticClientStore.Clients
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]
+
+# Identity startup: AddCustomIdentityServerServices now calls ValidateAccessTokenLifetimeOverride (a statement that isn't a registration), called from Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Identity]
+
+# Not listed: Sso's AccountController uses IClientStore, but Sso registers its own client store, not Identity's DynamicClientStore.
+# perf/MicroBenchmarks constructs StaticClientStore directly (benchmark, not an entry point).

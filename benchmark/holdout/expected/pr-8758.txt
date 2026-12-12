@@ -1,0 +1,11 @@
+# confidence: high — Seeder-only change (recipe pipeline: preset model/loader/validator, new shaped group/collection steps, CreateUsersStep, GenerateCiphersStep, EntityRegistry, new presets); the pipeline runs only from the SeederUtility CLI, no SeederApi scene uses it
+# Changed members: SeedPreset.AccessShape (new) + SeedPresetAccessShape; PresetLoader.RegisterRecipe (shaped groups/collections, default-collection seed);
+#   PresetValidator.Validate (new access-shape checks); RecipeBuilderExtensions (new AddShapedGroups/AddShapedCollections);
+#   CreateUsersStep.Execute (records inactive members); GenerateCiphersStep.Execute (+ FillTargetSizes etc.);
+#   EntityRegistry (new lists, Clear resets them — RecipeExecutor clears it before every run); new presets + schema (embedded preset catalog)
+
+# SeederUtility CLI: OrganizationRecipe / IndividualUserRecipe -> RecipeOrchestrator -> (PresetLoader + PresetValidator for presets)
+# -> RecipeBuilder steps (CreateUsersStep, GenerateCiphersStep, shaped steps) -> RecipeExecutor (EntityRegistry.Clear)
+entry OrganizationCommand.ExecuteAsync  [CLI, SeederUtility]
+entry PresetCommand.ExecuteAsync  [CLI, SeederUtility]
+entry IndividualCommand.ExecuteAsync  [CLI, SeederUtility]  # RecipeExecutor clears the changed EntityRegistry on every run

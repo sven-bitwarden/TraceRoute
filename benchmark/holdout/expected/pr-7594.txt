@@ -1,0 +1,10 @@
+# confidence: high — OrganizationService.UpdateUserResetPasswordEnrollmentAsync moved unchanged into a new UpdateUserResetPasswordEnrollmentCommand; its only callers (before and after) are two OrganizationUsersController actions
+# Changed members: OrganizationUsersController.Accept and .PutResetPasswordEnrollment (now call IUpdateUserResetPasswordEnrollmentCommand),
+#   UpdateUserResetPasswordEnrollmentCommand.UpdateUserResetPasswordEnrollmentAsync (new), IOrganizationService/OrganizationService.UpdateUserResetPasswordEnrollmentAsync (removed),
+#   OrganizationService and OrganizationUsersController ctors (dependency add/remove only: reach nothing), DI registration of the new command (its callers are listed below)
+
+# Api: OrganizationUsersController.Accept -> IUpdateUserResetPasswordEnrollmentCommand (when auto-enroll enabled)
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]
+
+# Api: OrganizationUsersController.PutResetPasswordEnrollment -> IUpdateUserResetPasswordEnrollmentCommand
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]

@@ -1,0 +1,9 @@
+# confidence: high — only UpcomingInvoiceHandler changed (HandleAsync expand list, SendBusinessRenewalEmailAsync, ResolveDiscountsAsync); the handler is only run by StripeEventProcessor.ProcessEventAsync, called from the Stripe webhook and the recovery "process events" action
+# Changed members: UpcomingInvoiceHandler.HandleAsync (expands subscriptions.data.discounts.coupon), SendBusinessRenewalEmailAsync (discount math, below-zero warning),
+#   ResolveDiscountsAsync (new parameters; reads subscription discounts and the active schedule's post-renewal phase discounts, local functions)
+
+# Billing: StripeController.PostWebhook -> IStripeEventProcessor.ProcessEventAsync -> IUpcomingInvoiceHandler.HandleAsync
+POST /stripe/webhook  [Billing]
+
+# Billing: RecoveryController.ProcessEventsAsync -> IStripeEventProcessor.ProcessEventAsync -> IUpcomingInvoiceHandler.HandleAsync
+POST /stripe/recovery/events/process  [Billing]

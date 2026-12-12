@@ -1,0 +1,10 @@
+# confidence: high — every changed member is dead code at this commit: the new IAutoscalePrivilegedControlsSeatsCommand has no callers (only its new DI registration and tests), and the internal IChangePrivilegedControlsSeatsCommand / IRemovePrivilegedControlsCommand are registered but called only from tests
+# Changed members: AutoscalePrivilegedControlsSeatsCommand.Run / NotifyOwnersOfSeatLimitAsync (new), IAutoscalePrivilegedControlsSeatsCommand + AutoscalePrivilegedControlsSeatsResult (new),
+#   PrivilegedControlsSeatLimitReachedView / PrivilegedControlsSeatLimitReachedMail + .hbs/.mjml templates (new; used only by the new command),
+#   ChangePrivilegedControlsSeatsCommand.Run and RemovePrivilegedControlsCommand.Run (drop the GatewayCustomerId check),
+#   SubscriptionsOrganizationServiceCollectionExtensions (registers the new command), README.md (docs)
+
+# Nothing reached:
+# - git grep at the commit finds no production caller of IAutoscalePrivilegedControlsSeatsCommand, IChangePrivilegedControlsSeatsCommand or
+#   IRemovePrivilegedControlsCommand (the organization subscription minimal APIs only map preview / plan-change preview / restart preview handlers).
+# - The added TryAddScoped registration is for a new service with no callers (DI-registration rule): no startup entry.

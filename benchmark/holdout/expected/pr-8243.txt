@@ -1,0 +1,49 @@
+# confidence: medium — collection read paths changed (3 sprocs + EF queries behind ICollectionRepository.GetManyByUserIdAsync / GetManySharedByOrganizationIdWithPermissionsAsync / GetByIdWithPermissionsAsync) plus two response models; fan-out goes through BulkCollectionAuthorizationHandler (every AuthorizeAsync with BulkCollectionOperations) and OrganizationCollectionManagementAccessHandler; all call sites enumerated with git grep
+# Changed members: CollectionDetailsResponseModel (ctor + HasEnabledAccessRule), CollectionAccessDetailsResponseModel (CollectionAdminDetails ctor + HasEnabledAccessRule),
+#   CollectionDetails.HasEnabledAccessRule (new data property); EF CollectionRepository.GetManyByUserIdAsync, GetManySharedByOrganizationIdWithPermissionsAsync,
+#   GetByIdWithPermissionsAsync (group keys), EF UserCollectionDetailsQuery.Run, CollectionAdminDetailsQuery.Run;
+#   ICollectionRepository.GetManagingUserIdsAsync (new; Dapper + EF) — no production callers (dead code)
+# SQL: Collection_ReadByUserId (Dapper GetManyByUserIdAsync), Collection_ReadSharedCollectionsByOrganizationIdWithPermissions (GetManySharedByOrganizationIdWithPermissionsAsync),
+#   Collection_ReadByIdWithPermissions (GetByIdWithPermissionsAsync), Collection_ReadManagingUserIds (new; only GetManagingUserIdsAsync, dead)
+
+# CollectionsController: direct repository reads and/or BulkCollectionAuthorizationHandler (CanManageCollectionsAsync -> GetManyByUserIdAsync);
+# response models CollectionAccessDetailsResponseModel / CollectionDetailsResponseModel (serialization)
+GET /organizations/{orgId}/collections/{id}  [Api]  # Read authorization
+GET /organizations/{orgId}/collections/{id}/details  [Api]  # GetByIdWithPermissionsAsync; returns CollectionAccessDetailsResponseModel
+GET /organizations/{orgId}/collections/details  [Api]  # GetManySharedByOrganizationIdWithPermissionsAsync; returns CollectionAccessDetailsResponseModel
+GET /organizations/{orgId}/collections  [Api]  # GetManyByUserIdAsync
+GET /collections  [Api]  # GetUser: GetManyByUserIdAsync; returns CollectionDetailsResponseModel
+GET /organizations/{orgId}/collections/{id}/users  [Api]  # ReadAccess authorization
+POST /organizations/{orgId}/collections  [Api]  # GetByIdWithPermissionsAsync + ReadWithAccess; returns CollectionAccessDetailsResponseModel
+PUT /organizations/{orgId}/collections/{id}  [Api]  # Update authorization + GetByIdWithPermissionsAsync; returns CollectionAccessDetailsResponseModel
+POST /organizations/{orgId}/collections/{id}  [Api]  # PostPut delegates to Put
+POST /organizations/{orgId}/collections/bulk-access  [Api]  # ModifyUserAccess/ModifyGroupAccess authorization
+DELETE /organizations/{orgId}/collections/{id}  [Api]  # Delete authorization
+POST /organizations/{orgId}/collections/{id}/delete  [Api]  # delegates to Delete
+DELETE /organizations/{orgId}/collections  [Api]  # DeleteMany: Delete authorization
+POST /organizations/{orgId}/collections/delete  [Api]  # delegates to DeleteMany
+
+# GroupsController: Post / Put (+ PostPut) authorize ModifyGroupAccess (BulkCollectionAuthorizationHandler)
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/groups/{id}  [Api]  # PostPut delegates to Put
+# GroupsController.GetOrganizationGroups: [Authorize<OrganizationCollectionManagementAccessRequirement>] (attribute) -> handler -> GetManySharedByOrganizationIdWithPermissionsAsync
+GET /organizations/{orgId}/groups  [Api]
+
+# OrganizationUsersController: Invite / Put authorize ModifyUserAccess (BulkCollectionAuthorizationHandler)
+POST /organizations/{orgId}/users/invite  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+
+# ImportCiphersController.PostImportOrganization: Create / ImportCiphers authorization
+POST /ciphers/import-organization  [Api]
+
+# OrganizationExportController.Export -> GetManyByUserIdAsync
+GET /organizations/{organizationId}/export  [Api]
+
+# CiphersController: CanEditItemsInCollections -> GetManyByUserIdAsync
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]  # delegates to PutCollectionsAdmin
+POST /ciphers/bulk-collections  [Api]
+
+# SyncController.Get -> GetManyByUserIdAsync; SyncResponseModel.Collections is CollectionDetailsResponseModel (serialization)
+GET /sync  [Api]

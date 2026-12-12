@@ -1,0 +1,14 @@
+# confidence: high — all changed C# is in Billing Stripe webhook handlers (SubscriptionUpdatedHandler, InvoiceCreatedHandler, PaymentFailedHandler) plus new string constants; the handlers are only run by StripeEventProcessor.ProcessEventAsync, whose only callers are the Stripe webhook and the recovery "process events" action
+# Changed members: SubscriptionUpdatedHandler.HandleAsync (subscriber lookup/guard, exempt-org skip, switch on subscriber), SubscriptionWentUnpaid (no longer matches subscription_create),
+#   new private GetSubscriberAsync / SkipUnpaidBillingAutomationsForExemptOrganization / Disable*Async / Enable*Async / ClearBillingAutomationExemptionAsync, RemovePasswordManagerCouponIfRemovingSecretsManagerTrialAsync (org id param);
+#   InvoiceCreatedHandler.HandleAsync and PaymentFailedHandler.ShouldAttemptToPayInvoice (string literals -> equal StripeConstants.BillingReasons constants, same values);
+#   StripeEventUtilityService.ShouldAttemptToPayInvoice (same literal->constant swap; the interface member has no callers: dead code);
+#   StripeConstants.BillingReasons: new consts AutomaticPendingInvoiceItemInvoice, SubscriptionUpdate (used only by the changed code above)
+
+# Billing: StripeController.PostWebhook -> IStripeEventProcessor.ProcessEventAsync -> ISubscriptionUpdatedHandler / IInvoiceCreatedHandler / IPaymentFailedHandler.HandleAsync
+POST /stripe/webhook  [Billing]
+
+# Billing: RecoveryController.ProcessEventsAsync -> IStripeEventProcessor.ProcessEventAsync -> same handlers
+POST /stripe/recovery/events/process  [Billing]
+
+# Not listed: POST /stripe/recovery/events/inspect only reads events, doesn't process them.

@@ -1,0 +1,14 @@
+# confidence: high — Seeder-only change: a new IScene (CipherAttachmentScene, run by SeederApi's POST /seed via keyed IScene lookup), a refactor of CreateCipherAttachmentsStep (reached only through presets, i.e. the SeederUtility preset CLI command), and a new registration-helper call in SeederApi's Startup
+# Changed members: CipherAttachmentScene (new; SeedAsync and helpers), AttachmentSeeder.ParseVersion/DefaultVersionFor/WrappedCipherKeyFor (new),
+#   SeederEnvironmentGuardExtensions.ThrowIfNoAttachmentStore (new), SeederRepositoryGuardExtensions.GetCipherOrThrowAsync (new),
+#   CreateCipherAttachmentsStep.ExecuteAsync (now uses the shared helpers; private ParseVersion removed), SeederApi Startup.ConfigureServices (+ services.AddAttachmentStorageService)
+
+# SeederApi: SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene (AddScenes scanning) -> CipherAttachmentScene.SeedAsync
+POST /seed  [SeederApi]
+
+# SeederUtility CLI: preset command -> OrganizationRecipe/IndividualUserRecipe.SeedAsync(presetName) -> RecipeOrchestrator.ExecuteAsync
+#   -> PresetLoader.RegisterRecipe -> UseCipherAttachments -> CreateCipherAttachmentsStep.ExecuteAsync (only preset path adds this step)
+entry PresetCommand.ExecuteAsync  [CLI, SeederUtility]
+
+# SeederApi Startup.ConfigureServices calls another registration helper (AddAttachmentStorageService): startup entry per the DI rule
+entry Startup.ConfigureServices  [startup, SeederApi]

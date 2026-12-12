@@ -1,0 +1,66 @@
+# confidence: medium — three independent changes: LicensingService (ctor logic + every member that used the certificate), PlayId InPlay (non-dev, non-prod; reached through the PlayId-tracking User/Organization repository decorators' CreateAsync), and data-protection setup (startup of every host that calls AddCustomDataProtectionServices); the user/org creation fan-out is broad
+# Changed members: LicensingService ctor (logic: creation cert + verification cert set, new thumbprint check), ValidateOrganizationsAsync, ValidateUserPremiumAsync,
+#   VerifyLicense, SignLicense, GetClaimsPrincipalFromLicense (token validation keys), CreateOrganizationTokenAsync/CreateUserTokenAsync (signing key);
+#   PlayIdService.InPlay, PlayIdSingletonService.InPlay; SharedWeb ServiceCollectionExtensions.AddCustomDataProtectionServices
+# LicensingService is only created by its DI registration (AddSingleton<ILicensingService, LicensingService>), so its ctor reaches the callers of ILicensingService's members.
+# Not listed: ValidateOrganizationsJob / ValidateUsersJob / SelfHostedSponsorshipSyncJob (Quartz jobs).
+
+# --- ILicensingService ---
+# Billing AccountsController.GetSubscriptionAsync -> IUserService.GenerateLicenseAsync (new UserLicense -> SignLicense; CreateUserTokenAsync) + GetClaimsPrincipalFromLicense
+GET /accounts/subscription  [Api]
+# Billing AccountsController.PostLicenseAsync -> IUserService.UpdateLicenseAsync -> VerifyLicense + GetClaimsPrincipalFromLicense
+POST /accounts/license  [Api]
+# Billing OrganizationsController.GetSubscription -> ReadOrganizationLicenseAsync + GetClaimsPrincipalFromLicense
+GET /organizations/{id:guid}/subscription  [Api]
+# Billing OrganizationsController.GetLicense -> IGetCloudOrganizationLicenseQuery.GetLicenseAsync -> new OrganizationLicense (SignLicense) + CreateOrganizationTokenAsync
+GET /organizations/{id:guid}/license  [Api]
+# LicensesController: GetUser -> IUserService.GenerateLicenseAsync; OrganizationSync -> IGetCloudOrganizationLicenseQuery.GetLicenseAsync
+GET /licenses/user/{id}  [Api]
+GET /licenses/organization/{id}  [Api]
+# AccountBillingVNextController.GetLicenseAsync -> IGetUserLicenseQuery.Run -> IUserService.GenerateLicenseAsync
+GET /account/billing/vnext/license  [Api]
+# SelfHostedAccountBillingVNextController.UploadLicenseAsync -> ICreatePremiumSelfHostedSubscriptionCommand.Run -> VerifyLicense, GetClaimsPrincipalFromLicense, WriteUserLicenseAsync
+POST /account/billing/vnext/self-host/license  [Api]
+# OrganizationConnectionsController Create/Update (billing sync config) -> ValidateBillingSyncConfig -> ReadOrganizationLicenseAsync + VerifyLicense
+POST /organizations/connections  [Api]
+PUT /organizations/connections/{organizationConnectionId}  [Api]
+# SelfHostedOrganizationLicensesController: CreateLicenseAsync -> ISelfHostedOrganizationSignUpCommand.SignUpAsync (GetClaimsPrincipalFromLicense, OrganizationLicense.CanUse -> VerifyLicense; also creates an Organization, see PlayId);
+# UpdateLicenseAsync / SyncLicenseAsync -> IUpdateOrganizationLicenseCommand.UpdateLicenseAsync (GetClaimsPrincipalFromLicense, CanUse -> VerifyLicense)
+POST /organizations/licenses/self-hosted  [Api]
+POST /organizations/licenses/self-hosted/{id}  [Api]
+POST /organizations/licenses/self-hosted/{id}/sync  [Api]
+# Admin ToolsController.GenerateLicense (POST) -> IGetCloudOrganizationLicenseQuery.GetLicenseAsync / IUserService.GenerateLicenseAsync (conventional route)
+POST /Tools/GenerateLicense  [Admin]
+# Identity: ValidateUserPremiumAsync from UserClientProvider.GetAsync (via DynamicClientStore) and ProfileService.GetProfileDataAsync
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]
+entry ProfileService.GetProfileDataAsync  [IdentityServer, Identity]
+
+# --- PlayId: PlayItemService.Record -> IPlayIdService.InPlay (PlayIdSingletonService -> scoped PlayIdService), called from the PlayId-tracking
+# decorators' CreateAsync (Dapper/EF TestUserTrackingUserRepository, TestOrganizationTrackingOrganizationRepository; registered when TestPlayIdTrackingEnabled)
+# User creation: UserStore.CreateAsync <- UserManager.CreateAsync <- UserService.CreateUserAsync <- RegisterUserCommand
+POST /accounts/register/finish  [Identity]
+GET /Account/ExternalCallback  [Sso]
+# Organization creation: CloudOrganizationSignUpCommand (Api OrganizationsController Post / CreateWithoutPaymentAsync)
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+# ProviderClientOrganizationSignUpCommand <- IProviderService.CreateOrganizationAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+# UpgradePremiumToOrganizationCommand.Run
+POST /account/billing/vnext/upgrade  [Api]
+# ResellerClientOrganizationSignUpCommand <- Admin ProvidersController.CreateOrganization (POST)
+POST /Providers/CreateOrganization  [Admin]
+# SeederApi: SeedController.SeedAsync -> scenes (SingleUserScene -> IUserRepository.CreateAsync, tracking decorator registered by AddTestPlayIdTracking)
+POST /seed  [SeederApi]
+
+# --- Data protection setup (not a service registration of the solution): AddCustomDataProtectionServices now configures key persistence for
+# development builds too (only PersistKeysToAzureBlobStorage stays non-dev); startup of every host that calls it
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, SeederApi]

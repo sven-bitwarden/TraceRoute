@@ -1,0 +1,57 @@
+# confidence: high — repository signature changes (revisionDate) on IGroupRepository.UpdateUsersAsync/AddGroupUsersByIdAsync/DeleteUserAsync and IOrganizationUserRepository.UpdateGroupsAsync (Dapper + EF), EF CollectionRepository.ReplaceAsync/CreateOrUpdateAccessForManyAsync and their sprocs; all callers enumerated with git grep, closed fan-out through group/member/collection commands
+# Changed members: Scim PatchGroupCommand.PatchGroupAsync (+ private add/remove helpers), PostGroupCommand.PostGroupAsync, PutGroupCommand.PutGroupAsync;
+#   Public GroupsController.PutMemberIds; CreateGroupCommand.CreateGroupAsync (GroupRepositoryCreateGroupAsync, UpdateUsersAsync helper);
+#   UpdateGroupCommand.UpdateGroupAsync (SaveGroupWithCollectionsAsync, UpdateUsersAsync helper); ImportOrganizationUsersAndGroupsCommand (group members update, via ImportAsync);
+#   UpdateOrganizationUserCommand.UpdateUserAsync; UpdateOrganizationUserGroupsCommand.UpdateUserGroupsAsync; GroupService.DeleteUserAsync (both overloads, shared helper);
+#   OrganizationService.InviteUsersAsync (UpdateGroupsAsync with one revision date; InviteUserAsync delegates to it);
+#   Dapper/EF GroupRepository.DeleteUserAsync/UpdateUsersAsync/AddGroupUsersByIdAsync; Dapper/EF OrganizationUserRepository.UpdateGroupsAsync;
+#   EF CollectionRepository.ReplaceAsync(collection, groups, users) and CreateOrUpdateAccessForManyAsync
+# SQL: GroupUser_Delete, GroupUser_UpdateUsers, GroupUser_AddUsers, GroupUser_UpdateGroups, Collection_UpdateWithGroups, Collection_UpdateWithGroupsAndUsers,
+#   Collection_CreateOrUpdateAccessForMany (each named only by the Dapper method above, so the routes below cover them too)
+# Not listed: ctors only add an injected TimeProvider (dependency-only).
+
+# Api GroupsController: Post -> ICreateGroupCommand.CreateGroupAsync; Put (+ PostPut alias) -> IUpdateGroupCommand.UpdateGroupAsync (GroupUser_UpdateUsers via SQL)
+POST /organizations/{orgId}/groups  [Api]
+PUT /organizations/{orgId}/groups/{id}  [Api]
+POST /organizations/{orgId}/groups/{id}  [Api]  # PostPut delegates to Put
+# Api GroupsController.DeleteUser (+ PostDeleteUser alias) -> IGroupService.DeleteUserAsync -> IGroupRepository.DeleteUserAsync (GroupUser_Delete via SQL)
+DELETE /organizations/{orgId}/groups/{id}/user/{orgUserId}  [Api]
+POST /organizations/{orgId}/groups/{id}/delete-user/{orgUserId}  [Api]  # delegates to DeleteUser
+
+# Public API GroupsController: Post -> CreateGroupCommand; Put -> UpdateGroupCommand; PutMemberIds -> IGroupRepository.UpdateUsersAsync (body changed)
+POST /public/groups  [Api]
+PUT /public/groups/{id}  [Api]
+PUT /public/groups/{id}/member-ids  [Api]
+
+# Api OrganizationUsersController.Put (+ PostPut alias) -> IUpdateOrganizationUserCommand.UpdateUserAsync -> IOrganizationUserRepository.UpdateGroupsAsync (GroupUser_UpdateGroups via SQL)
+PUT /organizations/{orgId}/users/{id}  [Api]
+POST /organizations/{orgId}/users/{id}  [Api]  # delegates to Put
+# Api OrganizationUsersController.Invite -> IOrganizationService.InviteUsersAsync -> UpdateGroupsAsync
+POST /organizations/{orgId}/users/invite  [Api]
+
+# Public API MembersController: Put -> UpdateOrganizationUserCommand; PutGroupIds -> UpdateOrganizationUserGroupsCommand; Post -> IOrganizationService.InviteUserAsync -> InviteUsersAsync
+PUT /public/members/{id}  [Api]
+PUT /public/members/{id}/group-ids  [Api]
+POST /public/members  [Api]
+
+# Public API OrganizationController.Import -> IImportOrganizationUsersAndGroupsCommand.ImportAsync (group members -> UpdateUsersAsync; invites -> InviteUsersAsync)
+POST /public/organization/import  [Api]
+
+# Provider client org creation: IProviderService.CreateOrganizationAsync -> IOrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]
+POST /providers/{providerId:guid}/organizations  [Api]
+
+# Collections: IUpdateCollectionCommand.UpdateAsync -> ICollectionRepository.ReplaceAsync(collection, groups, users) (EF changed; Collection_UpdateWithGroups(AndUsers) via SQL)
+PUT /organizations/{orgId}/collections/{id}  [Api]
+POST /organizations/{orgId}/collections/{id}  [Api]  # PostPut delegates to Put
+PUT /public/collections/{id}  [Api]
+# CollectionsController.PostBulkCollectionAccess -> IBulkAddCollectionAccessCommand.AddAccessAsync -> CreateOrUpdateAccessForManyAsync (EF changed; Collection_CreateOrUpdateAccessForMany via SQL)
+POST /organizations/{orgId}/collections/bulk-access  [Api]
+
+# SCIM v2 groups: Post -> PostGroupCommand (CreateGroupCommand + UpdateUsersAsync); Put -> PutGroupCommand (UpdateGroupCommand + UpdateUsersAsync);
+# Patch -> PatchGroupCommand (UpdateUsersAsync, AddGroupUsersByIdAsync, IGroupService.DeleteUserAsync, UpdateGroupCommand)
+POST /v2/{organizationId}/groups  [Scim]
+PUT /v2/{organizationId}/groups/{id}  [Scim]
+PATCH /v2/{organizationId}/groups/{id}  [Scim]
+# SCIM v2 users: Post -> IPostUserCommand.PostUserAsync -> IOrganizationService.InviteUserAsync -> InviteUsersAsync
+POST /v2/{organizationId}/users  [Scim]

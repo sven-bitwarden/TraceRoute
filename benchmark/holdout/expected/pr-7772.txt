@@ -1,0 +1,6 @@
+# confidence: high — purely additive: a new action on AccountsKeyManagementController backed by a new IKeyRotationDataQuery and new data/response models; no existing member's behaviour changes
+# Changed members: new AccountsKeyManagementController.GetKeyRotationDataAsync; new KeyRotationDataQuery.Run; new KeyRotationData and *KeyData models
+#   and their response models; ctor only adds the IKeyRotationDataQuery dependency; AddKeyManagementQueries registers the new query (its only caller is the new action)
+
+# [Route("accounts")] + [HttpGet("key-management/key-rotation-data")]
+GET /accounts/key-management/key-rotation-data  [Api]

@@ -1,0 +1,25 @@
+# confidence: high — public CollectionsController's four actions now delegate to a new abstract BaseSharedFoldersController, a new SharedFoldersController exposes the same four under /public/shared-folders; Swagger setup gains a document filter; the remaining changes are model moves/renames used only by these controllers
+# Changed members: BaseSharedFoldersController (new; GetSharedFolderAsync, ListSharedFoldersAsync, UpdateSharedFolderAsync, DeleteSharedFolderAsync);
+#   Public CollectionsController.Get/List/Put/Delete (rewritten to delegate); SharedFoldersController (new, 4 actions);
+#   CollectionUpdateRequestModel (moved namespace, ToCollection removed), CollectionResponseModel/CollectionBaseModel (moved namespace);
+#   new SharedFolder* request/response/base models (bound/returned only by SharedFoldersController);
+#   Api ServiceCollectionExtensions.AddSwagger (AddSwaggerGen lambda: SwaggerDoc names via constants, new DocumentFilter<ControllerOrderDocumentFilter>);
+#   SharedWeb ControllerOrderDocumentFilter (new; registered only by that lambda); ApiExplorerGroupConvention (literals moved to constants, same values)
+
+# Public API (deprecated) CollectionsController -> BaseSharedFoldersController helpers; CollectionUpdateRequestModel / CollectionResponseModel (binding/serialization)
+GET /public/collections/{id}  [Api]
+GET /public/collections  [Api]
+PUT /public/collections/{id}  [Api]
+DELETE /public/collections/{id}  [Api]
+
+# Public API SharedFoldersController (new) -> BaseSharedFoldersController helpers; SharedFolderUpdateRequestModel / SharedFolderResponseModel
+GET /public/shared-folders/{id}  [Api]
+GET /public/shared-folders  [Api]
+PUT /public/shared-folders/{id}  [Api]
+DELETE /public/shared-folders/{id}  [Api]
+
+# AddSwaggerGen configure lambda (SwaggerDoc names, ControllerOrderDocumentFilter) runs only when the OpenAPI document is built (Swagger generation rule)
+entry GET /specs/{documentName}/swagger.json  [Swagger document, Api]
+
+# Not listed: Startup.ConfigureServices for ApiExplorerGroupConvention — Apply now uses constants with the same string values (no behaviour change);
+# the group name it sets only matters to the Swagger document, listed above.

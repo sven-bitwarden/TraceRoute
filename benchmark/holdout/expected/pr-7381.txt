@@ -1,0 +1,6 @@
+# confidence: high — logging added to one controller action and to SetUpSponsorshipCommand.SetUpSponsorshipAsync, whose only caller is that action; constructor changes only add an injected logger
+# Changed members: OrganizationSponsorshipsController.RedeemSponsorship (logging), SetUpSponsorshipCommand.SetUpSponsorshipAsync (logging; flag read moved into a local);
+#   ctors of both only add ILogger<T> (dependency-only, reach nothing by themselves)
+
+# OrganizationSponsorshipsController.RedeemSponsorship (body changed) -> ISetUpSponsorshipCommand.SetUpSponsorshipAsync
+POST /organization/sponsorship/redeem  [Api]

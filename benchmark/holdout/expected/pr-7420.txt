@@ -1,0 +1,58 @@
+# confidence: medium — two changed commands (UpdateOrganizationSubscriptionCommand.Run, UpdatePremiumStorageCommand.Run); premium storage has one caller, but IUpdateOrganizationSubscriptionCommand.Run fans out through OrganizationService (seats, storage, invites, autoscale), UpdateSecretsManagerSubscriptionCommand, UpgradeOrganizationPlanCommand and SetUpSponsorshipCommand; all of these call Run only behind FeatureFlagKeys.PM32581_UseUpdateOrganizationSubscriptionCommand, listed anyway (static)
+# Changed members: UpdateOrganizationSubscriptionCommand.Run (skip ended schedule phases, drop consumed phase-2 discounts, conflict when no phase left),
+#   UpdateOrganizationSubscriptionCommand.FetchSubscriptionAsync (expands test_clock);
+#   UpdatePremiumStorageCommand.Run (same schedule logic, expands test_clock), UpdatePremiumStorageCommand.DefaultConflict (new override, used by HandleAsync)
+
+# IUpdatePremiumStorageCommand.Run
+PUT /account/billing/vnext/subscription/storage  [Api]
+
+# IUpdateOrganizationSubscriptionCommand.Run <- OrganizationService.AdjustStorageAsync (via BillingHelpers.AdjustStorageAsync)
+POST /organizations/{id}/storage  [Api]
+PUT /public/organization/subscription  [Api]  # also UpdateSubscription (seats) and UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+
+# <- OrganizationService.UpdateSubscription / AdjustSeatsAsync -> private AdjustSeatsAsync
+POST /organizations/{id:guid}/subscription  [Api]
+POST /organizations/{id:guid}/seat  [Api]
+POST /organizations/{id}/sm-subscription  [Api]  # UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync, and AdjustOrganizationSeatsForSmTrialAsync -> UpdateSubscription
+
+# <- IUpgradeOrganizationPlanCommand.UpgradePlanAsync -> IUpgradeOrganizationPlanVNextCommand.Run
+POST /organizations/{id:guid}/upgrade  [Api]
+
+# <- ISetUpSponsorshipCommand.SetUpSponsorshipAsync
+POST /organization/sponsorship/redeem  [Api]
+
+# <- OrganizationService.AutoAddSeatsAsync -> private AdjustSeatsAsync, from ICreateSponsorshipCommand.CreateSponsorshipAsync (admin-initiated)
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+
+# <- AutoAddSeatsAsync from IRestoreOrganizationUserCommand.RestoreUserAsync / RestoreUsersAsync (RepositoryRestoreUserAsync)
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]  # delegates to RestoreAsync
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]  # delegates to BulkRestoreAsync
+POST /public/members/{id}/restore  [Api]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]  # PatchUserCommand -> RestoreUserAsync
+
+# <- OrganizationService.InviteUsersAsync (AutoAddSeatsAsync, AdjustSeatsAsync on revert, UpdateSecretsManagerSubscriptionCommand)
+POST /organizations/{orgId}/users/invite  [Api]
+POST /public/members  [Api]  # InviteUserAsync (legacy) or IInviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync (SM seats / revert)
+POST /public/organization/import  [Api]  # ImportOrganizationUsersAndGroupsCommand.ImportAsync -> InviteUsersAsync
+POST /providers/{providerId:guid}/clients  [Api]  # ProviderService.CreateOrganizationAsync -> InviteUsersAsync
+POST /providers/{providerId:guid}/organizations  [Api]  # ProviderService.CreateOrganizationAsync -> InviteUsersAsync
+POST /v2/{organizationId}/users  [Scim]  # PostUserCommand -> InviteUserAsync or InviteScimOrganizationUserAsync
+
+# <- IUpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> FinalizeSubscriptionAdjustmentAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]  # delegates
+POST /organizations/{organizationId}/service-accounts  [Api]  # ServiceAccountsController.CreateAsync (SM autoscale)
+PUT /organizations/{orgId}/users/{id}  [Api]  # IUpdateOrganizationUserCommand.UpdateUserAsync (v1) enabling SM access
+POST /organizations/{orgId}/users/{id}  [Api]  # PostPut delegates to Put
+PUT /public/members/{id}  [Api]  # UpdateOrganizationUserCommand.UpdateUserAsync
+
+# Sso: AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> AutoAddSeatsAsync / AdjustSeatsAsync (conventional route)
+GET /Account/ExternalCallback  [Sso]
+
+# Not listed: UserService.AdjustStorageAsync passes null for the command to BillingHelpers, so it never runs it;
+# BulkUpdateOrganizationSubscriptionsCommand is only run by OrganizationSubscriptionUpdateJob (Quartz job).

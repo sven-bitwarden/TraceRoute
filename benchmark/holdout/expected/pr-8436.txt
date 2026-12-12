@@ -1,0 +1,4 @@
+# confidence: high — no behaviour change
+# Changed members: rename-only refactor in Sso: SamlClaimTypes/SamlNameIdFormats/SamlPropertyKeys renamed to Saml2ClaimTypes/Saml2NameIdFormats/Saml2PropertyKeys
+#   (same const values, compiled into the callers), Saml2 utilities moved to namespace Bit.Sso.Utilities.Saml2; callers (AccountController, Startup,
+#   DynamicAuthenticationSchemeProvider, SsoAuthenticationMiddleware) only gain a using or reference the renamed constants. No reflection on these type names.

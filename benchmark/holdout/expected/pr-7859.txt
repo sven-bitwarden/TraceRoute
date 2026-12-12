@@ -1,0 +1,5 @@
+# confidence: high — new command with no production callers yet (dead code); new EventType value named only by that command; registration is for the new service only
+# Changed members: CreateStagedOrganizationUsersCommand.RunAsync (new), ICreateStagedOrganizationUsersCommand (new), CreateStagedOrganizationUsersRequest/StagedOrganizationUserRequest (new),
+#   EventType.OrganizationUser_Staged (new value, named only by the new command), OrganizationServiceCollectionExtensions (+ AddScoped<ICreateStagedOrganizationUsersCommand, ...>)
+# Nothing reached: nothing in src/bitwarden_license/util resolves ICreateStagedOrganizationUsersCommand at this commit (only tests), so the command is dead code;
+# the registration only adds the new service (DI rule: reaches only the new code's callers, of which there are none); new enum value rule: no route binding/serializing EventType is listed.

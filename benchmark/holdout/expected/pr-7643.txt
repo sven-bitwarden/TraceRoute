@@ -1,0 +1,160 @@
+# confidence: medium — Stripe.net 48.5.0 -> 52.1.0 (Core.csproj version bump, so every executable that includes Core gets its startup entry) plus ~40 changed billing members (Discount.Coupon -> Discount.Source.Coupon, new expands, BillingMode = classic on creates/previews, coupon re-fetches); the fan-out through OrganizationService, UpdateOrganizationSubscriptionCommand, StripePaymentService and SubscriberService.CancelSubscription is wide, so a missed or extra route is possible
+# Changed members:
+#   Commercial.Core: RemoveOrganizationFromProviderCommand.ResetOrganizationBillingAsync (-> RemoveOrganizationFromProvider), ProviderBillingService.SetupSubscription
+#   Api: ProviderBillingController.GetSubscriptionAsync (expand), ProviderSubscriptionResponse.From (Source.Coupon)
+#   Billing: StripeController.PickStripeWebhookSecret + BillingSettings.StripeWebhookSecret20260624Dahlia (renamed from ...20250827Basil; appsettings.json key removed),
+#     SubscriptionUpdatedHandler.HandleAsync / RemovePasswordManagerCouponIfRemovingSecretsManagerTrialAsync, UpcomingInvoiceHandler.HandleAsync (re-fetches the subscription),
+#     ProviderEventService.TryRecordInvoiceLineItems, SendInvoicePriceMigrationJob.ProcessAssignmentAsync (Quartz job: not listed)
+#   Core: StripeConstants.BillingMode (new consts), DiscountExtensions.IsValid / MergeDiscountCouponIds (AppliesTo(Discount, SubscriptionItem) removed: no callers at <sha>^),
+#     AnnualUpgradeLineMapper.IsUnusable, AnnualUpgradeSavingsCalculator.BuildPreviewOptions / ItemDiscountsOrNull / InvoiceLevelCoupons,
+#     RedeemAnnualUpgradeOfferCommand.Run / ItemDiscounts, GetAnnualUpgradeOfferQuery.Run (+ new TryGetCouponAsync, expand list),
+#     PreviewOrganizationTaxCommand.Run (all three overloads), UpdateOrganizationSubscriptionCommand.Run, RedeemChurnMitigationOfferCommand (both cohort paths),
+#     GetChurnMitigationOfferQuery (both cohort paths), BusinessPlanRenewalNotificationService.ResolveDiscountsAsync, GetOrganizationMetadataQuery.Run / IsOnSecretsManagerStandalone,
+#     OrganizationBillingService.CreateSubscriptionAsync (-> Finalize), UpdateBillingAddressCommand (personal + business), CreatePremiumCheckoutSessionCommand.CreateSessionOptions,
+#     CreatePremiumCloudHostedSubscriptionCommand.CreateSubscriptionAsync, PreviewPremiumTaxCommand.Run, UpdatePremiumStorageCommand.Run,
+#     PriceIncreaseScheduler.ResolvePersonalPhase2Async / ResolvePhase2For{Premium,Families,Business}Async (-> SchedulePersonalPriceIncrease, ScheduleBusinessPriceIncrease, ScheduleForSubscription),
+#     StripePaymentService.FinalizeSubscriptionChangeAsync (-> AdjustSeatsAsync, AdjustSmSeatsAsync, AdjustServiceAccountsAsync, AdjustStorageAsync, AdjustSubscription, Sponsor/RemoveOrganizationSponsorshipAsync),
+#       GetSubscriptionAsync (+ new EnsureDiscountCouponAppliesToAsync / FetchCouponWithAppliesToAsync), ApplySchedulePhase2DataAsync, HasSecretsManagerStandaloneAsync (-> HasSecretsManagerStandalone x2),
+#     SubscriberService.CancelSubscriptionAtPeriodEndAsync (-> CancelSubscription), ResumeFromUnpaidCancellationAsync, ReinstateSubscriptionCommand.Run,
+#     RestartSubscriptionCommand.RestartOrganizationSubscriptionAsync, BitwardenDiscount implicit operator (Discount), GetBitwardenSubscriptionQuery (EstimatePremiumTaxAsync,
+#     GetRelevantCouponsAsync, GetSchedulePhase2CouponIdsAsync, FetchSubscriptionAsync, new TryGetCouponAsync), SubscriptionInfo.BillingCustomerDiscount(Discount) ctor,
+#     UpdateSecretsManagerSubscriptionCommand.FinalizeSubscriptionAdjustmentAsync (-> UpdateSubscriptionAsync)
+
+# Startup entries: Core.csproj changes the Stripe.net PackageReference version, so every executable that includes Core is affected (the lock files of these
+# executables show the same already-present package resolving to 52.1.0). Web hosts:
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+entry Startup.ConfigureServices  [startup, Notifications]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, SeederApi]
+# Console executables that include Core (Setup directly, MsSqlMigratorUtility via Migrator, SeederUtility via Seeder):
+entry Program.Main  [CLI, Setup]
+entry Program.Main  [CLI, MsSqlMigratorUtility]
+entry Program.Main  [CLI, SeederUtility]
+# Not listed: Icons and util/Server don't include Core (no Stripe.net in their lock files); perf/MicroBenchmarks is a BenchmarkDotNet runner, not a product
+# executable e2e tests can cover; SqlServerEFScaffold is a library project (design-time EF scaffolding); AppHost (Aspire) excluded; library and test lock files reach nothing.
+
+# Billing: Stripe webhook -> StripeEventProcessor -> SubscriptionUpdatedHandler / UpcomingInvoiceHandler / InvoiceCreated+InvoiceFinalizedHandler -> ProviderEventService,
+# and the handlers' calls into PriceIncreaseScheduler, BusinessPlanMigrationCoordinator -> BusinessPlanRenewalNotificationService, MergeDiscountCouponIds;
+# PostWebhook also picks the webhook secret (PickStripeWebhookSecret, renamed BillingSettings property)
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# Api Billing OrganizationsController
+GET /organizations/{id:guid}/subscription  [Api]  # IStripePaymentService.GetSubscriptionAsync
+GET /organizations/{id:guid}/license  [Api]  # GetCloudOrganizationLicenseQuery -> GetSubscriptionAsync
+POST /organizations/{id:guid}/upgrade  [Api]  # UpgradeOrganizationPlanCommand -> OrganizationBillingService.Finalize / AdjustSubscription / UpgradeOrganizationPlanVNextCommand -> UpdateOrganizationSubscriptionCommand
+POST /organizations/{id}/sm-subscription  [Api]  # UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+POST /organizations/{id:guid}/subscription  [Api]  # OrganizationService.UpdateSubscription -> AdjustSeatsAsync
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]  # AddSecretsManagerSubscriptionCommand -> UpdateOrganizationSubscriptionCommand; GetSubscriptionAsync; UpdateSubscription
+POST /organizations/{id:guid}/seat  [Api]  # OrganizationService.AdjustSeatsAsync
+POST /organizations/{id}/cancel  [Api]  # SubscriberService.CancelSubscription
+POST /organizations/{id:guid}/reinstate  [Api]  # ReinstateSubscriptionCommand
+
+# Api AdminConsole OrganizationsController
+POST /organizations  [Api]  # CloudOrganizationSignUpCommand -> OrganizationBillingService.Finalize -> CreateSubscriptionAsync
+POST /organizations/create-without-payment  [Api]  # same
+POST /organizations/{id}/storage  [Api]  # OrganizationService.AdjustStorageAsync -> BillingHelpers.AdjustStorageAsync
+DELETE /organizations/{id}  [Api]  # OrganizationDeleteCommand -> SubscriberService.CancelSubscription
+POST /organizations/{id}/delete  [Api]  # delegates to Delete
+POST /organizations/{id}/delete-recover-token  [Api]  # OrganizationDeleteCommand
+
+# Api accounts: UserService.DeleteAsync -> SubscriberService.CancelSubscription; Billing AccountsController.PostCancelAsync
+DELETE /accounts  [Api]
+POST /accounts/delete  [Api]  # delegates to Delete
+POST /accounts/delete-recover-token  [Api]
+POST /accounts/cancel  [Api]
+
+# Api OrganizationUsersController: invites (OrganizationService.InviteUsersAsync -> AdjustSeatsAsync / UpdateSecretsManagerSubscriptionCommand), updates (v1/v2 update commands ->
+# UpdateSecretsManagerSubscriptionCommand), restores (RestoreOrganizationUserCommand -> AutoAddSeatsAsync), invite links (HasSecretsManagerStandalone, AutoAddSeatsAsync),
+# claimed-account deletes (DeleteClaimedOrganizationUserAccountCommand -> SubscriberService.CancelSubscription)
+POST /organizations/{orgId}/users/invite  [Api]
+PUT /organizations/{orgId}/users/{id}  [Api]
+PUT /organizations/{orgId}/users/{id}/restore  [Api]
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]  # delegates to RestoreAsync
+PUT /organizations/{orgId}/users/restore  [Api]
+PATCH /organizations/{orgId}/users/restore  [Api]  # delegates to BulkRestoreAsync
+PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
+POST /organizations/users/invite-link/accept  [Api]
+POST /organizations/users/invite-link/confirm  [Api]
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]
+DELETE /organizations/{orgId}/users/delete-account  [Api]
+POST /organizations/{orgId}/users/delete-account  [Api]
+
+# Api public API
+POST /public/members  [Api]  # HasSecretsManagerStandalone, InviteOrganizationUsersCommand (validators -> GetSubscriptionAsync / HasSecretsManagerStandalone, UpdateSecretsManagerSubscriptionCommand)
+PUT /public/members/{id}  [Api]  # UpdateOrganizationUserCommand -> UpdateSecretsManagerSubscriptionCommand
+POST /public/members/{id}/restore  [Api]  # RestoreOrganizationUserCommand -> AutoAddSeatsAsync
+POST /public/organization/import  [Api]  # ImportOrganizationUsersAndGroupsCommand -> HasSecretsManagerStandalone, InviteUsersAsync
+PUT /public/organization/subscription  [Api]  # UpdateSubscription, AdjustStorageAsync, UpdateSecretsManagerSubscriptionCommand
+
+# Api Secrets Manager: ServiceAccountsController.CreateAsync -> UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync
+POST /organizations/{organizationId}/service-accounts  [Api]
+
+# Api sponsorships: CreateSponsorshipCommand -> OrganizationService.CanScaleAsync (GetSubscriptionAsync) / AutoAddSeatsAsync; SetUpSponsorshipCommand -> UpdateOrganizationSubscriptionCommand, SponsorOrganizationAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]
+POST /organization/sponsorship/redeem  [Api]
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]
+
+# Api licenses: UserService.GenerateLicenseAsync / GetCloudOrganizationLicenseQuery -> GetSubscriptionAsync
+GET /licenses/user/{id}  [Api]
+GET /licenses/organization/{id}  [Api]
+
+# Api providers
+POST /providers/{providerId:guid}/clients  [Api]  # ProviderService.CreateOrganizationAsync -> OrganizationService.InviteUsersAsync
+POST /providers/{providerId:guid}/organizations  [Api]  # same
+DELETE /providers/{providerId:guid}/organizations/{id:guid}  [Api]  # RemoveOrganizationFromProviderCommand
+POST /providers/{providerId:guid}/organizations/{id:guid}/delete  [Api]  # delegates to Delete
+POST /providers/{providerId:guid}/setup  [Api]  # ProviderService.CompleteSetupAsync -> ProviderBillingService.SetupSubscription
+GET /providers/{providerId:guid}/billing/subscription  [Api]  # ProviderBillingController.GetSubscriptionAsync + ProviderSubscriptionResponse.From
+
+# Api organization billing vNext
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]  # UpdateBillingAddressCommand
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]  # UpdateBillingAddressCommand, RestartSubscriptionCommand
+GET /organizations/{organizationId:guid}/billing/vnext/metadata  [Api]  # GetOrganizationMetadataQuery
+GET /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer  [Api]  # GetChurnMitigationOfferQuery
+POST /organizations/{organizationId:guid}/billing/vnext/churn-mitigation-offer/redeem  [Api]  # RedeemChurnMitigationOfferCommand
+GET /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer  [Api]  # GetAnnualUpgradeOfferQuery, AnnualUpgradeLineMapper, AnnualUpgradeSavingsCalculator
+POST /organizations/{organizationId:guid}/billing/vnext/annual-upgrade-offer/redeem  [Api]  # RedeemAnnualUpgradeOfferCommand, AnnualUpgradeLineMapper
+GET /organizations/{organizationId:guid}/billing/vnext/self-host/metadata  [Api]  # GetOrganizationMetadataQuery.Run
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]  # UpdateBillingAddressCommand
+
+# Api account billing vNext
+POST /account/billing/vnext/premium/checkout  [Api]  # CreatePremiumCheckoutSessionCommand
+POST /account/billing/vnext/subscription  [Api]  # CreatePremiumCloudHostedSubscriptionCommand
+GET /account/billing/vnext/license  [Api]  # GetUserLicenseQuery -> GetSubscriptionAsync / GenerateLicenseAsync
+GET /account/billing/vnext/subscription  [Api]  # GetBitwardenSubscriptionQuery (Cart -> BitwardenDiscount, DiscountExtensions.IsValid)
+POST /account/billing/vnext/subscription/reinstate  [Api]  # ReinstateSubscriptionCommand -> PriceIncreaseScheduler.ScheduleForSubscription
+PUT /account/billing/vnext/subscription/storage  [Api]  # UpdatePremiumStorageCommand
+
+# Api invoice previews
+POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]  # PreviewOrganizationTaxCommand.Run (purchase)
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]  # PreviewOrganizationTaxCommand.Run (plan change)
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]  # PreviewOrganizationTaxCommand.Run (update)
+POST /billing/preview-invoice/premium/subscriptions/purchase  [Api]  # PreviewPremiumTaxCommand
+
+# Scim UsersController: Post -> PostUserCommand (HasSecretsManagerStandalone, InviteUserAsync, InviteOrganizationUsersCommand); Put / Patch -> RestoreOrganizationUserCommand -> AutoAddSeatsAsync
+POST /v2/{organizationId}/users  [Scim]
+PUT /v2/{organizationId}/users/{id}  [Scim]
+PATCH /v2/{organizationId}/users/{id}  [Scim]
+
+# Sso AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> OrganizationService.AutoAddSeatsAsync / AdjustSeatsAsync (conventional route)
+GET /Account/ExternalCallback  [Sso]
+
+# Admin (conventional routes)
+POST /Organizations/Edit  [Admin]  # SubscriberService.ResumeFromUnpaidCancellationAsync -> PriceIncreaseScheduler.ScheduleForSubscription
+POST /Organizations/UnlinkOrganizationFromProvider  [Admin]  # RemoveOrganizationFromProviderCommand
+POST /ProviderOrganizations/Delete  [Admin]  # RemoveOrganizationFromProviderCommand
+POST /Providers/Edit  [Admin]  # ResumeFromUnpaidCancellationAsync
+POST /Users/Edit  [Admin]  # ResumeFromUnpaidCancellationAsync
+POST /Tools/GenerateLicense  [Admin]  # GetCloudOrganizationLicenseQuery / UserService.GenerateLicenseAsync -> GetSubscriptionAsync
+
+# Not listed: SendInvoicePriceMigrationJob and OrganizationSubscriptionUpdateJob (BulkUpdateOrganizationSubscriptionsCommand) are Quartz jobs;
+# IStripePaymentService.RemoveOrganizationSponsorshipAsync has no callers; StripeConstants.BillingMode is only named by the changed code.

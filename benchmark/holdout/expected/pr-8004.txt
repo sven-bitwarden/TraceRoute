@@ -1,0 +1,19 @@
+# confidence: medium — one changed member (AddExtendedCache, shared-Redis branch); it now registers IFusionCacheBackplane as a keyed singleton per cache name and binds each named FusionCache with WithRegisteredKeyedBackplaneByCacheName. IFusionCacheBackplane is FusionCache's (framework) interface, resolved only by FusionCache's builder, and the builder call is cache setup, so per the DI-registration rule this is host startup for every host that adds an extended cache (not every caller of every named IFusionCache)
+# Changed members: ExtendedCacheServiceCollectionExtensions.AddExtendedCache (shared-Redis path: keyed backplane registration + WithRegisteredKeyedBackplaneByCacheName)
+
+# Hosts that call AddExtendedCache:
+#   SharedWeb AddBaseServices -> AddReportingServices -> AddExtendedCache(OrganizationReport)
+#   SharedWeb AddDefaultServices -> AddOrganizationAbilityCache / AddProviderAbilityCache -> AddExtendedCache
+#   (both called by Api, Identity, Admin, Billing, Sso, Scim Startup.ConfigureServices)
+#   Api Startup also: AddReportingServices, AddEventIntegrationsCommandsQueries -> AddExtendedCache(EventIntegrations)
+#   Sso Startup -> AddSsoIdentityServerServices -> AddExtendedCache(PersistedGrants)
+#   Events Startup -> AddOrganizationAbilityCache, AddProviderAbilityCache, AddRabbitMqListeners -> AddEventIntegrationServices -> AddExtendedCache
+#   EventsProcessor Startup -> AddAzureServiceBusListeners -> AddEventIntegrationServices -> AddExtendedCache
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]

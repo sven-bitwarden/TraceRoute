@@ -1,0 +1,18 @@
+# confidence: high — SendsController: two anonymous actions changed in body/return type, two auth'd actions only gain [ProducesResponseType]; the rest is OpenAPI generation (security scheme, a new document filter registered by InitializeSwaggerFilters, UseSwagger pre-serialize filter)
+# Changed members: SendsController.Access, GetSendFileDownloadData (typed return, 401 now via UnauthorizedAccessException, [ProducesResponseType]);
+#   SendsController.AccessUsingAuth, GetSendFileDownloadDataUsingAuth ([ProducesResponseType] attributes only);
+#   Api ServiceCollectionExtensions.AddSwagger (AddSwaggerGen lambda: AddSecurityDefinition "send-access-bearer");
+#   SwaggerGenOptionsExt.InitializeSwaggerFilters (+ DocumentFilter<SendAccessBearerOperationFilter>), SendAccessBearerOperationFilter.Apply (new);
+#   Api Startup.Configure: UseSwagger PreSerializeFilters lambda adds the "send-access-bearer" scheme (runs only when the document is served)
+
+# Api: SendsController actions changed directly
+POST /sends/access/{id}  [Api]
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]
+# Api: SendsController actions only decorated with new [ProducesResponseType] attributes (attribute)
+POST /sends/access  [Api]  # [HttpPost("access/")], trailing slash trimmed
+POST /sends/access/file/{fileId}  [Api]
+
+# Swagger generation: AddSwaggerGen lambda (Api) and InitializeSwaggerFilters -> SendAccessBearerOperationFilter (Api and Identity call it);
+# Api's UseSwagger pre-serialize filter also runs only when the document is served (RouteTemplate specs/{documentName}/swagger.json)
+entry GET /specs/{documentName}/swagger.json  [Swagger document, Api]
+entry GET /swagger/{documentName}/swagger.json  [Swagger document, Identity]

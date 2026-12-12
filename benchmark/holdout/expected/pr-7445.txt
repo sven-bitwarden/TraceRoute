@@ -1,0 +1,7 @@
+# confidence: high — only the Setup CLI (util/Setup) changed: hard-coded /bitwarden paths and console/HTTP calls now go through an injectable Application; Setup is referenced only by its test project
+# Changed members: Program.Main/MainCore/Install/Update/PrepareAndMigrateDatabase/ValidateInstallation, Application (new), Context.ConfigPath/App/LoadConfiguration/SaveConfiguration,
+#   Helpers.GetValueFromEnvFile (new param), AppIdBuilder.Build, CertBuilder.BuildForInstall/BuildForUpdater, DockerComposeBuilder.Build, EnvironmentFileBuilder.BuildForInstaller/BuildForUpdater/Build,
+#   NginxConfigBuilder.ConfFile/Build; Setup.csproj only adds InternalsVisibleTo (reaches nothing by itself)
+
+# Setup CLI: Program.Main -> MainCore -> Install/Update -> the builders above
+entry Program.Main  [CLI, Setup]

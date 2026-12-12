@@ -1,0 +1,8 @@
+# confidence: high — Seeder-only change: SingleProviderScene (managed clients), new ProviderUserScene, ProviderPlanSeeder.Create; scenes are registered by scanning (AddScenes) as keyed IScene and run only by SceneExecutor from the SeederApi seed action
+# Changed members: SingleProviderScene.SeedAsync + new helpers (ResolveStatus, GetManagedPlanType, ConvertToManagedClient), SingleProviderScene.Request.Status (new),
+#   ProviderPlanSeeder.Create (signature/seat math; only caller SingleProviderScene), ProviderUserScene (new scene, found by AddScenes scanning)
+
+# SeederApi: SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene.SeedAsync (SingleProviderScene / ProviderUserScene)
+POST /seed  [SeederApi]
+
+# Not listed: SeederUtility CLI doesn't use these scenes or ProviderPlanSeeder; regression.md is docs.

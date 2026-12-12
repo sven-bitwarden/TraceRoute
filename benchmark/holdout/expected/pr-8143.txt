@@ -1,0 +1,14 @@
+# confidence: high — only the MSSQL migrator and its three drivers changed: Admin's migration hosted service (via SqlServerDbMigrator), the MsSqlMigratorUtility CLI and the Setup CLI; no API route runs migrations
+# Changed members: DbMigrator ctor (new timeout param + negative-value warning), DbMigrator.MigrateMsSqlDatabase (WithExecutionTimeout via new ResolveExecutionTimeout), MigratorConstants (2 new consts),
+#   SqlServerDbMigrator ctor (passes GlobalSettings.SqlServer.MigrationExecutionTimeoutSeconds), GlobalSettings.SqlServerSettings.MigrationExecutionTimeoutSeconds (new auto-property, read only by SqlServerDbMigrator),
+#   MsSqlMigratorUtility Program.Execute/MigrateDatabase (new --timeout option), Setup Program.PrepareAndMigrateDatabase, Setup EnvironmentFileBuilder.Init (new env key);
+#   Migrator.csproj only adds InternalsVisibleTo (nothing); test project + its lock file ignored
+
+# Admin: DatabaseMigrationHostedService.StartAsync -> IDbMigrator.MigrateDatabase -> SqlServerDbMigrator (registered when the provider is SqlServer) -> DbMigrator
+entry DatabaseMigrationHostedService.StartAsync  [hosted service, Admin]
+
+# MsSqlMigratorUtility CLI: Program.Execute (default command) -> MigrateDatabase -> new DbMigrator(...)
+entry Program.Execute  [CLI, MsSqlMigratorUtility]
+
+# Setup CLI: Program.Main -> Install/Update -> PrepareAndMigrateDatabase -> new DbMigrator(...); EnvironmentFileBuilder.Init (install/update env files)
+entry Program.Main  [CLI, Setup]

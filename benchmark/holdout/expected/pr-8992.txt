@@ -1,0 +1,25 @@
+# confidence: medium — C# fan-out is small and closed (submit, activate, extend PAM minimal-API handlers); medium only because the AccessLease index INCLUDE change is left out (it changes no query result, only plans/locking, and would otherwise touch every AccessLease sproc)
+# Changed members: SubmitAccessRequestCommand.SubmitAsync paths (auto-approve now checks CreateAutoApprovedAsync's outcome; human path uses CreateIfNoOpenAsync), new private ThrowIfRefused;
+#   ActivateAccessRequestCommand.ActivateAsync (new RequesterActiveLeaseConflict branch);
+#   Dapper/EF AccessRequestRepository.CreateAutoApprovedAsync (returns outcome, EF serializable + retry + conflict checks), new CreateIfNoOpenAsync (+ EF FindSubmitConflictAsync);
+#   EF AccessRequestRepository.CreateApprovedExtensionAsync (wrapped in SerializableRetry); EF AccessLeaseRepository.CreateFromApprovedRequestAsync/MintFromApprovedRequestAsync (always serializable, per-requester guard);
+#   enums: new AccessLeaseMintOutcome.RequesterActiveLeaseConflict, new AccessRequestCreateOutcome (named only by the code above)
+# SQL: AccessLease_CreateFromApprovedRequest, AccessRequest_CreateAutoApproved (changed), AccessRequest_CreateIfNoOpen (new), AccessLease table index INCLUDE.
+
+# PAM cipher lease submit: CipherLeaseEndpointsHandler.Post -> ISubmitAccessRequestCommand.SubmitAsync -> IAccessRequestRepository.CreateAutoApprovedAsync / CreateIfNoOpenAsync
+# via SQL as well: AccessRequest_CreateAutoApproved, AccessRequest_CreateIfNoOpen (Dapper)
+minimal-api POST /leases/ciphers/{id:guid}  [Api]
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]
+
+# PAM activate: AccessRequestEndpointsHandler.Activate -> IActivateAccessRequestCommand.ActivateAsync -> IAccessLeaseRepository.CreateFromApprovedRequestAsync
+# via SQL as well: AccessLease_CreateFromApprovedRequest (Dapper)
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]
+
+# PAM lease extension: LeaseEndpointsHandler.Extend -> IRequestLeaseExtensionCommand.ExtendAsync -> IAccessRequestRepository.CreateApprovedExtensionAsync (EF impl changed)
+minimal-api POST /leases/{id:guid}/extend  [Api]
+entry LeaseEndpoints.MapLeaseEndpoints  [minimal API]
+
+# Not listed: IX_AccessLease_CipherId_Action_NotAfter gains INCLUDE (NotBefore, RequesterId); no query's result changes, so the other
+# AccessLease-reading sprocs (pre-check/state, lease lists, revoke, inbox, history...) aren't listed for it.
+# The Migrator script only mirrors the src/Sql changes.

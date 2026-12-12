@@ -1,0 +1,7 @@
+# confidence: high — new endpoint only: a new action, its new request model, a new command, and a new repository method (Dapper + EF) called only by that command; the registration is of the new command
+# Changed members: OrganizationInviteLinksController.Refresh (new action), RefreshOrganizationInviteLinkRequestModel (new, bound only by Refresh),
+#   RefreshOrganizationInviteLinkCommand.RefreshAsync (new), RefreshOrganizationInviteLinkRequest (new), IOrganizationInviteLinkRepository.RefreshAsync (new; Dapper + EF)
+# Not listed: controller primary-ctor change only adds the new command dependency; TryAddScoped<IRefreshOrganizationInviteLinkCommand> registers the new service (its only caller is Refresh)
+
+# OrganizationInviteLinksController.Refresh -> IRefreshOrganizationInviteLinkCommand.RefreshAsync -> IOrganizationInviteLinkRepository.RefreshAsync
+POST /organizations/{orgId}/invite-link/refresh  [Api]
