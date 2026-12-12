@@ -1,4 +1,5 @@
 # confidence: medium — the C# behaviour change is small (revoke/restore now go through new RevokeMany/RestoreMany procs), but the OrganizationUser write procs now also write RevocationReason, so every OrganizationUser create/replace path counts (via SQL); all ~25 write call sites were found by grep at ec01e81b05 on every IOrganizationUserRepository receiver name and walked to entry points
+# changed 2026-12-11: removed PUT/POST /organizations/{id}/two-factor/disable [Api]: they call OrganizationService.DisableTwoFactorProviderAsync (organization providers, no organization-user write), not UserService's overload of the same name that reaches CheckPoliciesOnTwoFactorRemovalAsync; prompted by TraceRoute's output: yes
 # Changed members: OrganizationUser.RevocationReason, OrganizationUserOrganizationDetails.RevocationReason, OrganizationUserUserDetails.RevocationReason (new properties), RevocationReason enum (new);
 #   RevokeNonCompliantOrganizationUserCommand.RevokeNonCompliantOrganizationUsersAsync and v2 RevokeOrganizationUserCommand.RevokeValidUsersAsync (RevokeManyByIdAsync -> RevokeManyAsync);
 #   IOrganizationUserRepository.RevokeManyAsync / RestoreManyAsync (new; RevokeManyByIdAsync removed); Dapper + EF OrganizationUserRepository.RevokeAsync / RestoreAsync (now wrap RevokeManyAsync / RestoreManyAsync);
@@ -38,8 +39,6 @@ PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
 DELETE /two-factor/authenticator  [Api]
 PUT /two-factor/disable  [Api]
 POST /two-factor/disable  [Api]
-PUT /organizations/{id}/two-factor/disable  [Api]
-POST /organizations/{id}/two-factor/disable  [Api]
 # ... <- UserService.RecoverTwoFactorAsync <- TwoFactorAuthenticationValidator.VerifyTwoFactorAsync <- BaseRequestValidator.ValidateTwoFactorAsync
 entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer]
 entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer]

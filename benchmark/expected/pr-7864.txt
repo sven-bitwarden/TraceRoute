@@ -1,4 +1,5 @@
 # confidence: medium — every chain was enumerated by grep at SHA, but two changes fan out widely: StripePaymentService.GetSubscriptionAsync (via ApplySchedulePhase2DataAsync) and the MigrationPaths registry (new paths read by FromId in UpdateOrganizationSubscriptionCommand.Run, which sits under OrganizationService seat/storage/invite methods and UpdateSecretsManagerSubscriptionCommand)
+# changed 2026-12-11: GET /Organizations/Edit [Admin] is ANY /Organizations/Edit: the GET Edit action has no verb attribute, so the conventional route takes any verb (format, same route); prompted by TraceRoute's output: yes
 # Changed members: SubscriptionUpdatedHandler.HandleScheduleTriggeredBusinessMigrationAsync (private); UpcomingInvoiceHandler (business renewal email path: SendBusinessRenewalEmailAsync, ResolveSeatCountAsync, caller passes SeatCountPolicy);
 #   MigrationPathId (+Teams2019AnnualToCurrent, Teams2019MonthlyToCurrent); SeatCountPolicy (new enum); MigrationPath record (+SeatCountPolicy positional property);
 #   MigrationPaths (+2 static paths, added to All, so FromId(9|10) now resolves); PlanMigrationExtensions (new: IsPackagedMigrationSource, ResolveMigratedSeatCount; callers are the changed members only);
@@ -21,7 +22,7 @@ POST /Users/Edit  [Admin]
 
 # ===== MigrationPaths (FromId / All) readers
 # Admin OrganizationsController.Edit GET (visible cohorts by FromId(...).FromPlan); Edit POST also via ResolveMigrationCohortAssignmentChangeAsync (listed above)
-GET /Organizations/Edit  [Admin]
+ANY /Organizations/Edit  [Admin]
 # Admin OrganizationPlanMigrationCohortsController: Index (CohortListItemViewModel.From -> CohortType.From -> FromId), Create/Edit views list MigrationPaths.All,
 #   EditCohortViewModel.From -> CohortType.From (Razor view rendering + view model)
 GET /migration-cohorts  [Admin]

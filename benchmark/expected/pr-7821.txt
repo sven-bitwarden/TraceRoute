@@ -1,11 +1,12 @@
 # confidence: medium — removes the org-ability-cache flag and moves ~45 members from IApplicationCacheService to IOrganizationAbilityCacheService; the EventService helpers sit under almost every IEventService.Log* call, so the fan-out is enumerated with a name+receiver-type reverse call graph over the whole source tree, then spot-checked by hand (false name matches removed). Nothing was bounded, but a wide name-based walk can miss or overreach a few routes.
+# changed 2026-12-11: removed 13 OrganizationReportsController routes: its AuthorizeAsync only changed inside a comment (the commented-out ability check), so nothing there changed; prompted by TraceRoute's output: yes
 # Changed members (constructor-only dependency swaps reach nothing and are left out):
 #   EventService.LogUserEventAsync, BuildCipherEventMessageAsync, LogPolicyEventAsync, LogOrganizationDomainEventAsync (both),
 #     LogServiceAccountPeopleEventAsync, LogServiceAccountGroupEventAsync, GetOrganizationAbilitiesAsync<T> (used by the
 #     collection/group/org-user/secret/project/service-account event methods)
 #   CipherService.UserCanDeleteAsync/UserCanRestoreAsync/GetOrganizationAbilitiesAsync; GetCipherPermissionsForUserQuery.CanEditAllCiphersAsync
 #   CiphersController.GetAssignedOrganizationCiphers/CanDeleteOrRestoreCipherAsAdminAsync/CanEditAllCiphersAsync/GetOrganizationAbility(ies)Async
-#   SyncController.GetOrganizationAbilitiesAsync; OrganizationReportsController.AuthorizeAsync; GroupsController.Put; OrganizationUsersController.Put
+#   SyncController.GetOrganizationAbilitiesAsync; GroupsController.Put; OrganizationUsersController.Put
 #   BulkCollectionAuthorizationHandler.GetOrganizationAbilityAsync (authorization handler: reached where BulkCollectionOperations
 #     requirements are checked: CollectionsController, GroupsController, OrganizationUsersController, ImportCiphersController)
 #   Create/Get/Refresh/UpdateOrganizationInviteLink*.OrganizationHasInviteLinksAbilityAsync; GetPendingAutoConfirmUsersQuery;
@@ -40,7 +41,6 @@ DELETE /organizations/{orgId}/users/{id}  [Api]
 DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]
 DELETE /organizations/{orgId}/users/delete-account  [Api]
 DELETE /public/members/{id}  [Api]
-DELETE /reports/organizations/{organizationId}/{reportId}  [Api]
 DELETE /sends/{id}  [Api]
 DELETE /two-factor/authenticator  [Api]
 DELETE /two-factor/webauthn  [Api]
@@ -72,22 +72,12 @@ GET /organizations/{orgId}/users/{id}  [Api]
 GET /organizations/{orgId}/users/pending-auto-confirm  [Api]
 GET /projects/{id}  [Api]
 GET /reports/member-access/{orgId}  [Api]
-GET /reports/organizations/{organizationId}/{reportId}  [Api]
-GET /reports/organizations/{organizationId}/{reportId}/file/download  [Api]
-GET /reports/organizations/{organizationId}/{reportId}/file/renew  [Api]
-GET /reports/organizations/{organizationId}/data/application/{reportId}  [Api]
-GET /reports/organizations/{organizationId}/data/summary  [Api]
-GET /reports/organizations/{organizationId}/data/summary/{reportId}  [Api]
-GET /reports/organizations/{organizationId}/latest  [Api]
 GET /secrets/{id}  [Api]
 GET /sync  [Api]
 PATCH /organizations/{orgId}/users/{id}/restore  [Api]
 PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]
 PATCH /organizations/{orgId}/users/restore  [Api]
 PATCH /organizations/{orgId}/users/revoke  [Api]
-PATCH /reports/organizations/{organizationId}/{reportId}  [Api]
-PATCH /reports/organizations/{organizationId}/data/application/{reportId}  [Api]
-PATCH /reports/organizations/{organizationId}/data/summary/{reportId}  [Api]
 PATCH /v2/{organizationId}/groups/{id}  [Scim]
 PATCH /v2/{organizationId}/users/{id}  [Scim]
 POST /account/billing/vnext/upgrade  [Api]
@@ -192,8 +182,6 @@ POST /public/members  [Api]
 POST /public/members/{id}/restore  [Api]
 POST /public/members/{id}/revoke  [Api]
 POST /public/organization/import  [Api]
-POST /reports/organizations/{organizationId}  [Api]
-POST /reports/organizations/{organizationId}/{reportId}/file  [Api]
 POST /secrets/{organizationId}/trash/empty  [Api]
 POST /secrets/{organizationId}/trash/restore  [Api]
 POST /secrets/delete  [Api]
