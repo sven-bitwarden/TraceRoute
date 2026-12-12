@@ -1,4 +1,4 @@
-# tool 8d4e7ae-dirty, suite tuning, scored 2026-12-12
+# tool 5e5ab53, suite tuning, scored 2026-12-12
 pr	group	routes_ok	routes_missed	routes_false	entries_ok	entries_missed	entries_extra	silent_misses	untraced	ignored	hosts_wide	seconds	suite	suite_expected
 8834	draws 1-4	1	0	0	0	0	1	0	0	2	0	18	0.001	0.001
 8851	draws 1-4	116	0	0	6	0	6	0	0	25	6	17	0.978	0.157
