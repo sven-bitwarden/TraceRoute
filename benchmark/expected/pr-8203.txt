@@ -1,3 +1,4 @@
+# changed 2026-12-12: POST /organizations/{orgId}/service-accounts is {organizationId} (the route's template); removed POST /stripe/webhook and POST /stripe/recovery/events/process: CancelSponsorshipAsync's call to SendFamiliesForEnterpriseSponsorshipRevertingEmailAsync is commented out, so nothing sends the reverting mail; prompted by TraceRoute's output: yes
 # confidence: medium — eight mail methods (C# and .hbs copy), each traced through its senders by grep at SHA; the seat-limit mails fan out through
 #   OrganizationService.AdjustSeatsAsync/AutoAddSeatsAsync/InviteUsersAsync and the SM subscription command, so a missed indirect caller is possible
 # Changed members: HandlebarsMailService.SendOrganizationMaxSeatLimitReachedEmailAsync, SendLicenseExpiredAsync, SendProviderUpdatePaymentMethod,
@@ -46,7 +47,7 @@ GET /Account/ExternalCallback  [Sso]
 
 # === Secrets Manager seat / machine-account limits (UpdateSecretsManagerSubscriptionCommand.UpdateSubscriptionAsync -> ValidateAutoScaleLimitsAsync) ===
 PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]
-POST /organizations/{orgId}/service-accounts  [Api]
+POST /organizations/{organizationId}/service-accounts  [Api]
 # UpdateOrganizationUserCommand (v1 UpdateUserAsync and v2 TryEnablingSecretsManagerAsync)
 PUT /organizations/{orgId}/users/{id}  [Api]
 PUT /public/members/{id}  [Api]
@@ -70,9 +71,6 @@ POST /ProviderOrganizations/Delete  [Admin]
 POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]
 POST /organization/sponsorship/sync  [Api]
 
-# === Sponsorship reverting (ValidateSponsorshipCommand.ValidateSponsorshipAsync -> CancelSponsorshipAsync) <- UpcomingInvoiceHandler <- StripeEventProcessor ===
-POST /stripe/webhook  [Billing]
-POST /stripe/recovery/events/process  [Billing]
 
 # === Sponsorship removed (FreeFamiliesForEnterprisePolicyEventHandler, IOnPolicyPreUpdateEvent for FreeFamiliesSponsorshipPolicy) <- SavePolicyCommand.SaveAsync ===
 #   Only callers that can pass that policy type: VerifyOrganizationDomainCommand and SsoConfigService pass constant other types (keyed dispatch, as in #9021).
