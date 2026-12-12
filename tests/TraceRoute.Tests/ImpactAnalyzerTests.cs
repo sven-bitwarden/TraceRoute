@@ -694,16 +694,20 @@ public class ImpactAnalyzerTests
         Assert.Equal(["PATCH /leases", "POST /leases", "PUT /leases"], RoutesOf(report));
     }
 
-    [Fact]
-    public async Task SerializingWrapper_ReadsWhatItsCallersPass_ConstrainedOrConcrete_ButNotJsonIgnored()
+    /// <summary>#7927: a property ignored only when null is still serialized.</summary>
+    [Theory]
+    [InlineData("JsonIgnore", "GET /reset")]
+    [InlineData("JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)", "GET /reset")]
+    [InlineData("JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)", "GET /reset, PUT /policy")]
+    public async Task SerializingWrapper_ReadsWhatItsCallersPass_ConstrainedOrConcrete_ButNotJsonIgnored(string ignore, string shownRoutes)
     {
-        const string before = """
+        var before = """
             namespace Core;
             public interface IPolicyData { }
             public class ResetData : IPolicyData
             {
                 public bool AutoEnroll { get; set; }
-                [System.Text.Json.Serialization.JsonIgnore] public bool Shown => AutoEnroll;
+                [System.Text.Json.Serialization.IGNORE] public bool Shown => AutoEnroll;
             }
             public class Other { public int Count { get; set; } }
             public static class Json { public static string Write(object value) => System.Text.Json.JsonSerializer.Serialize(value); }
@@ -712,7 +716,7 @@ public class ImpactAnalyzerTests
                 public string Data { get; set; } = "";
                 public void SetData<T>(T data) where T : IPolicyData => Data = Json.Write(data);
             }
-            """;
+            """.Replace("IGNORE", ignore);
         const string controller = """
             using Core;
             using Microsoft.AspNetCore.Mvc;
@@ -728,7 +732,7 @@ public class ImpactAnalyzerTests
         var shown = await AnalyzeChangeAsync(before, before.Replace("Shown => AutoEnroll;", "Shown => !AutoEnroll;"), ("Api", "Api/C.cs", controller));
 
         Assert.Equal(["GET /reset", "PUT /policy"], RoutesOf(autoEnroll));
-        Assert.Equal(["GET /reset"], RoutesOf(shown));
+        Assert.Equal(shownRoutes, string.Join(", ", RoutesOf(shown)));
     }
 
     [Fact]
@@ -869,15 +873,18 @@ public class ImpactAnalyzerTests
         Assert.Equal(["Startup.ConfigureServices"], impact.EntryPoints.Select(e => e.Entry));
     }
 
-    [Fact]
-    public async Task TypeFoundByScanningForAnInterfaceToCall_ReachesWhatCallsTheInterface_NotTheScanningStartup()
+    /// <summary>Without the scan, nothing creates the scene: #7927's unnamed <c>OrganizationConnection&lt;T&gt;</c> reached every repository through <c>ITableObject</c>.</summary>
+    [Theory]
+    [InlineData("typeof(IScene)", new[] { "POST /seed" })]
+    [InlineData("typeof(object)", new string[0])]
+    public async Task TypeFoundByScanningForAnInterfaceToCall_ReachesWhatCallsTheInterface_NotTheScanningStartup(string scanned, string[] routes)
     {
-        const string before = """
+        var before = """
             namespace Core;
             public interface IScene { void Run(); }
             public class Scene : IScene { public int A { get; set; } public void Run() { } }
-            public static class Scenes { public static bool IsScene(System.Type type) => type.IsAssignableTo(typeof(IScene)); }
-            """;
+            public static class Scenes { public static bool IsScene(System.Type type) => type.IsAssignableTo(SCANNED); }
+            """.Replace("SCANNED", scanned);
 
         var report = await AnalyzeChangeAsync(before, before.Replace("public int A { get; set; }", "public int A { get; set; } = 1;"),
             ("Api", "Api/Startup.cs", "public class Startup { public void ConfigureServices() => Core.Scenes.IsScene(typeof(int)); }"),
@@ -891,8 +898,9 @@ public class ImpactAnalyzerTests
                 """));
 
         var impact = Assert.Single(report.Impacts);
-        Assert.Equal(["POST /seed"], RoutesOf(report));
+        Assert.Equal(routes, RoutesOf(report));
         Assert.Empty(impact.EntryPoints);
+        Assert.Empty(impact.Untraced);
     }
 
     [Fact]

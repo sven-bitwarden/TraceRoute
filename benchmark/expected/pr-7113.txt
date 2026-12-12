@@ -1,4 +1,5 @@
 # confidence: medium — every caller of PolicyQuery.RunAsync, IVNextSavePolicyCommand.SaveAsync and SendValidationService.ValidateUserCanSaveAsync enumerated by grep at 7e02832672; fan-out through SendOrganizationInvitesCommand is wide; the PolicyType enum binding lines are a judgement call
+# changed 2026-12-11: removed GET /public/policies/{type} [Api], listed only because it binds PolicyType, which gains SendControls: a new enum value reaches only the code that names it, enum rule of 2026-12-11; prompted by TraceRoute's output: yes
 # Changed members: PoliciesController.GetAll (Api; now string orgId, PolicyQuery.GetAllAsync, PolicyStatusResponseModel);
 #   PolicyType.SendControls (new enum value) + PolicyTypeExtensions.GetName (new arm); SendControlsPolicyData (new);
 #   IPolicyQuery/PolicyQuery.GetAllAsync (new), PolicyQuery.RunAsync (modified: synthesizes SendControls), SynthesizeSendControlsStatusAsync (new);
@@ -69,9 +70,6 @@ PUT /public/policies/{type}  [Api]
 POST /organizations/{orgId}/domain/{id}/verify  [Api]
 # SystemVerifyOrganizationDomainAsync <- OrganizationDomainService.ValidateOrganizationsDomainAsync
 entry ValidateOrganizationDomainJob.ExecuteJobAsync  [Quartz job]
-
-# --- PolicyType gains SendControls: actions binding PolicyType from the route now accept "SendControls" (model binding)
-GET /public/policies/{type}  [Api]
 
 # --- SendValidationService.ValidateUserCanSaveAsync <- NonAnonymousSendCommand.SaveSendAsync (also via SaveFileSendAsync, ConfirmFileSize, UploadFileToExistingSendAsync)
 POST /sends  [Api]

@@ -171,7 +171,7 @@ Order of work:
        only by serializing it). An `object` or unconstrained `T` that's a parameter makes its method a serializer of
        what its callers pass, up to three methods out (`CoreHelpers.ClassToJsonData` <- `Policy.SetDataModel<T>`);
        from anywhere else it matches nothing, or every property change would reach every helper call.
-       `[JsonIgnore]` properties are skipped. Properties nothing calls keep the broader rule above. A deserializing call
+       `[JsonIgnore]` properties are skipped, unless the attribute has a condition other than `Always` (`WhenWritingNull` still writes and reads them; #7927's 2 silent misses, 2026-12-11). Properties nothing calls keep the broader rule above. A deserializing call
        (`Deserialize<T>`, `DeserializeObject<T>`) writes them the same way, matched by the type it returns (2026-12-11, #8538:
        2 silent misses, new properties of a Send's item data that `ItemIdOf` deserializes).
      - A controller type's callers are the actions an instance can run (`Controllers.ActionsOnAsync`: its own, its
@@ -317,7 +317,10 @@ Order of work:
    - **Scanning**: a type nothing names whose base or interface from the solution is named in `typeof` or a generic
      method's type argument is found by scanning there (SeederApi's `typeof(IScene<>)`), so the code at those sites is
      its caller (`ScanningStep`), usually startup, so the host's entry. A scene change used to widen
-     (#8323, #8775); it now reaches SeederApi. Scanning by name or by an attribute isn't followed.
+     (#8323, #8775); it now reaches SeederApi. Scanning by name or by an attribute isn't followed. Only a base code scans for counts, also for the shortcut to an interface's callers: until
+     2026-12-11 any unnamed type implementing a solution interface with members reached that interface's callers, so the
+     never-named `OrganizationConnection<T> : ITableObject<Guid>` reached every repository through `ITableObject.Id`
+     (#7927: 652 routes, now 15).
    - Removed members are walked in the base solution; added and modified ones in the head solution.
    - **EF model configuration** (`Analysis/EfModel`: overrides of `DbContext.OnModelCreating`, implementations of
      `IEntityTypeConfiguration<T>.Configure`) runs once for the whole context, so walking up through it reached every
@@ -830,11 +833,6 @@ Open, most costly first:
   (`Controller.OnActionExecuting`), as MVC does.
 - **Minimal-API handlers passed as method groups** (`group.MapGet("", Handler.Get)`) stay their mapper's entry.
 - **Hosts of library-declared entries**: a `Pam` job or mapper is labelled `Pam`, not the host that maps it (`Api`).
-- **`[JsonIgnore(Condition = WhenWritingNull)]` counts as ignored** (`Serializers.Ignore`), though serializers still read
-  and write it: #7927's 2 silent misses (`ScimConfig.InviteUsersAfterProvisioning`, deserialized by
-  `OrganizationConnectionRequestModel<T>`). Honouring the condition (2026-12-11, tried) also reached
-  `OrganizationConnection.SetConfig<T>`/`GetConfig<T>`, then `OrganizationConnection<T>.Config`, whose type's origins
-  run through `ITableObject.Id` to every repository: 652 false routes. Needs that hub (as #8427's) cut first.
 - **Keyed dispatch over-approximates** (#9021: `SavePolicyCommand` reaches every policy handler). Accepted: static.
 - **Signature changes** show as a removed member plus an added one.
 

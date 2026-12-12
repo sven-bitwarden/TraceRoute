@@ -33,9 +33,13 @@ public sealed class Serializers(References references)
     public async Task<IEnumerable<(ISymbol Caller, bool OnThis)>> OfAsync(INamedTypeSymbol type) =>
         (await Sites).Where(site => Reads(site.Value, type, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default))).Select(site => (site.Caller, site.OnThis));
 
-    /// <summary>Whether serializers skip the property: <c>[JsonIgnore]</c> on it or on a property it overrides.</summary>
+    /// <summary>
+    /// Whether serializers always skip the property: <c>[JsonIgnore]</c> on it or on a property it overrides, without a
+    /// condition or with <c>Always</c>. Any other condition (<c>WhenWritingNull</c>...) still writes or reads it (#7927).
+    /// </summary>
     public static bool Ignore(IPropertySymbol property) =>
-        Symbols.Contracts(property).Prepend(property).Any(p => p.GetAttributes().Any(a => a.AttributeClass?.Name == "JsonIgnoreAttribute"));
+        Symbols.Contracts(property).Prepend(property).Any(p => p.GetAttributes().Any(a => a.AttributeClass?.Name == "JsonIgnoreAttribute"
+            && a.NamedArguments.All(n => n.Key != "Condition" || n.Value.Value is 1))); // JsonIgnoreCondition.Always
 
     async Task<List<Site>> FindAsync(CancellationToken ct)
     {

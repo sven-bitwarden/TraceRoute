@@ -65,6 +65,10 @@ if *some* request to it can execute the changed code. Follow:
   (the jobs a `JobsHostedService` adds) reaches nothing, in particular not the host's startup. Code a job shares with
   routes is still traced through those routes. Older labels keep their `Quartz job` lines; they aren't scored.
 - **Aspire app hosts** (`AppHost`) only orchestrate local development: don't list them.
+- **New enum values** (rule since 2026-12-11, the user's decision): a value added to an enum reaches only the code that
+  names it (and that code's callers), not every action that binds or serializes the enum. `GET /public/policies/{type}`
+  accepting a new `PolicyType` in its route isn't listed for it. Renumbering or removing existing values still reaches
+  everything that binds or stores the enum.
 - **Deleted routes** (rule since 2026-12-11, the user's decision): a route the PR deletes (no action serves it at `<sha>`)
   has nothing left to test, so don't list it, even when a removed member reaches it at `<sha>^`. A route whose action is
   renamed or moved but still served at `<sha>` is listed.
