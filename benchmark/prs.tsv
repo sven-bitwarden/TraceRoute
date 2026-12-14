@@ -465,3 +465,55 @@
 7627	766c33b3a6	[PM-37237] Move OrganizationsNew into ProfileResponseModel (#7627)
 7437	aad805a976	[PM-34866][PM-34865] Fix EnableAutomaticTaxAsync to update schedule phases (#743
 7864	a51a7b19e6	[PM-37514] Support Teams 2019 Migration (#7864)
+# draw spent holdout h: the 50 PRs of holdout h below, moved here 2026-12-14 to read its misses (11 silent at 5e5ab53)
+# holdout h: 50 PRs merged 2026-04-01 to 2026-12-11 not drawn or named in TraceRoute before, draw.py seed 20261219, blind (5 labelling agents, brief and 3 examples from draws 1-4, server code only)
+8279	0c32f3021f	[PM-39040] Scaffold the PAM rotation API surface (#8279)
+8086	41cae44037	[PM-39431] feat: Implement SendInvoicePriceMigrationJob (#8086)
+8297	6e291ac917	Consolidate into 1 auto confirm organization users command (one that is most per
+8696	4e4adf99e9	[PM-43033] refactor: Use InviteLinkRules in the invite link accept flow (#8696)
+8653	e0f1a51cda	[QA-2650] feat: Seed provider client orgs as managed clients (#8653)
+7723	6798eb6832	Auth | PM-35599 - Update set-password endpoint to handle V1 encryption when give
+7594	1323d0fb6a	[PM-25690] Create UpdateUserResetPasswordEnrollment command (#7594)
+9010	e15e300317	[PM-47745] fix(master-password): Fix response status and message for master pass
+8655	396c35462e	[PM-44549] feat: Extend org and provider deletion link expiry to 48 hours (#8655
+7957	2500ba29c6	[PM-40208] Add AccessPam column + PAM seat-occupancy read (#7957)
+7467	53b8b3e868	[PM-34601] Bump Group.RevisionDate on edits and access changes (#7467)
+7721	125b64727c	[PM-38116] Harden SSRF protection in IPAddressExtensions (#7721)
+7398	f6e858b296	PM-34686 initial commmit (#7398)
+7430	4346fe25a8	Arch/qa env seeding tweaks (#7430)
+7381	7feb6ced39	[PM-29956] Add logging to sponsorship redemption flow (#7381)
+8243	2ef6516478	[PM-42318] Add the collection reads behind PAM's access rules (#8243)
+9016	62f0bff0bd	[PM-46094] Add shared folders endpoints to the Public API (#9016)
+7450	bb5506e934	[PM-34595] Update provider controllers to use authz attribute (#7450)
+7588	3d08eec6c2	[PM-34389] Add refresh endpoint for organization invite links (#7588)
+7512	39a132d192	[PM-34116][PM-34117] Drivers License and Passport (#7512)
+7480	ce029bea4f	[PM-31781] skip unpaid automations for exempt orgs (#7480)
+8992	b6e2c7b24f	[PAM-223] Stop quick double submits from creating duplicate requests or leases (
+7710	bce6358577	add favorite for card, identity, secure note, and sshkey scenes (#7710)
+7786	ae6affa5ac	[PM-38729] fix: Reflect all discounts in 2020-migration renewal email (#7786)
+8633	e6b10b5a18	[PM-40118] feat: Autoscale Privileged Controls seats when granting access (#8633
+8459	747d2e8054	[PM-39456] Update members' account recovery keys after their V2 upgrade (#8459)
+7556	cba2cc382e	[PM-35948] Update send openapi to work for sdk (#7556)
+8031	57cbacfadd	[PM-39236]: Add RenewalNotificationSentDate column + repository method (#8031)
+8367	f6797dfb27	feat(tokens): Add ability to override access token lifetime (#8367)
+7643	91c1aa0713	[PM-36225] Upgrade Stripe SDK to 52.1.0 (#7643)
+8753	a1d64f4bf7	[PM-40199] feat: Add shared-folder alias routes to CiphersController (#8753)
+7418	279c3bc94a	[PM-24927] Add payment optional support to trial initiation flow  (#7418)
+9012	9b1e31acab	[QA-2835] feat: Add CipherAttachmentScene (#9012)
+8436	2c18f5456b	[PM-42982] refactor: Rename-only refactor saml -> saml2 (#8436)
+8123	cded07940e	[PM-41311] Register Fill Assist policy (#8123)
+7859	809f6b9b94	[PM-37954] Add Command for Provisioning Staged OrganizationUsers (#7859)
+7445	48060b0867	[PM-35150] Make `Setup` testable and add test for install (#7445)
+7171	74e0441a5e	[PM-28727] Upgrade to .NET 10 (#7171)
+7507	e8c109ae57	[PM-35351] Fix refactor on self-hosted public API member invites by skipping pla
+8143	9951ac79cd	[SHOT-187] fix: Make database migration execution timeout configurable (#8143)
+8746	5847df2f0f	[PAM-196] (A12) Rotation Jobs & Attempts: API (#8746)
+8004	a93cf75b17	fix: Isolate ExtendedCache backplane per cache name on shared Redis (#8004)
+9002	dcff4492b7	PAM-229:Audit a submit refused by automated (#9002)
+9071	815b2c6ef7	[QA-2833] Seed verified domains with claimed members in OrganizationDomainScene 
+7420	a5052d8d0f	fix(billing): skip ended schedule phases when updating storage (#7420)
+8758	c49a56f6bc	[PM-45086] feat: Seed production-shaped access and Cyberdyne presets (#8758)
+9070	2f6690bb45	[QA-2836] Seed two-step login providers in SingleUserScene (#9070)
+8261	5855190a37	Auth/PM-42267 - SSO Error Handling Improvement - Redirect to /sso-login-failed w
+7772	87eeba2134	[PM-34053] Add new GET endpoint for fetching key data for user key rotation (#77
+8812	8dbb66d864	[PM-45107] feat: Autoscale Privileged Controls seats when members get access (#8
