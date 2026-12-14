@@ -5,13 +5,13 @@ affects, it lists the functions bitwarden/sdk-internal exports to the clients th
 routes, so client e2e tests for those exports get run. Missing an export is the costly error; an extra one only
 wastes test time. Be exhaustive about recall, honest about precision.
 
-Read first, fully: /Users/sven/source/ThePit/projects/TraceRoute/benchmark/sdk/LABELLING.md, sections "What counts as
+Read first, fully: benchmark/sdk/LABELLING.md, sections "What counts as
 an export" (and its line format) and "What to follow" (how to trace backwards from code to exports: calls, trait
 dispatch, closures, implicit calls, UniFFI wrappers that call the crates' clients...). Those rules apply here. Ignore
 its file format for PRs; yours is below.
 
 ## Blind rules (strict)
-- Do NOT run TraceRoute or read its source (/Users/sven/source/ThePit/projects/TraceRoute/src), its output
+- Do NOT run TraceRoute or read its source (src/), its output
   (/tmp/sdk-bench*, /tmp/bench*, /tmp/tr*, benchmark/results), benchmark/sdk/holdout, or the other labeller's folder
   under /tmp/label-sdkmap.
 - The SDK repository is /tmp/sdk-label, READ-ONLY (git show / git grep / git log only; no checkout, no build). Use
