@@ -8,9 +8,12 @@ only prints totals and refuses --details, so its failures can't steer a fix (see
 --tsv writes one row per PR (see COLUMNS), with the tool version run.sh recorded in <out-dir>/tool-version, for
 results/ and compare.py.
 
-Routes are compared exactly ("VERB /template  [Host]"). For the SDK suites (benchmark/sdk), the "routes" are exports
-("Type.method  [wasm|uniffi]"), and "*  [binding]" is every export of a binding: when the tool says so, every
-expected export of that binding counts as found, and the "*" itself isn't a false one. Entry points, host-wide ones included, are compared as
+Routes are compared exactly ("VERB /template  [Host]"), except that a host either side runs whole covers its routes
+(since 2026-12-14): an expected route in a host the tool runs whole ("hosts") counts as found, and a route the tool lists
+in a host the expected file runs whole (a startup entry of that host) isn't a false one. CI runs them either way. Before,
+a label that listed a host's startup and also wrote out its routes counted every one the tool didn't name as missed. For
+the SDK suites (benchmark/sdk), the "routes" are exports ("Type.method  [wasm|uniffi]"), and "*  [binding]" is every
+export of a binding, its host-wide form; the "*" isn't a false one when the expected file lists exports of that binding. Entry points, host-wide ones included, are compared as
 "Class.Member  [kind, Host]", or as "Class.Member  [kind]" when the expected line names no host. A startup entry stands for
 its host's whole suite, so any startup entry of the same host matches it, whatever the member. Quartz jobs aren't scored:
 no endpoint runs one (LABELLING.md, 2026-12-11). An endpoint the tool marks deleted isn't scored either: CI runs nothing for
@@ -18,8 +21,7 @@ it, and labels don't list a route the PR deletes.
 Minimal-API routes ("minimal-api VERB /template  [Host]") are routes like the others (since 2026-12-11, when the tool
 started building them from handler lambdas); the "minimal API" column shows how many of them were found.
 "untraced" counts what the tool couldn't account for; a PR with any would make CI widen its test selection.
-"Silent misses" are missed routes CI would confidently skip: the PR doesn't widen and the route's host isn't host-wide
-(in "hosts", which runs the host's whole suite), plus each expected startup entry's host the tool doesn't run whole. They
+"Silent misses" are missed routes CI would confidently skip (the PR doesn't widen), plus each expected startup entry's host the tool doesn't run whole. They
 must stay at 0.
 "Suite" is the share of the server's routes (routes.txt, every route at one recent commit, from `trace-route
 --all-routes`) that CI would run: the routes listed plus every route of a host-wide host, or all of them when the PR
@@ -86,12 +88,16 @@ def inventory(bench):
     return None
 
 
+def within(route, hosts):
+    return route.endswith(tuple(f"[{h}]" for h in hosts))
+
+
 def share(routes, hosts, widens, universe):
     """The share of the suite a selection runs: its routes, every route of its whole hosts, everything when it widens."""
     total, by_host = universe
     if widens:
         return 1.0
-    others = {r for r in routes if not r.endswith(tuple(f"[{h}]" for h in hosts))}
+    others = {r for r in routes if not within(r, hosts)}
     return min(1.0, (len(others) + sum(by_host[h] for h in hosts)) / total)
 
 
@@ -135,10 +141,13 @@ def main():
         act_routes, act_entries, untraced, ignored, host_wide, needs, cut = actual(out / f"pr-{pr}.json")
         seconds = (out / f"pr-{pr}.seconds").read_text().strip() if (out / f"pr-{pr}.seconds").exists() else "?"
 
+        exp_whole = {m[1] for e in exp_entries if (m := re.search(r"\[startup, (\w+)\]$", e))}
         ok, missed, false = exp_routes & act_routes, exp_routes - act_routes, act_routes - exp_routes
+        # A host either side runs whole covers its routes (since 2026-12-14).
+        ok |= {r for r in missed if within(r, host_wide)}
+        missed -= ok
+        false = {r for r in false if not within(r, exp_whole)}
         if any(r.startswith("*  [") for r in act_routes):  # an SDK binding's every export
-            ok |= {r for r in missed if r.endswith(tuple(f"[{h}]" for h in host_wide))}
-            missed -= ok
             false -= {f"*  [{h}]" for h in host_wide if any(r.endswith(f"[{h}]") for r in exp_routes)}
         for r in act_routes:
             (needs_ok if r in exp_routes else needs_false).update(needs.get(r, []))
@@ -148,12 +157,11 @@ def main():
         e_missed = exp_entries - e_ok
         e_extra = {a for a in act_entries if not any(same_entry(e, a) for e in exp_entries)}
         minimal = f"{len(exp_minimal & act_routes)}/{len(exp_minimal)}" if exp_minimal else "-"
-        suite = (share(act_routes, host_wide, bool(untraced), universe),
-                 share(exp_routes, {m[1] for e in exp_entries if (m := re.search(r"\[startup, (\w+)\]$", e))}, False, universe)) if universe else None
+        suite = (share(act_routes, host_wide, bool(untraced), universe), share(exp_routes, exp_whole, False, universe)) if universe else None
         shown = f"{suite[0]:.0%} ({suite[1]:.0%})" if suite else "-"
         show(f"{pr:>5}  {f'{len(ok)}/{len(missed)}/{len(false)}':>22}  {ratio(len(ok), len(ok) + len(false)):>9}  "
               f"{ratio(len(ok), len(exp_routes)):>6}  {f'{len(e_ok)}/{len(e_missed)}/{len(e_extra)}':>23}  {minimal:>14}  {len(untraced):>8}  {len(ignored):>7}  {shown:>11}  {seconds:>4}s")
-        silent = 0 if untraced else (sum(not r.endswith(tuple(f"[{h}]" for h in host_wide)) for r in missed)
+        silent = 0 if untraced else (len(missed)
                                      + len({m[1] or "" for e in e_missed if (m := STARTUP.search(e))}))
         rows.append([pr, groups[-1][0], len(ok), len(missed), len(false), len(e_ok), len(e_missed), len(e_extra), silent,
                      len(untraced), len(ignored), len(host_wide), seconds,
