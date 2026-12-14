@@ -1,0 +1,319 @@
+# confidence: low — huge fan-out: the User table/UserView gain a column and User_Create/User_Update a parameter, so every Dapper read of a whole User (User_ReadById/ByEmail/ByEmails/ByIds/ByIdsWithCalculatedPremium/ByGateway*/ByPremium/BySsoUser.../Search via SELECT * FROM UserView) and every User create/replace changes shape; that is IUserRepository.GetByIdAsync/GetByEmailAsync/GetManyAsync/.../CreateAsync/ReplaceAsync, UserStore (UserManager) and UserService.GetUserByIdAsync/GetUserByPrincipalAsync/SaveUserAsync. Routes enumerated with a receiver/declared-type-resolved call graph over src at the commit plus manual checks of framework callbacks; recall is good but not exhaustive (calls through untyped locals can be missed)
+# Changed members: User.LastApiKeyRotationDate (new entity property: Dapper parameter/column mapping, EF model);
+#   SQL dbo.User table, dbo.UserView, User_Create, User_Update (# via SQL: every sproc selecting * from UserView);
+#   AccountsController.RotateApiKey (flag branch) -> new RotateUserApiKeyCommand.RotateApiKeyAsync (+ its registration in AddUserServices: new service, reaches only its caller);
+#   FeatureFlagKeys.PM37165_RotateUserApiKeyCommand (new flag key -> GET /config);
+#   IUserService/UserService.RotateApiKeyAsync: [Obsolete] attribute only; AccountsController ctor only adds a dependency.
+#   EF migrations/snapshots and Migrator scripts only mirror the src/Sql change.
+
+# New feature-flag key -> ConfigController (IFeatureService.GetAll)
+GET /config  [Api]
+
+# Direct: AccountsController.RotateApiKey -> IRotateUserApiKeyCommand.RotateApiKeyAsync -> IUserRepository.ReplaceAsync (User_Update)
+POST /accounts/rotate-api-key  [Api]
+
+# via SQL / User entity mapping: actions that load or save a User through IUserRepository (affected methods), UserManager/UserStore,
+# or UserService.GetUserByIdAsync/GetUserByPrincipalAsync/SaveUserAsync etc. (directly or through commands/services)
+POST /v2/{organizationId}/users  [Scim]  # UsersController.Post
+PUT /v2/{organizationId}/users/{id}  [Scim]  # UsersController.Put
+PATCH /v2/{organizationId}/users/{id}  [Scim]  # UsersController.Patch
+GET /Account/ExternalCallback  [Sso]  # AccountController.ExternalCallback (conventional)
+POST /Organizations/DeleteInitiation  [Admin]  # OrganizationsController.DeleteInitiation (conventional)
+POST /Organizations/ResendOwnerInvite  [Admin]  # OrganizationsController.ResendOwnerInvite (conventional)
+POST /providers/create/msp  [Admin]  # ProvidersController.CreateMsp
+POST /providers/create/business-unit  [Admin]  # ProvidersController.CreateBusinessUnit
+GET /Providers/ResendInvite  [Admin]  # ProvidersController.ResendInvite (conventional)
+POST /Providers/CreateOrganization  [Admin]  # ProvidersController.CreateOrganization (conventional)
+POST /Providers/DeleteInitiation  [Admin]  # ProvidersController.DeleteInitiation (conventional)
+POST /Login/Index  [Admin]  # LoginController.Index (conventional)
+GET /Login/Confirm  [Admin]  # LoginController.Confirm (conventional)
+POST /organizations/billing/{organizationId:guid}/business-unit  [Admin]  # BusinessUnitConversionController.InitiateAsync
+POST /organizations/billing/{organizationId:guid}/business-unit/reset  [Admin]  # BusinessUnitConversionController.ResetAsync
+POST /organizations/billing/{organizationId:guid}/business-unit/resend-invite  [Admin]  # BusinessUnitConversionController.ResendInviteAsync
+POST /Tools/GenerateLicense  [Admin]  # ToolsController.GenerateLicense (conventional)
+GET /Users/Index  [Admin]  # UsersController.Index (conventional)
+GET /Users/View  [Admin]  # UsersController.View (conventional)
+GET /Users/Edit  [Admin]  # UsersController.Edit (conventional)
+POST /Users/Edit  [Admin]  # UsersController.Edit (conventional)
+POST /Users/Delete  [Admin]  # UsersController.Delete (conventional)
+POST /Users/ToggleNewDeviceVerification  [Admin]  # UsersController.ToggleNewDeviceVerification (conventional)
+POST /organizations/{orgId}/auth-requests/{requestId}  [Api]  # OrganizationAuthRequestsController.UpdateAuthRequest
+POST /organizations/{orgId}/auth-requests  [Api]  # OrganizationAuthRequestsController.UpdateManyAuthRequests
+POST /organizations/{orgId}/domain/{id}/verify  [Api]  # OrganizationDomainController.Verify
+GET /organizations/{orgId}/users  [Api]  # OrganizationUsersController.GetAll
+GET /organizations/{orgId}/users/{id}/reset-password-details  [Api]  # OrganizationUsersController.GetResetPasswordDetails
+POST /organizations/{orgId}/users/invite  [Api]  # OrganizationUsersController.Invite
+POST /organizations/{orgId}/users/reinvite  [Api]  # OrganizationUsersController.BulkReinvite
+POST /organizations/{orgId}/users/{id}/reinvite  [Api]  # OrganizationUsersController.Reinvite
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]  # OrganizationUsersController.AcceptInit
+POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]  # OrganizationUsersController.Accept
+POST /organizations/{orgId}/users/{id}/confirm  [Api]  # OrganizationUsersController.Confirm
+POST /organizations/{orgId}/users/confirm  [Api]  # OrganizationUsersController.BulkConfirm
+PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]  # OrganizationUsersController.PutResetPasswordEnrollment
+PUT /organizations/{orgId}/users/{id}/reset-password  [Api]  # OrganizationUsersController.PutResetPassword
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]  # OrganizationUsersController.PutRecoverAccount
+DELETE /organizations/{orgId}/users/{id}/delete-account  [Api]  # OrganizationUsersController.DeleteAccount
+POST /organizations/{orgId}/users/{id}/delete-account  [Api]  # OrganizationUsersController.PostDeleteAccount
+DELETE /organizations/{orgId}/users/delete-account  [Api]  # OrganizationUsersController.BulkDeleteAccount
+POST /organizations/{orgId}/users/delete-account  [Api]  # OrganizationUsersController.PostBulkDeleteAccount
+PUT /organizations/{orgId}/users/{id}/restore  [Api]  # OrganizationUsersController.RestoreAsync
+PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]  # OrganizationUsersController.RestoreAsync_vNext
+PATCH /organizations/{orgId}/users/{id}/restore  [Api]  # OrganizationUsersController.PatchRestoreAsync
+PUT /organizations/{orgId}/users/restore  [Api]  # OrganizationUsersController.BulkRestoreAsync
+PATCH /organizations/{orgId}/users/restore  [Api]  # OrganizationUsersController.PatchBulkRestoreAsync
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]  # OrganizationUsersController.AutomaticallyConfirmOrganizationUserAsync
+GET /organizations  [Api]  # OrganizationsController.GetUser
+GET /organizations/{identifier}/auto-enroll-status  [Api]  # OrganizationsController.GetAutoEnrollStatus
+POST /organizations  [Api]  # OrganizationsController.Post
+POST /organizations/create-without-payment  [Api]  # OrganizationsController.CreateWithoutPaymentAsync
+POST /organizations/{id}/leave  [Api]  # OrganizationsController.Leave
+DELETE /organizations/{id}  [Api]  # OrganizationsController.Delete
+POST /organizations/{id}/delete  [Api]  # OrganizationsController.PostDelete
+POST /organizations/{id}/api-key  [Api]  # OrganizationsController.ApiKey
+POST /organizations/{id}/rotate-api-key  [Api]  # OrganizationsController.RotateApiKey
+POST /organizations/{id}/keys  [Api]  # OrganizationsController.PostKeys
+POST /organizations/{id:guid}/sso  [Api]  # OrganizationsController.PostSso
+PUT /organizations/{orgId}/policies/{type}  [Api]  # PoliciesController.Put
+PUT /organizations/{orgId}/policies/{type}/vnext  [Api]  # PoliciesController.PutVNext
+POST /providers/{providerId:guid}/clients  [Api]  # ProviderClientsController.CreateAsync
+POST /providers/{providerId:guid}/organizations  [Api]  # ProviderOrganizationsController.Post
+POST /providers/{providerId:guid}/users/{id:guid}/accept  [Api]  # ProviderUsersController.Accept
+POST /providers/{providerId:guid}/users/{id:guid}/confirm  [Api]  # ProviderUsersController.Confirm
+POST /providers/{providerId:guid}/users/confirm  [Api]  # ProviderUsersController.BulkConfirm
+DELETE /providers/{providerId:guid}/users/{id:guid}  [Api]  # ProviderUsersController.Delete
+POST /providers/{providerId:guid}/users/{id:guid}/delete  [Api]  # ProviderUsersController.PostDelete
+DELETE /providers/{providerId:guid}/users  [Api]  # ProviderUsersController.BulkDelete
+POST /providers/{providerId:guid}/users/delete  [Api]  # ProviderUsersController.PostBulkDelete
+POST /providers/{providerId:guid}/setup  [Api]  # ProvidersController.Setup
+DELETE /providers/{providerId}  [Api]  # ProvidersController.Delete
+POST /providers/{providerId}/delete  [Api]  # ProvidersController.PostDelete
+GET /public/members/{id}  [Api]  # MembersController.Get
+GET /public/members  [Api]  # MembersController.List
+POST /public/members  [Api]  # MembersController.Post
+PUT /public/members/{id}  [Api]  # MembersController.Put
+POST /public/members/{id}/reinvite  [Api]  # MembersController.PostReinvite
+POST /public/members/{id}/restore  [Api]  # MembersController.Restore
+POST /public/organization/import  [Api]  # OrganizationController.Import
+PUT /public/policies/{type}  [Api]  # PoliciesController.Put
+POST /accounts/password-hint  [Api]  # AccountsController.PostPasswordHint
+POST /accounts/email-token  [Api]  # AccountsController.PostEmailToken
+POST /accounts/email  [Api]  # AccountsController.PostEmail
+POST /accounts/verify-email  [Api]  # AccountsController.PostVerifyEmail
+POST /accounts/verify-email-token  [Api]  # AccountsController.PostVerifyEmailToken
+POST /accounts/password  [Api]  # AccountsController.PostPassword
+POST /accounts/set-password  [Api]  # AccountsController.PostSetPasswordAsync
+POST /accounts/verify-password  [Api]  # AccountsController.PostVerifyPassword
+POST /accounts/kdf  [Api]  # AccountsController.PostKdf
+POST /accounts/security-stamp  [Api]  # AccountsController.PostSecurityStamp
+GET /accounts/profile  [Api]  # AccountsController.GetProfile
+GET /accounts/organizations  [Api]  # AccountsController.GetOrganizations
+PUT /accounts/profile  [Api]  # AccountsController.PutProfile
+POST /accounts/profile  [Api]  # AccountsController.PostProfile
+PUT /accounts/avatar  [Api]  # AccountsController.PutAvatar
+POST /accounts/avatar  [Api]  # AccountsController.PostAvatar
+POST /accounts/keys  [Api]  # AccountsController.PostKeys
+GET /accounts/keys  [Api]  # AccountsController.GetKeys
+DELETE /accounts  [Api]  # AccountsController.Delete
+POST /accounts/delete  [Api]  # AccountsController.PostDelete
+POST /accounts/delete-recover  [Api]  # AccountsController.PostDeleteRecover
+POST /accounts/delete-recover-token  [Api]  # AccountsController.PostDeleteRecoverToken
+GET /accounts/sso/user-identifier  [Api]  # AccountsController.GetSsoUserIdentifier
+POST /accounts/api-key  [Api]  # AccountsController.ApiKey
+PUT /accounts/update-temp-password  [Api]  # AccountsController.PutUpdateTempPasswordAsync
+PUT /accounts/update-tde-offboarding-password  [Api]  # AccountsController.PutUpdateTdePasswordAsync
+POST /accounts/request-otp  [Api]  # AccountsController.PostRequestOTP
+POST /accounts/verify-otp  [Api]  # AccountsController.VerifyOTP
+POST /accounts/resend-new-device-otp  [Api]  # AccountsController.ResendNewDeviceOtpAsync
+PUT /accounts/verify-devices  [Api]  # AccountsController.SetUserVerifyDevicesAsync
+POST /accounts/verify-devices  [Api]  # AccountsController.PostSetUserVerifyDevicesAsync
+POST /auth-requests  [Api]  # AuthRequestsController.Post
+POST /auth-requests/admin-request  [Api]  # AuthRequestsController.PostAdminRequest
+GET /emergency-access/{id}/policies  [Api]  # EmergencyAccessController.Policies
+PUT /emergency-access/{id}  [Api]  # EmergencyAccessController.Put
+POST /emergency-access/{id}  [Api]  # EmergencyAccessController.Post
+POST /emergency-access/invite  [Api]  # EmergencyAccessController.Invite
+POST /emergency-access/{id}/reinvite  [Api]  # EmergencyAccessController.Reinvite
+POST /emergency-access/{id}/accept  [Api]  # EmergencyAccessController.Accept
+POST /emergency-access/{id}/confirm  [Api]  # EmergencyAccessController.Confirm
+POST /emergency-access/{id}/initiate  [Api]  # EmergencyAccessController.Initiate
+POST /emergency-access/{id}/approve  [Api]  # EmergencyAccessController.Approve
+POST /emergency-access/{id}/reject  [Api]  # EmergencyAccessController.Reject
+POST /emergency-access/{id}/takeover  [Api]  # EmergencyAccessController.Takeover
+POST /emergency-access/{id}/password  [Api]  # EmergencyAccessController.Password
+POST /emergency-access/{id}/view  [Api]  # EmergencyAccessController.ViewCiphers
+GET /emergency-access/{id}/{cipherId}/attachment/{attachmentId}  [Api]  # EmergencyAccessController.GetAttachmentData
+GET /two-factor  [Api]  # TwoFactorController.Get
+POST /two-factor/get-authenticator  [Api]  # TwoFactorController.GetAuthenticator
+PUT /two-factor/authenticator  [Api]  # TwoFactorController.PutAuthenticator
+POST /two-factor/authenticator  [Api]  # TwoFactorController.PostAuthenticator
+DELETE /two-factor/authenticator  [Api]  # TwoFactorController.DisableAuthenticator
+POST /two-factor/get-yubikey  [Api]  # TwoFactorController.GetYubiKey
+PUT /two-factor/yubikey  [Api]  # TwoFactorController.PutYubiKey
+POST /two-factor/yubikey  [Api]  # TwoFactorController.PostYubiKey
+POST /two-factor/get-duo  [Api]  # TwoFactorController.GetDuo
+PUT /two-factor/duo  [Api]  # TwoFactorController.PutDuo
+POST /two-factor/duo  [Api]  # TwoFactorController.PostDuo
+POST /organizations/{id}/two-factor/get-duo  [Api]  # TwoFactorController.GetOrganizationDuo
+PUT /organizations/{id}/two-factor/duo  [Api]  # TwoFactorController.PutOrganizationDuo
+POST /organizations/{id}/two-factor/duo  [Api]  # TwoFactorController.PostOrganizationDuo
+POST /two-factor/get-webauthn  [Api]  # TwoFactorController.GetWebAuthn
+POST /two-factor/get-webauthn-challenge  [Api]  # TwoFactorController.GetWebAuthnChallenge
+PUT /two-factor/webauthn  [Api]  # TwoFactorController.PutWebAuthn
+POST /two-factor/webauthn  [Api]  # TwoFactorController.PostWebAuthn
+DELETE /two-factor/webauthn  [Api]  # TwoFactorController.DeleteWebAuthn
+POST /two-factor/get-email  [Api]  # TwoFactorController.GetEmail
+POST /two-factor/send-email  [Api]  # TwoFactorController.SendEmail
+POST /two-factor/send-email-login  [Api]  # TwoFactorController.SendEmailLoginAsync
+PUT /two-factor/email  [Api]  # TwoFactorController.PutEmail
+POST /two-factor/email  [Api]  # TwoFactorController.PostEmail
+PUT /two-factor/disable  [Api]  # TwoFactorController.PutDisable
+POST /two-factor/disable  [Api]  # TwoFactorController.PostDisable
+PUT /organizations/{id}/two-factor/disable  [Api]  # TwoFactorController.PutOrganizationDisable
+POST /organizations/{id}/two-factor/disable  [Api]  # TwoFactorController.PostOrganizationDisable
+POST /two-factor/get-recover  [Api]  # TwoFactorController.GetRecover
+GET /webauthn  [Api]  # WebAuthnController.Get
+POST /webauthn/attestation-options  [Api]  # WebAuthnController.AttestationOptions
+POST /webauthn/assertion-options  [Api]  # WebAuthnController.AssertionOptions
+POST /webauthn  [Api]  # WebAuthnController.Post
+PUT /webauthn  [Api]  # WebAuthnController.UpdateCredential
+POST /webauthn/{id}/delete  [Api]  # WebAuthnController.Delete
+GET /accounts/billing/history  [Api]  # AccountsBillingController.GetBillingHistoryAsync
+GET /accounts/billing/invoices  [Api]  # AccountsBillingController.GetInvoicesAsync
+GET /accounts/billing/transactions  [Api]  # AccountsBillingController.GetTransactionsAsync
+GET /accounts/subscription  [Api]  # AccountsController.GetSubscriptionAsync
+POST /accounts/license  [Api]  # AccountsController.PostLicenseAsync
+POST /accounts/cancel  [Api]  # AccountsController.PostCancelAsync
+GET /licenses/user/{id}  [Api]  # LicensesController.GetUser
+POST /organizations/{organizationId:guid}/billing/setup-business-unit  [Api]  # OrganizationBillingController.SetupBusinessUnitAsync
+POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]  # OrganizationSponsorshipsController.CreateSponsorship
+POST /organization/sponsorship/{organizationId}/families-for-enterprise/resend  [Api]  # OrganizationSponsorshipsController.ResendSponsorshipOffer
+POST /organization/sponsorship/sync  [Api]  # OrganizationSponsorshipsController.Sync
+GET /organization/sponsorship/{sponsoringOrgId}/sponsored  [Api]  # OrganizationSponsorshipsController.GetSponsoredOrganizations
+POST /organizations/{id:guid}/upgrade  [Api]  # OrganizationsController.PostUpgrade
+POST /organizations/{id}/sm-subscription  [Api]  # OrganizationsController.PostSmSubscription
+POST /organizations/{id:guid}/subscription  [Api]  # OrganizationsController.PostSubscription
+POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]  # OrganizationsController.PostSubscribeSecretsManagerAsync
+POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]  # PreviewInvoiceController.PreviewOrganizationSubscriptionPurchaseTaxAsync
+POST /billing/preview-invoice/premium/subscriptions/purchase  [Api]  # PreviewInvoiceController.PreviewPremiumSubscriptionPurchaseTaxAsync
+POST /billing/preview-invoice/premium/subscriptions/upgrade  [Api]  # PreviewInvoiceController.PreviewPremiumUpgradeProrationAsync
+GET /providers/{providerId:guid}/billing/invoices  [Api]  # ProviderBillingController.GetInvoicesAsync
+GET /providers/{providerId:guid}/billing/invoices/{invoiceId}  [Api]  # ProviderBillingController.GenerateClientInvoiceReportAsync
+GET /providers/{providerId:guid}/billing/subscription  [Api]  # ProviderBillingController.GetSubscriptionAsync
+GET /account/billing/vnext/credit  [Api]  # AccountBillingVNextController.GetCreditAsync
+POST /account/billing/vnext/premium/checkout  [Api]  # AccountBillingVNextController.CreatePremiumCheckoutSessionAsync
+POST /account/billing/vnext/credit/bitpay  [Api]  # AccountBillingVNextController.AddCreditViaBitPayAsync
+GET /account/billing/vnext/payment-method  [Api]  # AccountBillingVNextController.GetPaymentMethodAsync
+PUT /account/billing/vnext/payment-method  [Api]  # AccountBillingVNextController.UpdatePaymentMethodAsync
+POST /account/billing/vnext/subscription  [Api]  # AccountBillingVNextController.CreateSubscriptionAsync
+GET /account/billing/vnext/license  [Api]  # AccountBillingVNextController.GetLicenseAsync
+GET /account/billing/vnext/subscription  [Api]  # AccountBillingVNextController.GetSubscriptionAsync
+POST /account/billing/vnext/subscription/reinstate  [Api]  # AccountBillingVNextController.ReinstateSubscriptionAsync
+PUT /account/billing/vnext/subscription/storage  [Api]  # AccountBillingVNextController.UpdateSubscriptionStorageAsync
+POST /account/billing/vnext/upgrade  [Api]  # AccountBillingVNextController.UpgradePremiumToOrganizationAsync
+GET /account/billing/vnext/discounts  [Api]  # AccountBillingVNextController.GetApplicableDiscountsAsync
+POST /account/billing/vnext/portal-session  [Api]  # AccountBillingVNextController.CreatePortalSessionAsync
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]  # OrganizationBillingVNextController.UpdateBillingAddressAsync
+PUT /organizations/{organizationId:guid}/billing/vnext/payment-method  [Api]  # OrganizationBillingVNextController.UpdatePaymentMethodAsync
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]  # OrganizationBillingVNextController.RestartSubscriptionAsync
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]  # ProviderBillingVNextController.UpdateBillingAddressAsync
+PUT /providers/{providerId:guid}/billing/vnext/payment-method  [Api]  # ProviderBillingVNextController.UpdatePaymentMethodAsync
+POST /account/billing/vnext/self-host/license  [Api]  # SelfHostedAccountBillingVNextController.UploadLicenseAsync
+POST /devices/{identifier}/retrieve-keys  [Api]  # DevicesController.GetDeviceKeys
+POST /devices/update-trust  [Api]  # DevicesController.PostUpdateTrust
+POST /devices/untrust  [Api]  # DevicesController.PostUntrust
+GET /devices/knowndevice  [Api]  # DevicesController.GetByIdentifierQuery
+GET /devices/knowndevice/{email}/{identifier}  [Api]  # DevicesController.GetByEmailAndIdentifier
+POST /organizations/licenses/self-hosted  [Api]  # SelfHostedOrganizationLicensesController.CreateLicenseAsync
+POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]  # SelfHostedOrganizationSponsorshipsController.CreateSponsorship
+GET /settings/domains  [Api]  # SettingsController.GetDomains
+PUT /settings/domains  [Api]  # SettingsController.PutDomains
+POST /settings/domains  [Api]  # SettingsController.PostDomains
+GET /reports/member-access/{orgId}  [Api]  # ReportsController.GetMemberAccessReport
+POST /accounts/key-management/regenerate-keys  [Api]  # AccountsKeyManagementController.RegenerateKeysAsync
+POST /accounts/key-management/rotate-user-account-keys  [Api]  # AccountsKeyManagementController.PasswordChangeAndRotateUserAccountKeysAsync
+POST /accounts/key-management/rotate-user-keys  [Api]  # AccountsKeyManagementController.RotateUserKeysAsync
+POST /accounts/set-key-connector-key  [Api]  # AccountsKeyManagementController.PostSetKeyConnectorKeyAsync
+POST /accounts/convert-to-key-connector  [Api]  # AccountsKeyManagementController.PostConvertToKeyConnectorAsync
+POST /accounts/key-connector/enroll  [Api]  # AccountsKeyManagementController.PostEnrollToKeyConnectorAsync
+GET /accounts/key-connector/confirmation-details/{orgSsoIdentifier}  [Api]  # AccountsKeyManagementController.GetKeyConnectorConfirmationDetailsAsync
+GET /users/{id}/keys  [Api]  # UsersController.GetAccountKeysAsync
+POST /request-access/request-sm-access  [Api]  # RequestSMAccessController.RequestSMAccessFromAdmins
+POST /sends/access/{id}  [Api]  # SendsController.Access
+POST /sends/access  [Api]  # SendsController.AccessUsingAuth
+POST /sends/file/v2  [Api]  # SendsController.PostFile
+GET /ciphers/{id}  [Api]  # CiphersController.Get
+GET /ciphers/{id}/details  [Api]  # CiphersController.GetDetails
+GET /ciphers/{id}/full-details  [Api]  # CiphersController.GetFullDetails
+GET /ciphers  [Api]  # CiphersController.GetAll
+POST /ciphers  [Api]  # CiphersController.Post
+POST /ciphers/create  [Api]  # CiphersController.PostCreate
+PUT /ciphers/{id}  [Api]  # CiphersController.Put
+POST /ciphers/{id}  [Api]  # CiphersController.PostPut
+GET /ciphers/organization-details/assigned  [Api]  # CiphersController.GetAssignedOrganizationCiphers
+PUT /ciphers/{id}/partial  [Api]  # CiphersController.PutPartial
+POST /ciphers/{id}/partial  [Api]  # CiphersController.PostPartial
+PUT /ciphers/{id}/share  [Api]  # CiphersController.PutShare
+POST /ciphers/{id}/share  [Api]  # CiphersController.PostShare
+PUT /ciphers/{id}/collections  [Api]  # CiphersController.PutCollections
+POST /ciphers/{id}/collections  [Api]  # CiphersController.PostCollections
+PUT /ciphers/{id}/collections_v2  [Api]  # CiphersController.PutCollections_vNext
+POST /ciphers/{id}/collections_v2  [Api]  # CiphersController.PostCollections_vNext
+PUT /ciphers/{id}/archive  [Api]  # CiphersController.PutArchive
+PUT /ciphers/archive  [Api]  # CiphersController.PutArchiveMany
+DELETE /ciphers/{id}  [Api]  # CiphersController.Delete
+POST /ciphers/{id}/delete  [Api]  # CiphersController.PostDelete
+DELETE /ciphers/{id}/admin  [Api]  # CiphersController.DeleteAdmin
+POST /ciphers/{id}/delete-admin  [Api]  # CiphersController.PostDeleteAdmin
+DELETE /ciphers  [Api]  # CiphersController.DeleteMany
+POST /ciphers/delete  [Api]  # CiphersController.PostDeleteMany
+DELETE /ciphers/admin  [Api]  # CiphersController.DeleteManyAdmin
+POST /ciphers/delete-admin  [Api]  # CiphersController.PostDeleteManyAdmin
+PUT /ciphers/{id}/delete  [Api]  # CiphersController.PutDelete
+PUT /ciphers/{id}/delete-admin  [Api]  # CiphersController.PutDeleteAdmin
+PUT /ciphers/delete  [Api]  # CiphersController.PutDeleteMany
+PUT /ciphers/delete-admin  [Api]  # CiphersController.PutDeleteManyAdmin
+PUT /ciphers/{id}/unarchive  [Api]  # CiphersController.PutUnarchive
+PUT /ciphers/unarchive  [Api]  # CiphersController.PutUnarchiveMany
+PUT /ciphers/{id}/restore  [Api]  # CiphersController.PutRestore
+PUT /ciphers/{id}/restore-admin  [Api]  # CiphersController.PutRestoreAdmin
+PUT /ciphers/restore  [Api]  # CiphersController.PutRestoreMany
+PUT /ciphers/restore-admin  [Api]  # CiphersController.PutRestoreManyAdmin
+POST /ciphers/purge  [Api]  # CiphersController.PostPurge
+POST /ciphers/{id}/attachment/v2  [Api]  # CiphersController.PostAttachment
+GET /ciphers/{id}/attachment/{attachmentId}/renew  [Api]  # CiphersController.RenewFileUploadUrl
+POST /ciphers/{id}/attachment/{attachmentId}  [Api]  # CiphersController.PostFileForExistingAttachment
+POST /ciphers/{id}/attachment  [Api]  # CiphersController.PostAttachmentV1
+POST /ciphers/{id}/attachment-admin  [Api]  # CiphersController.PostAttachmentAdmin
+GET /sync  [Api]  # SyncController.Get
+POST /bitpay/ipn  [Billing]  # BitPayController.PostIpn
+POST /paypal/ipn  [Billing]  # PayPalController.PostIpn
+POST /stripe/recovery/events/process  [Billing]  # RecoveryController.ProcessEventsAsync
+POST /stripe/webhook  [Billing]  # StripeController.PostWebhook
+POST /accounts/trial/send-verification-email  [Identity]  # AccountsController.PostTrialInitiationSendVerificationEmailAsync
+POST /accounts/register/send-verification-email  [Identity]  # AccountsController.PostRegisterSendVerificationEmail
+POST /accounts/register/verification-email-clicked  [Identity]  # AccountsController.PostRegisterVerificationEmailClicked
+POST /accounts/register/finish  [Identity]  # AccountsController.PostRegisterFinish
+GET /sso/ExternalCallback  [Identity]  # SsoController.ExternalCallback
+
+# Api: [InjectUser] action filter (InjectUserAttribute.OnActionExecutionAsync -> IUserService.GetUserByPrincipalAsync) — included above for each decorated action
+# Api: policy saves -> SavePolicyCommand.ExecutePreUpsertSideEffectAsync -> TwoFactorAuthenticationPolicyEventHandler (IOnPolicyPreUpdateEvent) -> user lookups — included above
+
+# Identity (IdentityServer framework callbacks)
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]  # BaseRequestValidator.ValidateAsync: user lookup, 2FA (UserManager -> UserStore), failed-login updates
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+entry ProfileService.GetProfileDataAsync  [IdentityServer, Identity]  # IUserService.GetUserByPrincipalAsync
+entry ProfileService.IsActiveAsync  [IdentityServer, Identity]
+entry DynamicClientStore.FindClientByIdAsync  [IdentityServer, Identity]  # UserClientProvider.GetAsync -> IUserRepository.GetByIdAsync (user API key clients)
+
+# SeederApi (scenes and queries load/create users)
+POST /seed  [SeederApi]  # SeedController -> ISceneExecutor -> IScene.SeedAsync (SingleUserScene, User*Scene -> IUserRepository)
+POST /query  [SeederApi]  # QueryController -> IQueryExecutor -> UserEmailVerificationQuery (IUserRepository.GetByEmailAsync)
+
+# SeederUtility CLI: recipes bulk-insert users through the EF User model (new column) via BulkCommitter
+entry OrganizationCommand.Execute  [CLI, SeederUtility]
+entry IndividualCommand.Execute  [CLI, SeederUtility]
+entry PresetCommand.Execute  [CLI, SeederUtility]
+
+# Not listed: ValidateUsersJob (Quartz job); dead code with no callers (RegisterUserCommand.RegisterUser, MasterPasswordService.Save*, UserService.AdminResetPasswordAsync);
+# sprocs that only join UserView on Id/Email (OrganizationUser_*, PolicyDetails_*, ...) don't change shape.

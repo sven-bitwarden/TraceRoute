@@ -1,0 +1,8 @@
+# confidence: high — one changed C# file (Seeder CipherAttachmentScene, private SaveAsync split into Azure/store paths); scenes are only reached through SeederApi's SeedController via the keyed IScene lookup in SceneExecutor
+# Changed members: CipherAttachmentScene.SaveAsync (now dispatches on FileUploadType), new private SaveToStoreAsync, SaveToAzureAsync, SaveMetadataAsync
+# README change adds nothing.
+
+# SeederApi: SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene "CipherAttachmentScene" (registered by AddScenes scanning) -> CipherAttachmentScene.SeedAsync -> SaveAsync
+POST /seed  [SeederApi]
+
+# Not listed: no SeederUtility (CLI) code names CipherAttachmentScene; scenes are only resolved through SceneExecutor.

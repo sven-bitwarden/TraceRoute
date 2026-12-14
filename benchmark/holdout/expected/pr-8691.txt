@@ -1,0 +1,8 @@
+# confidence: high — changes are confined to the Seeder library (SingleProviderScene.SeedAsync and a new guard extension it alone calls); scenes are only run by SeederApi's POST /seed via keyed IScene resolution
+# Changed members: SingleProviderScene.SeedAsync (dedupe plans/org links, reject already-linked orgs),
+#   SeederRepositoryGuardExtensions.ThrowIfOrganizationsLinkedToProviderAsync (new, called only from SingleProviderScene.SeedAsync)
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene ("SingleProviderScene", registered by AddScenes scanning) -> IScene.SeedAsync -> SingleProviderScene.SeedAsync
+POST /seed  [SeederApi]
+
+# Not listed: SeederUtility does not run scenes; DELETE /seed* and POST /query do not run scenes' SeedAsync.

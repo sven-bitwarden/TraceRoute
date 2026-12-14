@@ -1,0 +1,13 @@
+# confidence: high — three changed production members, each with a small closed fan-out: the Api AccountsController.GetSubscriptionAsync action, the SubscriptionResponseModel ctors it alone builds, and UpcomingInvoiceHandler's premium path (Stripe webhook / recovery)
+# Changed members: Api Billing AccountsController.GetSubscriptionAsync (flag check removed; ctor drops IFeatureService use only);
+#   SubscriptionResponseModel ctors (User, SubscriptionInfo, UserLicense) and (User, SubscriptionInfo?, UserLicense, ClaimsPrincipal?) (parameter removed, discount always evaluated), ShouldIncludeMilestone2Discount -> ShouldIncludeDiscount (private);
+#   UpcomingInvoiceHandler.HandlePremiumUsersUpcomingInvoiceAsync (private; always calls AlignPremiumUsersSubscriptionConcernsAsync)
+
+# AccountsController.GetSubscriptionAsync (body changed) -> new SubscriptionResponseModel(user, subscriptionInfo, license, claimsPrincipal); the only builder of the changed ctors
+GET /accounts/subscription  [Api]
+
+# UpcomingInvoiceHandler.HandleAsync -> HandlePremiumUsersUpcomingInvoiceAsync; IUpcomingInvoiceHandler is called only by StripeEventProcessor.ProcessEventAsync
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]
+
+# Not listed: the 3-arg SubscriptionResponseModel ctor has no production callers (dead code); AccountsController's ctor change only drops a dependency.

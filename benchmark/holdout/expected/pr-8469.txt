@@ -1,0 +1,17 @@
+# confidence: medium — all changed code runs only inside SendControlsSyncPolicyEvent's post-upsert side effect, which SavePolicyCommand dispatches by the request's policy type; only the two policy PUT actions take the type from the request. Excluding SavePolicyCommand's fixed-type callers (SSO config, domain verification) is a precision call
+# Changed members: SendControlsSyncPolicyEvent.UpdateSendsByPolicyAsync (private; new toEnable/toDisable logic) + new private UpdateAndLogSendsAsync <- ExecutePostUpsertSideEffectAsync;
+#   IEventService.LogSendEventsAsync (new; EventService + NoopEventService; only caller is UpdateAndLogSendsAsync);
+#   EventType.Send_PolicyDisabled / Send_PolicyEnabled (new values; named only in SendControlsSyncPolicyEvent);
+#   EF SendRepository.GetIdsByOrganizationIdAsync (only Accepted/Confirmed members); SQL Send_ReadIdsByOrganizationId (Dapper SendRepository.GetIdsByOrganizationIdAsync);
+#   the only caller of ISendRepository.GetIdsByOrganizationIdAsync is SendControlsSyncPolicyEvent.UpdateSendsByPolicyAsync
+# SendControlsSyncPolicyEvent ctor only gained IEventService (DI only). The Migrator script mirrors the src/Sql change.
+
+# Api: PoliciesController.Put -> ISavePolicyCommand.SaveAsync -> ExecutePostUpsertSideEffectAsync -> IPolicyEventHandlerFactory.GetHandler<IOnPolicyPostUpdateEvent>(type)
+#   -> SendControlsSyncPolicyEvent.ExecutePostUpsertSideEffectAsync (type = SendControls, behind FeatureFlagKeys.SendControlsExistingSends)
+#   -> UpdateSendsByPolicyAsync -> ISendRepository.GetIdsByOrganizationIdAsync (also # via SQL Send_ReadIdsByOrganizationId), UpdateAndLogSendsAsync -> IEventService.LogSendEventsAsync
+PUT /organizations/{orgId}/policies/{type}  [Api]
+# Api public: Public PoliciesController.Put -> ISavePolicyCommand.SaveAsync -> (same)
+PUT /public/policies/{type}  [Api]
+
+# Not listed: SsoConfigService.SaveAsync (SingleOrg/ResetPassword/RequireSso) and VerifyOrganizationDomainCommand (SingleOrg) also call
+# ISavePolicyCommand.SaveAsync, but with fixed policy types, so the SendControls handler never runs for them.

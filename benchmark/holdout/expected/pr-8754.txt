@@ -1,0 +1,8 @@
+# confidence: high — only SingleUserScene changed (new request flag, new result field, SeedAsync enrolls email 2FA); scenes are only run by SeederApi's SceneExecutor, resolved as keyed IScene by name from POST /seed
+# Changed members: SingleUserScene.SeedAsync (email 2FA enrollment branch), SingleUserScene.Request.EnrollInEmail2Fa (new, deserialized request property),
+#   SingleUserSceneResult.TwoFactorRecoveryCode (new, serialized result property). README change is docs only.
+
+# SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene (registered by AddScenes scanning) .SeedAsync -> SingleUserScene.SeedAsync
+POST /seed  [SeederApi]
+
+# Not listed: SeederUtility (CLI) does not run scenes; the other SeedController actions only destroy seeded data.

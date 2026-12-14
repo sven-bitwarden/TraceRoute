@@ -1,0 +1,5 @@
+# confidence: high — the PR only adds IOrganizationUserValidationService/OrganizationUserValidationService, the CannotManageTargetUser error and the service's DI registration; nothing in production code calls the new service yet (git grep: only its registration), so it is dead code
+# Changed members: OrganizationUserValidationService.CanManage (new), CannotManageTargetUser (new record), IOrganizationUserValidationService (new);
+#   AddOrganizationUserCommands: new TryAddScoped<IOrganizationUserValidationService, OrganizationUserValidationService>
+
+# Nothing reached: the new service has no callers (tests only), and a registration added for a new service reaches only the code that calls it (DI-registration rule), so no startup entries either.

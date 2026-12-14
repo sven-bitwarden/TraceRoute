@@ -1,0 +1,11 @@
+# confidence: high — removes the obsolete Bit.Core.Services.IFeatureService, its DelegatingFeatureService shim and registration, the legacy Bit.Core.Utilities.RequireFeatureAttribute, and two obsolete overloads; at <sha>^ nothing outside the removed code bound to any of them, so nothing reachable changes
+# Changed members (all removed): Bit.Core.Services.IFeatureService, DelegatingFeatureService, Bit.Core.Utilities.RequireFeatureAttribute,
+#   Organization.UpdateFromLicense(OrganizationLicense, Bit.Core.Services.IFeatureService), CollectionTerminology.Plural(Bit.Core.Services.IFeatureService),
+#   the TryAddScoped<Bit.Core.Services.IFeatureService, DelegatingFeatureService> in AddServerSdkCompatibility (SharedWeb) and the
+#   TryAddSingleton<Bit.Core.Services.IFeatureService, NoopFeatureService> in SeederUtility; NoopFeatureService drops the legacy interface (members unchanged).
+# Directory.Build.props only drops BWA0002 from WarningsNotAsErrors (which warnings fail the build): reaches nothing.
+
+# Dead code at <sha>^: no production code referenced the legacy IFeatureService type (OrganizationService, the only Bit.Core.Services-namespace
+# user of the name, fully qualifies the SDK interface), so nothing resolved the removed registrations; every [RequireFeature] usage
+# (ReportsController, SecretVersionsController) and every .RequireFeature(...) endpoint-group call binds to the SDK attribute/extension
+# (the files compile unchanged at <sha>); no caller passed a legacy IFeatureService to the removed overloads.

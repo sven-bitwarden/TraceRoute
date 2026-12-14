@@ -1,0 +1,44 @@
+# confidence: medium — Fido2.AspNet 3.0.1 -> 4.0.1: Core.csproj package version (every executable that includes Core: startup entries) and executables' lock files resolve new versions; code changes in the WebAuthn 2FA/login commands, WebAuthnTokenProvider and TwoFactorProvider.WebAuthnData (static ctor) traced to their routes and grant validators
+# Changed members: WebAuthnTokenProvider.GenerateAsync/ValidateAsync (Identity token provider, called through UserManager two-factor APIs);
+#   TwoFactorProvider.WebAuthnData static ctor (new; runs wherever WebAuthnData is first used);
+#   CompleteTwoFactorWebAuthnRegistrationCommand.CompleteTwoFactorWebAuthnRegistrationAsync, StartTwoFactorWebAuthnRegistrationCommand.StartTwoFactorWebAuthnRegistrationAsync;
+#   AssertWebAuthnLoginCredentialCommand, CreateWebAuthnLoginCredentialCommand, GetWebAuthnLoginCredentialAssertionOptionsCommand, GetWebAuthnLoginCredentialCreateOptionsCommand;
+#   Core.csproj Fido2.AspNet version; packages.lock.json of each executable (Fido2/NSec/libsodium etc. resolve to new versions); test-only lock files and IntegrationTestCommon ignored
+
+# Api: TwoFactorController WebAuthn 2FA (Start/Complete commands; TwoFactorWebAuthn*ResponseModel -> TwoFactorWebAuthnDetails -> new WebAuthnData -> static ctor)
+POST /two-factor/get-webauthn  [Api]  # TwoFactorWebAuthnResponseModel -> TwoFactorWebAuthnDetails
+POST /two-factor/get-webauthn-challenge  [Api]  # IStartTwoFactorWebAuthnRegistrationCommand
+PUT /two-factor/webauthn  [Api]  # ICompleteTwoFactorWebAuthnRegistrationCommand, TwoFactorWebAuthnUpdateResponseModel
+POST /two-factor/webauthn  [Api]  # delegates to PutWebAuthn
+DELETE /two-factor/webauthn  [Api]  # TwoFactorWebAuthnDeleteResponseModel -> TwoFactorWebAuthnDetails
+
+# Api: WebAuthnController (passkey login credentials)
+POST /webauthn/attestation-options  [Api]  # IGetWebAuthnLoginCredentialCreateOptionsCommand
+POST /webauthn/assertion-options  [Api]  # IGetWebAuthnLoginCredentialAssertionOptionsCommand
+POST /webauthn  [Api]  # ICreateWebAuthnLoginCredentialCommand
+PUT /webauthn  [Api]  # UpdateCredential -> IAssertWebAuthnLoginCredentialCommand
+
+# Identity
+GET /accounts/webauthn/assertion-options  [Identity]  # AccountsController.GetWebAuthnLoginAssertionOptions -> IGetWebAuthnLoginCredentialAssertionOptionsCommand
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]  # IAssertWebAuthnLoginCredentialCommand; also 2FA below
+# Two-factor login: BaseRequestValidator / TwoFactorAuthenticationValidator -> UserManager.Generate/VerifyTwoFactorTokenAsync(WebAuthn) -> WebAuthnTokenProvider (+ LoadKeys -> WebAuthnData)
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+
+# Package version change: Core.csproj (Fido2.AspNet) is included by every executable below, and each one's own lock file resolves Fido2 4.0.1
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+entry Startup.ConfigureServices  [startup, Notifications]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, SeederApi]
+entry Program.Main  [startup, MsSqlMigratorUtility]
+entry Program.Main  [startup, SeederUtility]
+entry Program.Main  [startup, Setup]
+
+# Not listed: Icons (does not include Core; its lock file is unchanged); AppHost (Aspire); perf/MicroBenchmarks (benchmark executable, no e2e surface);
+# the Seeder/Migrator/*Migrations/SqlServerEFScaffold lock files are libraries' (reach nothing by themselves).

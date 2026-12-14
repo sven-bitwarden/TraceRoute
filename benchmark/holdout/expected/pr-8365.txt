@@ -1,0 +1,10 @@
+# confidence: high — new HEC verification is called only from OrganizationIntegrationController create/update; CreateOrganizationIntegrationCommand (now logs an event) is only called from the same create action; new EventType value and new IEventService method are named only by that code
+# Changed members: OrganizationIntegrationController.CreateAsync / UpdateAsync / VerifyHecAsync (new private), CreateOrganizationIntegrationCommand.CreateAsync (logs event),
+#   IEventService/EventService/NoopEventService.LogOrganizationIntegrationEventAsync (new), EventType.OrganizationIntegration_Created (new value),
+#   IHecIntegrationVerificationService/HecIntegrationVerificationService (new), AddEventIntegrationsCommandsQueries: new named HttpClient + registration for the new service (reaches only the new code)
+# Not listed: controller/command ctor changes only add dependencies.
+
+# OrganizationIntegrationController.CreateAsync -> VerifyHecAsync -> IHecIntegrationVerificationService.VerifyAsync; -> ICreateOrganizationIntegrationCommand.CreateAsync -> IEventService.LogOrganizationIntegrationEventAsync
+POST /organizations/{organizationId:guid}/integrations  [Api]
+# OrganizationIntegrationController.UpdateAsync (ModelState check, VerifyHecAsync)
+PUT /organizations/{organizationId:guid}/integrations/{integrationId:guid}  [Api]

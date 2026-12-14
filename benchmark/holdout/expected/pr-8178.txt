@@ -1,0 +1,26 @@
+# confidence: high — Seeder-only change; SingleUserScene and DestroySceneCommand reach SeederApi's seed routes, the recipe pipeline (RecipeOrchestrator, steps, SeederDependencies, SeederServiceScope) is only driven by the three SeederUtility CLI commands
+# Changed members: SingleUserScene.SeedAsync (+ SingleUserSceneResult new properties), SelfHostLicenseService.WriteLicenseAsync (+ new WriteLicenseCoreAsync, Failed, LicenseWriteOutcome),
+#   SeederLicenseSigner / ISeederLicenseSigner (new), GenerateSelfHostUserLicenseStep.ExecuteAsync, CreateSsoConfigStep.ExecuteAsync (uses new SeederContextExtensions.GetLogger),
+#   RecipeBuilderExtensions.CreateIndividualUser (step factory resolves the signer and logger), RecipeOrchestrator.ExecuteAsync (x3: registers logging / signer),
+#   SeederDependencies (record gains LicenseSigner, LoggerFactory), SeederServiceScope ctor (resolves the signer and logger factory) and ToDependencies,
+#   DestroySceneCommand.DestroyAsync (+ new DeleteSeededUserLicenseFiles), registrations of ISeederLicenseSigner in AddSeederApiServices and SeederUtility's ServiceCollectionExtension
+# Docs (.md) changes add nothing.
+
+# SeederApi: SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene "SingleUserScene" (AddScenes scanning) -> SingleUserScene.SeedAsync -> SelfHostLicenseService.WriteLicenseAsync -> ISeederLicenseSigner.CreateUserTokenAsync
+POST /seed  [SeederApi]
+
+# SeederApi: DestroySceneCommand.DestroyAsync (body changed: deletes seeded users' license files)
+DELETE /seed/{playId}  [SeederApi]
+# SeedController.DeleteBatchAsync / DeleteAllAsync -> IDestroyBatchScenesCommand.DestroyAsync -> IDestroySceneCommand.DestroyAsync
+DELETE /seed/batch  [SeederApi]
+DELETE /seed  [SeederApi]
+
+# SeederUtility CLI: commands -> SeederServiceFactory.Create (SeederServiceScope ctor) / ToDependencies -> IndividualUserRecipe / OrganizationRecipe -> RecipeOrchestrator.ExecuteAsync
+#   -> steps (GenerateSelfHostUserLicenseStep via CreateIndividualUser, CreateSsoConfigStep)
+entry IndividualCommand.ExecuteAsync  [CLI, SeederUtility]
+entry OrganizationCommand.ExecuteAsync  [CLI, SeederUtility]
+entry PresetCommand.ExecuteAsync  [CLI, SeederUtility]
+
+# Not listed: the DeleteOldPlayDataJob Quartz job also calls IDestroyBatchScenesCommand (Quartz rule). The ISeederLicenseSigner registrations are of a new
+# service whose callers (SingleUserScene, GenerateSelfHostUserLicenseStep via SeederServiceScope) are listed above, so no startup entries.
+# DestroySceneCommand ctor and the step/scene primary ctors only add injected dependencies (reach nothing by themselves).

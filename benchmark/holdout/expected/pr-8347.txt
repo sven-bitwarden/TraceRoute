@@ -1,0 +1,31 @@
+# confidence: high — InviteOrganizationUsersCommand (Public API + SCIM invite), the bulk-create sproc and EF CreateManyAsync(CreateOrganizationUser) are only reached from those two invite routes; EF CollectionRepository.GetManyByOrganizationIdWithAccessAsync is called by the public collections list and by BulkCollectionAuthorizationHandler's orphaned-collection check, which every non-Create BulkCollectionOperations authorization can hit
+# Changed members: InviteOrganizationUsersCommand.InviteOrganizationUsersAsync + new private HasValidCollectionAndGroupAccessAsync; new InvalidCollectionOrGroupAccessError;
+#   EF OrganizationUserRepository.CreateManyAsync(IEnumerable<CreateOrganizationUser>); EF CollectionRepository.GetManyByOrganizationIdWithAccessAsync;
+#   SQL OrganizationUser_CreateManyWithCollectionsAndGroups (Dapper OrganizationUserRepository.CreateManyAsync(IEnumerable<CreateOrganizationUser>))
+
+# IInviteOrganizationUsersCommand.InviteImportedOrganizationUsersAsync / InviteScimOrganizationUserAsync -> InviteOrganizationUsersAsync
+#   -> HasValidCollectionAndGroupAccessAsync, IOrganizationUserRepository.CreateManyAsync(CreateOrganizationUser) (EF changed; Dapper via SQL)
+POST /public/members  [Api]
+POST /v2/{organizationId}/users  [Scim]  # UsersController.Post -> IPostUserCommand.PostUserAsync -> InviteScimOrganizationUserAsync_vNext
+
+# ICollectionRepository.GetManyByOrganizationIdWithAccessAsync (EF) directly
+GET /public/collections  [Api]
+
+# ICollectionRepository.GetManyByOrganizationIdWithAccessAsync via BulkCollectionAuthorizationHandler.CanManageCollectionsAsync (framework callback:
+#   IAuthorizationService.AuthorizeAsync with any BulkCollectionOperations requirement except Create)
+GET /organizations/{orgId}/collections/{id}  [Api]  # Read
+GET /organizations/{orgId}/collections/{id}/details  [Api]  # ReadWithAccess
+GET /organizations/{orgId}/collections/{id}/users  [Api]  # ReadAccess
+POST /organizations/{orgId}/collections  [Api]  # ReadWithAccess on the created collection
+PUT /organizations/{orgId}/collections/{id}  [Api]  # Update, ReadWithAccess
+POST /organizations/{orgId}/collections/bulk-access  [Api]  # ModifyUserAccess, ModifyGroupAccess
+DELETE /organizations/{orgId}/collections/{id}  [Api]  # Delete
+DELETE /organizations/{orgId}/collections  [Api]  # Delete (DeleteMany)
+POST /organizations/{orgId}/groups  [Api]  # ModifyGroupAccess
+PUT /organizations/{orgId}/groups/{id}  [Api]  # ModifyGroupAccess
+POST /organizations/{orgId}/users/invite  [Api]  # ModifyUserAccess
+PUT /organizations/{orgId}/users/{id}  [Api]  # GetAuthorizedCollectionsToSaveAsync: ModifyUserAccess
+POST /ciphers/import-organization  [Api]  # CheckOrgImportPermissionAsync: ImportCiphers
+
+# Not listed: InviteOrganizationUsersCommand ctor only adds injected repositories; other CreateManyAsync callers
+# (CreateStagedOrganizationUsersCommand, OrganizationService) use the IEnumerable<OrganizationUser> overload.

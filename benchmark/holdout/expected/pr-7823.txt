@@ -1,0 +1,9 @@
+# confidence: high — one changed file, SecretVersionsController (no class-level [Route]); every one of its five actions had its body changed (service-account/organization bypass removed, access-count check, restore editor ids)
+# Changed members: SecretVersionsController.GetVersionsBySecretIdAsync, GetByIdAsync, GetManyByIdsAsync, RestoreVersionAsync, BulkDeleteAsync
+
+# SecretVersionsController actions (bodies changed directly)
+GET /secrets/{secretId}/versions  [Api]
+GET /secret-versions/{id}  [Api]
+POST /secret-versions/get-by-ids  [Api]
+PUT /secrets/{secretId}/versions/restore  [Api]
+POST /secret-versions/delete  [Api]

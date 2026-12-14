@@ -1,0 +1,13 @@
+# confidence: high — request-model validation changes; every model embedding KdfRequestModel / MasterPassword*DataRequestModel and every caller of the changed validator/command enumerated with git grep
+# Changed members: PasswordRequestModel.Validate (new KDF/salt checks), MasterPasswordAuthenticationDataRequestModel.HasSameKdfConfiguration (new, called only from PasswordRequestModel.Validate),
+#   KdfRequestModel (no longer IValidatableObject: Validate removed), KdfSettingsValidator.ValidateAuthenticationAndUnlockData (message), ChangeKdfCommand.ChangeKdfAsync (message)
+
+# PasswordRequestModel bound (model binding/validation); PostKdf also -> IChangeKdfCommand.ChangeKdfAsync
+POST /accounts/password  [Api]
+POST /accounts/kdf  [Api]
+
+# KdfRequestModel (nested in MasterPasswordAuthenticationDataRequestModel / MasterPasswordUnlockDataRequestModel) bound; these models' Validate also call KdfSettingsValidator.ValidateAuthenticationAndUnlockData
+POST /accounts/set-password  [Api]  # SetInitialPasswordRequestModel
+POST /accounts/register/finish  [Identity]  # RegisterFinishRequestModel
+# KdfRequestModel via RotateUserKeysRequestModel.UnlockMethodData (UnlockMethodRequestModel.MasterPasswordUnlockData)
+POST /accounts/key-management/rotate-user-keys  [Api]

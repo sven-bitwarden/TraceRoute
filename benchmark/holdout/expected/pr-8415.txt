@@ -1,0 +1,27 @@
+# confidence: medium — the bulk route is certain; the rest come from the private ValidateChangeInCollectionsAsync, whose body changed (new optional param, `??=` lookup) but behaves the same for its other callers (param null); listed because their requests execute the changed lines
+# Changed members: CiphersController.PostBulkCollections (passes RemoveCollections), ICipherService/CipherService.ValidateBulkCollectionAssignmentAsync (new param, default-collection checks),
+#   CipherService.ValidateChangeInCollectionsAsync (private; new optional newCollectionsContainDefault param) called from SaveDetailsAsync (update branch), ShareAsync, SaveCollectionsAsync, ValidateBulkCollectionAssignmentAsync
+
+# CiphersController.PostBulkCollections -> ICipherService.ValidateBulkCollectionAssignmentAsync -> ValidateChangeInCollectionsAsync
+POST /ciphers/bulk-collections  [Api]
+
+# ICipherService.SaveDetailsAsync -> ValidateChangeInCollectionsAsync (existing-cipher branch)
+PUT /ciphers/{id}  [Api]
+POST /ciphers/{id}  [Api]  # PostPut delegates to Put
+# Post / PostCreate also call SaveDetailsAsync, but with a new cipher (create branch); static call path only
+POST /ciphers  [Api]
+POST /ciphers/create  [Api]
+
+# ICipherService.ShareAsync -> ValidateChangeInCollectionsAsync
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]  # PostShare delegates to PutShare
+
+# ICipherService.SaveCollectionsAsync -> ValidateChangeInCollectionsAsync
+PUT /ciphers/{id}/collections  [Api]
+POST /ciphers/{id}/collections  [Api]  # delegates to PutCollections
+PUT /ciphers/{id}/collections_v2  [Api]
+POST /ciphers/{id}/collections_v2  [Api]  # delegates to PutCollections_vNext
+PUT /ciphers/{id}/collections-admin  [Api]
+POST /ciphers/{id}/collections-admin  [Api]  # delegates to PutCollectionsAdmin
+
+# Not listed: ShareManyAsync (PUT /ciphers/share) does not call ValidateChangeInCollectionsAsync; PostAdmin/PutAdmin use SaveAsync, not SaveDetailsAsync.

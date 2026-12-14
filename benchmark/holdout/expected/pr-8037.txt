@@ -1,0 +1,13 @@
+# confidence: high — the registration-start path is closed: request model bound by two Identity actions (one via the derived TrialSendVerificationEmailRequestModel), command and mail method each with a single caller
+# Changed members: RegisterSendVerificationEmailRequestModel.SealedOpenOrgInviteData (new, [MaxLength] validated);
+#   ISendVerificationEmailForRegistrationCommand.Run / SendVerificationEmailForRegistrationCommand.Run (new parameter, forwarded);
+#   IMailService/HandlebarsMailService/NoopMailService.SendRegistrationVerificationEmailAsync (new parameter); RegisterVerifyEmail.Url + SealedOpenOrgInviteData (mail model);
+#   Identity AccountsController.PostRegisterSendVerificationEmail (passes the new field)
+
+# Identity AccountsController.PostRegisterSendVerificationEmail (body changed, binds the changed model) -> ISendVerificationEmailForRegistrationCommand.Run -> IMailService.SendRegistrationVerificationEmailAsync -> RegisterVerifyEmail
+POST /accounts/register/send-verification-email  [Identity]
+
+# via model binding only: TrialSendVerificationEmailRequestModel derives from RegisterSendVerificationEmailRequestModel (new validated property)
+POST /accounts/trial/send-verification-email  [Identity]
+
+# Not listed: TrialInitiationVerifyEmail derives from RegisterVerifyEmail but hides Url with its own (`new`), so the changed Url doesn't run for trial emails.

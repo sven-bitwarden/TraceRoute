@@ -1,0 +1,17 @@
+# confidence: medium — one changed member (Seeder OrganizationExtensions.CreateOrganizationUserWithKey, plus two new private helpers it calls); only dev/test tooling reaches it: SeederApi's scene endpoint and the SeederUtility CLI; host naming for these util tools is the uncertain part
+# Changed members: OrganizationExtensions.CreateOrganizationUserWithKey (util/Seeder/Factories/OrganizationSeeder.cs; now builds through OrganizationUser.Create* factories),
+#   new private OrganizationExtensions.CreateConfirmed / CreateRevoked (called only from CreateOrganizationUserWithKey)
+# OrganizationUserScene.cs: doc comment only. regression.md: docs only.
+
+# SeederApi: SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene (AddScenes scans the Seeder assembly)
+#   -> OrganizationUserScene.SeedAsync / SingleOrganizationScene.SeedAsync -> CreateOrganizationUserWithKey
+POST /seed  [SeederApi]
+
+# SeederUtility CLI: OrganizationRecipe/IndividualUserRecipe (preset overload) -> RecipeOrchestrator.ExecuteAsync
+#   -> PresetLoader.RegisterRecipe / RecipeOrchestrator.RegisterRecipe -> RecipeBuilder.AddOwner / UseRoster / AddUsers
+#   -> CreateOwnerStep / CreateRosterStep / CreateUsersStep.Execute -> CreateOrganizationUserWithKey
+entry PresetCommand.ExecuteAsync  [CLI, SeederUtility]
+entry OrganizationCommand.ExecuteAsync  [CLI, SeederUtility]
+
+# Not listed: OrganizationWithUsersRecipe calls it too but has no production callers (tests only).
+# IndividualCommand uses IndividualUserRecipe.SeedAsync(IndividualUserOptions), whose recipe adds no owner/users/roster steps.

@@ -1,0 +1,32 @@
+# confidence: medium — the Icons change-password part is narrow, but SsrfProtectionHandler (shared library; DNS lookup now GetHostAddressesAsync with cancellation) runs on every request of every SSRF-protected named HttpClient: Icons (2), Admin (1), Slack, Teams, Webhook, Datadog. The hosted-service host names and the Admin conventional route's verb are judgment calls
+# Changed members: ChangePasswordUriController.Get (cache key, Cache-Control per result) + new private SetCacheControl;
+#   IChangePasswordUriService/ChangePasswordUriService.GetChangePasswordUri (returns ChangePasswordUriResult; https probes; transient-status handling), private HasReliableHttpStatusCode / GetWellKnownChangePasswordUrl, new ThrowIfTransient;
+#   new ChangePasswordUriResult / ChangePasswordUriResultType (only used by the above);
+#   Icons Startup.Configure (inline app.Use middleware skips Cache-Control for /change-password-uri);
+#   SsrfProtectionHandler.ValidateAndSendAsync -> ResolveHostAsync (private static; called from SendAsync, the DelegatingHandler callback of every AddSsrfProtection client)
+# ChangePasswordUriService ctor only adds ILogger (DI only).
+
+# Icons: ChangePasswordUriController.Get -> IChangePasswordUriService.GetChangePasswordUri ("ChangePasswordUri" client -> SsrfProtectionHandler)
+GET /change-password-uri  [Icons]
+
+# Icons: inline middleware in Startup.Configure (Cache-Control for every request)
+entry Startup.Configure  [startup, Icons]
+
+# Icons: IconsController.Get -> IIconFetchingService.GetIconAsync -> DomainIcons/IconHttpRequest ("Icons" client) -> SsrfProtectionHandler.SendAsync
+GET /{hostname}/icon.png  [Icons]
+
+# Admin: HomeController.GetLatestVersion (conventional route, no verb attribute) -> HomeControllerExternal client -> SsrfProtectionHandler
+GET /Home/GetLatestVersion  [Admin]
+
+# Api: Slack OAuth -> ISlackService.ObtainTokenViaOAuth ("SlackServiceHttpClient") -> SsrfProtectionHandler
+GET /organizations/integrations/slack/create  [Api]
+# Api: Teams OAuth -> ITeamsService.ObtainTokenViaOAuth / GetJoinedTeamsAsync ("TeamsServiceHttpClient") -> SsrfProtectionHandler
+GET /organizations/integrations/teams/create  [Api]
+
+# Event integrations: IIntegrationHandler<T>.HandleAsync -> SlackIntegrationHandler (ISlackService.SendSlackMessageByChannelIdAsync etc.), WebhookIntegrationHandler (webhook + HEC), DatadogIntegrationHandler
+#   -> their SSRF-protected named clients -> SsrfProtectionHandler. Listener hosted services: Azure Service Bus (EventsProcessor, AddAzureServiceBusListeners) and RabbitMQ (Events, AddRabbitMqListeners); classes declared in Core
+entry AzureServiceBusIntegrationListenerService.ExecuteAsync  [hosted service, EventsProcessor]
+entry RabbitMqIntegrationListenerService.ExecuteAsync  [hosted service, Events]
+
+# Not listed: Slack/Teams redirect actions only build a URL (no HTTP call); Teams bot endpoint (integrations/teams/incoming) and TeamsIntegrationHandler use the
+# Bot Framework ConnectorClient, not the SSRF-protected client; HomeController.GetInstalledWebVersion uses the default client.

@@ -1,0 +1,20 @@
+# confidence: high — Seeder-only change (util/Seeder); Seeder runs only from SeederApi (scenes via POST /seed) and the SeederUtility CLI (recipes/presets); no product host references it
+# Changed members: CardCipherSeeder/IdentityCipherSeeder/LoginCipherSeeder/SecureNoteCipherSeeder/SshKeyCipherSeeder.Create (set Reprompt);
+#   CipherComposer.Compose/ComposeLogin/ComposeCard/ComposeIdentity/ComposeSecureNote/ComposeSshKey (reprompt param);
+#   SeedPresetCiphers/SeedPresetPersonalCiphers.RepromptEveryNthCipher (preset JSON model); PresetLoader (passes it on);
+#   RecipeBuilderExtensions.AddCiphers/AddPersonalCiphers; GenerateCiphersStep/GeneratePersonalCiphersStep (ctor param + Execute);
+#   BulkCommitter.Commit -> new BulkInsertCiphers/CipherBulkRow; UserCardCipherScene/UserIdentityCipherScene/UserSecureNoteCipherScene (Request.Reprompt, SeedAsync);
+#   preset fixture qa/families-basic.json (embedded preset data); schema/docs files (no code)
+
+# SeederApi: SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene (AddScenes scans every scene) ->
+#   User{Card,Identity,SecureNote}CipherScene.SeedAsync (changed; request models bound from JSON) and
+#   User{Login,SshKey}CipherScene.SeedAsync -> *CipherSeeder.Create (changed)
+POST /seed  [SeederApi]
+
+# SeederUtility CLI: recipes -> RecipeOrchestrator -> AddCiphers/AddPersonalCiphers/PresetLoader -> Generate*CiphersStep -> CipherComposer -> *CipherSeeder.Create;
+#   every recipe run commits through BulkCommitter.Commit -> BulkInsertCiphers
+entry OrganizationCommand.Execute  [CLI, SeederUtility]  # OrganizationRecipe.Seed(options) -> AddCiphers
+entry IndividualCommand.Execute  [CLI, SeederUtility]  # IndividualUserRecipe.Seed(options) -> AddPersonalCiphers(75)
+entry PresetCommand.Execute  [CLI, SeederUtility]  # recipe.Seed(presetName) -> PresetLoader (RepromptEveryNthCipher from preset JSON)
+
+# Not listed: SeederApi's /query and delete routes run no scene SeedAsync and no recipe; test projects (Api.IntegrationTest etc.) don't count.

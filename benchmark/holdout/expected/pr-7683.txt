@@ -1,0 +1,9 @@
+# confidence: high — new endpoint only: a new action with a new request/response model, a new query and a new static validator that only the new query uses; the controller ctor change only adds a dependency
+# Changed members: OrganizationInviteLinksController.ValidateEmailDomain (new, ~/ route override); OrganizationInviteLinkValidateEmailDomainRequestModel / ResponseModel (new);
+#   IValidateOrganizationInviteLinkEmailDomainQuery / ValidateOrganizationInviteLinkEmailDomainQuery.ValidateAsync (new); InviteLinkDomainValidator.IsEmailDomainAllowed (new; only caller is the query);
+#   OrganizationServiceCollectionExtensions: registration of the new query (reaches only its new caller, listed below)
+
+# Api: new anonymous action -> IValidateOrganizationInviteLinkEmailDomainQuery.ValidateAsync -> InviteLinkDomainValidator.IsEmailDomainAllowed
+POST /organizations/invite-link/validate-email-domain  [Api]
+
+# Not listed: the controller's other actions (constructor only gained an injected dependency).

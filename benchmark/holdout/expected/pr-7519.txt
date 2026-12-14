@@ -1,0 +1,19 @@
+# confidence: high — flag removal: the three vNext actions lose [RequireFeature], the legacy GET /accounts/subscription is rewritten (self-hosted only) with a slimmed SubscriptionResponseModel, two legacy routes are deleted, and the FeatureFlagKeys constant goes
+# Changed members: AccountsController.GetSubscriptionAsync (now [SelfHosted(SelfHostedOnly)], returns new SubscriptionResponseModel(user));
+#   AccountsController.PostStorageAsync / PostReinstateAsync (deleted with their routes POST /accounts/storage, POST /accounts/reinstate-premium: not listed, nothing serves them at this commit);
+#   AccountBillingVNextController.GetSubscriptionAsync / ReinstateSubscriptionAsync / UpdateSubscriptionStorageAsync ([RequireFeature(PM29594_UpdateIndividualSubscriptionPage)] removed);
+#   SubscriptionResponseModel (ctors and properties removed); FeatureFlagKeys.PM29594_UpdateIndividualSubscriptionPage (removed);
+#   IUserService/UserService.AdjustStorageAsync / ReinstatePremiumAsync (removed; their only callers were the deleted actions)
+# No behaviour change: BillingCustomerDiscount / BillingSubscription / BillingSubscriptionUpcomingInvoice moved verbatim to their own files (OrganizationResponseModel unaffected);
+#   AccountsController and UserService ctors only drop dependencies.
+
+# Api: legacy subscription endpoint (body, attribute and response model changed)
+GET /accounts/subscription  [Api]
+
+# Api: vNext account billing actions, [RequireFeature] attribute removed
+GET /account/billing/vnext/subscription  [Api]
+POST /account/billing/vnext/subscription/reinstate  [Api]
+PUT /account/billing/vnext/subscription/storage  [Api]
+
+# Feature-flag key removed -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates
+GET /config  [Api]

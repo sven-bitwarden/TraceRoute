@@ -1,0 +1,16 @@
+# confidence: high — Admin edit actions call two new ISubscriberService methods; Billing webhook handlers (deleted/updated) changed and are reached only through IStripeEventProcessor (webhook + recovery routes); the deleted Quartz job reaches nothing
+# Changed members: Admin OrganizationsController.Edit (POST; existingOrganizationData.Enabled, resume/schedule unpaid cancellation), ProvidersController.Edit (POST), UsersController.Edit (POST),
+#   ISubscriberService/SubscriberService.ResumeFromUnpaidCancellationAsync / ScheduleUnpaidCancellationAsync (new; called only by those three actions),
+#   SubscriptionDeletedHandler.HandleAsync (+ new private CameFromUnpaidLifecycle / VoidOpenInvoicesAsync / TryVoidInvoiceAsync),
+#   SubscriptionUpdatedHandler.SetSubscriptionToCancelAsync / RemovePendingCancellationAsync (private, from HandleAsync), StripeConstants.MetadataKeys.CancellationOrigin / CancellationOrigins (new constants),
+#   SubscriptionCancellationJob (deleted Quartz job) and its registration in JobsHostedService.AddJobsServices (Quartz rule: nothing)
+# Not listed: controller/handler ctor changes only add dependencies.
+
+# Admin (conventional route {controller}/{action}): Edit POST bodies changed -> ISubscriberService.ResumeFromUnpaidCancellationAsync / ScheduleUnpaidCancellationAsync
+POST /Organizations/Edit  [Admin]
+POST /Providers/Edit  [Admin]
+POST /Users/Edit  [Admin]
+
+# Billing: IStripeEventProcessor.ProcessEventAsync -> ISubscriptionDeletedHandler.HandleAsync / ISubscriptionUpdatedHandler.HandleAsync
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]

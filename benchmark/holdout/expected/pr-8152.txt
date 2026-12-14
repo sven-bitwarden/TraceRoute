@@ -1,0 +1,23 @@
+# confidence: high — Seeder-only refactor: User/Organization/Provider/SsoConfig factories now take seed DTOs and CipherEncryption.CreateEntity drops deletedDate; the factories are reached from SeederApi scenes (POST /seed) and from the recipe pipeline steps that only the three SeederUtility CLI commands run
+# Changed members: UserSeeder.Create (UserSeed input, sets new fields), OrganizationSeeder.Create (OrganizationSeed input, folds in overrides/billing/Secrets Manager),
+#   ProviderSeeder.Create (ProviderSeed input), SsoConfigSeeder.CreateSaml2 -> Create, CipherEncryption.CreateEntity (deletedDate removed),
+#   removed UserSeeder/OrganizationSeeder/ProviderSeeder.ApplyBilling, new UserSeed/OrganizationSeed/ProviderSeed records,
+#   SingleUserScene/SingleOrganizationScene/SingleProviderScene.SeedAsync, OrganizationWithUsersRecipe.Seed,
+#   steps CreateIndividualUserStep, CreateOrganizationStep, CreateOwnerStep, CreateRosterStep, CreateUsersStep, CreateSsoConfigStep,
+#   CreateCipherAttachmentsStep, GenerateCiphersStep, GeneratePersonalCiphersStep
+# Docs (.md) changes add nothing.
+
+# SeederApi: SeedController.SeedAsync -> ISceneExecutor.ExecuteAsync -> keyed IScene (AddScenes scanning):
+#   SingleUserScene / SingleOrganizationScene / SingleProviderScene (bodies changed; UserSeeder/OrganizationSeeder/ProviderSeeder.Create),
+#   LoginCipherScene and the User*CipherScene scenes -> *CipherSeeder -> CipherEncryption.CreateEntity
+POST /seed  [SeederApi]
+
+# SeederUtility CLI: commands -> IndividualUserRecipe / OrganizationRecipe -> RecipeOrchestrator -> RecipeExecutor runs the changed steps
+#   (CreateOrganizationStep, CreateOwnerStep, CreateRosterStep, CreateUsersStep, CreateSsoConfigStep, CreateIndividualUserStep,
+#   GenerateCiphersStep / GeneratePersonalCiphersStep / CreateCiphersStep -> CipherEncryption.CreateEntity, CreateCipherAttachmentsStep)
+entry IndividualCommand.ExecuteAsync  [CLI, SeederUtility]
+entry OrganizationCommand.ExecuteAsync  [CLI, SeederUtility]
+entry PresetCommand.ExecuteAsync  [CLI, SeederUtility]
+
+# Not listed: OrganizationWithUsersRecipe has no production callers (used only by Api integration/performance tests): dead code.
+# SeederApi queries (IQuery) and the DELETE /seed routes don't touch the factories.

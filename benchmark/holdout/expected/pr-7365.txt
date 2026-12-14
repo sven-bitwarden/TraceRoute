@@ -1,0 +1,9 @@
+# confidence: high — only UpdateCollectionCommand.UpdateAsync changed (can-manage check now falls back to existing access via ICollectionRepository.GetByIdWithAccessAsync); IUpdateCollectionCommand has one impl and two callers (Api CollectionsController.Put, public CollectionsController.Put)
+# Changed members: UpdateCollectionCommand.UpdateAsync
+
+# CollectionsController.Put -> IUpdateCollectionCommand.UpdateAsync
+PUT /organizations/{orgId}/collections/{id}  [Api]
+POST /organizations/{orgId}/collections/{id}  [Api]  # PostPut delegates to Put
+
+# Public API CollectionsController.Put -> IUpdateCollectionCommand.UpdateAsync (users passed as null, so the new fallback runs here)
+PUT /public/collections/{id}  [Api]

@@ -1,0 +1,10 @@
+# confidence: high — changed C# is the Seeder's fixture-to-cipher mapping (CipherSeed.FromSeedItem's MapFields/MapLogin, new MapPasswordHistory) and new seed-model properties; fixtures are only loaded by CreateCiphersStep, added by UseCiphers/UsePersonalVaultCiphers, which only PresetLoader calls, which only the SeederUtility CLI's preset command runs; SeederApi does not run presets
+# Changed members: CipherSeed.MapFields (LinkedId), CipherSeed.MapLogin (Fido2Credentials, PasswordHistory), CipherSeed.MapPasswordHistory (new, private);
+#   SeedLogin.Fido2Credentials/PasswordHistory, SeedField.LinkedId, SeedFido2Credential, SeedPasswordHistory (new, deserialized from fixtures);
+#   new embedded fixture ciphers/blob-migration.json and preset individual/blob-migration.json; docs and JSON schemas only document them.
+
+# CLI: PresetCommand.Execute -> OrganizationRecipe/IndividualUserRecipe.Seed(preset) -> RecipeOrchestrator.Execute -> PresetLoader.RegisterRecipe
+#   -> UseCiphers / UsePersonalVaultCiphers -> CreateCiphersStep.Execute -> CipherSeed.FromSeedItem
+entry PresetCommand.Execute  [CLI, SeederUtility]
+
+# Not listed: the options-based recipes (organization / individual commands) don't use fixture ciphers; SeederApi scenes don't use CipherSeed.FromSeedItem.

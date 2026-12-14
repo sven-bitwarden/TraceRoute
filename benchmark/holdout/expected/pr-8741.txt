@@ -1,0 +1,18 @@
+# confidence: high — the only reachable change is CreateGlobalSettings (new HasDevSelfHostOverrideProvider guard), which runs when each host's Startup.ConfigureServices calls AddGlobalSettingsServices; the new GlobalSettingsBridge configuration source/provider/extension has no callers yet
+# Changed members: GlobalSettingsServiceCollectionExtensions.CreateGlobalSettings (private; condition), HasDevSelfHostOverrideProvider (new, called only from it),
+#   DevSelfHostOverrideHostBuilderExtensions.ConfigureDevSelfHostOverride / DevSelfHostOverrideConfigurationSource / DevSelfHostOverrideConfigurationProvider (new; ConfigureDevSelfHostOverride is called by nothing: dead)
+
+# Startup.ConfigureServices -> AddGlobalSettingsServices -> CreateGlobalSettings (settings setup, not pinned to one service)
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, SeederApi]
+
+# Not listed: AddGlobalSettings' factory (via ApplyServerCompatibilityLayer) also calls CreateGlobalSettings, but it is TryAddSingleton and every host
+# reaching it (Events, and AddDefaultServices' callers) registered a GlobalSettings instance first via AddGlobalSettingsServices, which is already listed.
+# Icons and Notifications use AddGlobalSettingsBridge, unchanged.

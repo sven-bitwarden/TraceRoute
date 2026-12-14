@@ -1,0 +1,8 @@
+# confidence: high — the only behaviour change is in private BaseRequestValidator.GetMasterPasswordPolicyAsync (org-membership short-circuit removed), reached from the base ValidateAsync that all three IdentityServer grant validators run; the ctor changes only drop the IOrganizationUserRepository dependency
+# Changed members: BaseRequestValidator<T>.GetMasterPasswordPolicyAsync (private; called from ValidateTwoFactorAsync and BuildCustomResponse, both under the protected ValidateAsync);
+#   ctors of BaseRequestValidator, CustomTokenRequestValidator, ResourceOwnerPasswordValidator, WebAuthnGrantValidator (dependency removed only: reach nothing)
+
+# IdentityServer token endpoint grant validators: each public ValidateAsync -> BaseRequestValidator.ValidateAsync -> GetMasterPasswordPolicyAsync
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]

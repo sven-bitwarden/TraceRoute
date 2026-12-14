@@ -1,0 +1,11 @@
+# confidence: medium — the new invoice-preview projection (IInvoicePreviewService and everything under Invoicing/InvoicePreviews) has no callers yet, and IStripeAdapter.ListInvoiceLineItemsAsync is called only from it; judgment call on StripeAdapter's ctor (see below)
+# Changed members: Bit.Invoicing InvoicePreviews/* (new: InvoicePreviewService, InvoicePreviewBuilder, InvoicePreviewClient, DiscountMapper, ProrationMapper, PurchasableReferences, models),
+#   InvoicingServiceCollectionExtensions.AddInvoicing (registrations for the new services only), IStripeAdapter/StripeAdapter.ListInvoiceLineItemsAsync (new; only caller is InvoicePreviewClient),
+#   StripeAdapter ctor (new field _invoiceLineItemService = new InvoiceLineItemService(), same as the existing Stripe service fields), StripeConstants.MetadataKeys.PurchasableReference / PurchasableReferences (new constants, named only by the new Invoicing code),
+#   Invoicing.csproj (adds a PackageReference only), packages.lock.json files (Stripe.net added as a direct dependency of Invoicing at the same resolved 52.1.0; no version changes),
+#   OrganizationSubscriptionEndpointsExtensions / UserSubscriptionEndpointsExtensions (doc comments only), .gitignore (comment only)
+
+# Nothing reachable:
+# - IInvoicePreviewService is registered by AddInvoicing (called from AddSubscriptionsOrganization/User services) but nothing resolves or calls it: dead code; the registrations are of new services and reach only their (nonexistent) callers.
+# - StripeAdapter's ctor change only adds a stateless Stripe service field used by the new (dead) method; treated like adding a dependency, so no IStripeAdapter consumer routes are listed.
+# - Project/lock file changes add a package reference without changing any resolved version: nothing.

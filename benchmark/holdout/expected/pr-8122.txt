@@ -1,0 +1,31 @@
+# confidence: high — four callers now derive the Stripe tax ID type via ITaxService.GetStripeTaxCode, and TaxService's static _taxIdTypes list gains an unprefixed GB entry (read by GetStripeTaxCode and IsSupported); each command has one implementation and a small set of controller callers
+# Changed members: TaxService._taxIdTypes (static list, new GB entry) -> TaxService.GetStripeTaxCode / IsSupported;
+#   ProviderBillingService.SetupCustomer; PreviewOrganizationTaxCommand.GetBaseOptions (private, used by all three Run overloads);
+#   UpdateBillingAddressCommand.UpdateBusinessBillingAddressAsync (private, from Run); UpgradePremiumToOrganizationCommand.Run / AddTaxIdToCustomerAsync.
+# Constructors only add the injected ITaxService (and UpdateBillingAddressCommand stores its logger in a field): reach nothing by themselves.
+
+# Api: PreviewInvoiceController -> IPreviewOrganizationTaxCommand.Run (all three overloads) -> GetBaseOptions -> ITaxService.GetStripeTaxCode
+POST /billing/preview-invoice/organizations/subscriptions/purchase  [Api]
+POST /billing/preview-invoice/organizations/{organizationId:guid}/subscription/plan-change  [Api]
+PUT /billing/preview-invoice/organizations/{organizationId:guid}/subscription/update  [Api]
+
+# Api: IUpdateBillingAddressCommand.Run -> UpdateBusinessBillingAddressAsync -> ITaxService.GetStripeTaxCode
+PUT /organizations/{organizationId:guid}/billing/vnext/address  [Api]
+POST /organizations/{organizationId:guid}/billing/vnext/subscription/restart  [Api]  # RestartSubscriptionAsync chains updateBillingAddressCommand.Run
+PUT /providers/{providerId:guid}/billing/vnext/address  [Api]
+
+# Api: AccountBillingVNextController.UpgradePremiumToOrganizationAsync -> IUpgradePremiumToOrganizationCommand.Run -> AddTaxIdToCustomerAsync
+POST /account/billing/vnext/upgrade  [Api]
+
+# Api: StripeController.IsCountrySupported -> ITaxService.IsSupported (reads the changed _taxIdTypes list)
+GET /tax/is-country-supported  [Api]
+
+# Api: ProvidersController.Setup -> IProviderService.CompleteSetupAsync -> IProviderBillingService.SetupCustomer (body changed)
+POST /providers/{providerId:guid}/setup  [Api]
+
+# Api: TaxService.GetStripeTaxCode (changed list) also called by OrganizationBillingService.CreateCustomerAsync <- IOrganizationBillingService.Finalize, whose callers are:
+#   CloudOrganizationSignUpCommand.SignUpOrganizationAsync <- AdminConsole OrganizationsController.Post / CreateWithoutPaymentAsync
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+#   UpgradeOrganizationPlanCommand.UpgradePlanAsync (directly, and via IUpgradeOrganizationPlanVNextCommand.Run) <- Billing OrganizationsController.PostUpgrade
+POST /organizations/{id:guid}/upgrade  [Api]

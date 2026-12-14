@@ -1,0 +1,14 @@
+# confidence: high — the two org-create request models (bound by 3 actions) and CloudOrganizationSignUpCommand.SignUpOrganizationAsync (2 actions); the new CreateOrganizationSubscriptionCommand is called only from that command; registrations moved, no startup change
+# Changed members: OrganizationCreateRequestModel / OrganizationNoPaymentCreateRequest (new UsePrivilegedControls, PamSeatMinimum [Range]; ToOrganizationSignup maps them);
+#   CloudOrganizationSignUpCommand.SignUpOrganizationAsync (PAM purchase branch behind PM39883_Pam_Billing_Support), new private CreateOrganization / BuildPrivilegedControlsPurchase;
+#   new ICreateOrganizationSubscriptionCommand / CreateOrganizationSubscriptionCommand (Subscriptions.Organization library) and OrganizationSubscriptionCreation; OrganizationSignup new properties;
+#   ICloudOrganizationSignUpCommand registration moved from AddOrganizationSignUpCommands (all hosts) to Api Startup.ConfigureServices; ICreateOrganizationSubscriptionCommand registered in AddOrganizationSubscriptions
+# DI rule: the moved/added registrations reach only the callers of ICloudOrganizationSignUpCommand / ICreateOrganizationSubscriptionCommand, all listed below (no other host ever called the sign-up command). CloudOrganizationSignUpCommand's ctor only gains dependencies.
+
+# Api: org creation, model binding (new [Range] PamSeatMinimum) + ToOrganizationSignup -> ICloudOrganizationSignUpCommand.SignUpOrganizationAsync
+#   -> BuildPrivilegedControlsPurchase -> ICreateOrganizationSubscriptionCommand.Run, or IOrganizationBillingService.Finalize
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+
+# Api: provider org creation; ProviderOrganizationCreateRequestModel nests OrganizationCreateRequestModel (model binding/validation only)
+POST /providers/{providerId:guid}/organizations  [Api]

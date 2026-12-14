@@ -1,0 +1,20 @@
+# confidence: high — closed fan-out: two org-create request models (bound by 3 actions), CloudOrganizationSignUpCommand (2 actions), OrganizationBillingService.Finalize's private CreateSubscriptionAsync (signup + upgrade), and the Identity trial verification-email action with its request model, command and mail model
+# Changed members: OrganizationCreateRequestModel.TrialLength (new, [Range]) + ToOrganizationSignup; OrganizationNoPaymentCreateRequest.TrialLength (new, [Range]) + ToOrganizationSignup;
+#   CloudOrganizationSignUpCommand.SignUpOrganizationAsync (+ new private ValidateTrialLength); OrganizationSale.From(Organization, OrganizationSignup);
+#   OrganizationBillingService.CreateSubscriptionAsync (private; TrialPeriodDays from SubscriptionSetup.TrialLength) <- Finalize;
+#   SubscriptionSetup.TrialLength, OrganizationSignup.TrialLength (new properties);
+#   TrialSendVerificationEmailRequestModel (nullable enabled, [Required]/[MinLength]/[Range], init); TrialInitiationVerifyEmail (computed URL properties: TrialLength > 0);
+#   SendTrialInitiationEmailForRegistrationCommand.Handle (no longer clamps trial length); Identity AccountsController.PostTrialInitiationSendVerificationEmailAsync; new TrialInitiationConstants (used only there)
+
+# Api: org creation, model binding (new [Range] TrialLength) + ToOrganizationSignup -> ICloudOrganizationSignUpCommand.SignUpOrganizationAsync -> OrganizationSale.From -> IOrganizationBillingService.Finalize
+POST /organizations  [Api]
+POST /organizations/create-without-payment  [Api]
+
+# Api: provider org creation; ProviderOrganizationCreateRequestModel nests OrganizationCreateRequestModel (model binding/validation)
+POST /providers/{providerId:guid}/organizations  [Api]
+
+# Api: upgrade -> IUpgradeOrganizationPlanCommand.UpgradePlanAsync -> IOrganizationBillingService.Finalize (directly, and via IUpgradeOrganizationPlanVNextCommand.Run) -> CreateSubscriptionAsync (changed)
+POST /organizations/{id:guid}/upgrade  [Api]
+
+# Identity: trial verification email; action body, request model binding, ISendTrialInitiationEmailForRegistrationCommand.Handle -> IMailService.SendTrialInitiationSignupEmailAsync -> TrialInitiationVerifyEmail
+POST /accounts/trial/send-verification-email  [Identity]

@@ -1,0 +1,19 @@
+# confidence: high — IPolicyService/PolicyService, OrganizationUserPolicyDetails and GetByUserIdWithPolicyDetailsAsync are deleted; their only callers at the parent (AccountsController.PostVerifyPassword, InitPendingOrganizationValidator, BaseRequestValidator.GetMasterPasswordPolicyAsync) now call IPolicyRequirementQuery and are traced directly
+# Changed members: AccountsController.PostVerifyPassword (master password policy via IPolicyRequirementQuery);
+#   InitPendingOrganizationValidator.ValidatePoliciesAsync (SingleOrg check via SingleOrganizationPolicyRequirement.CanCreateOrganization);
+#   BaseRequestValidator.GetMasterPasswordPolicyAsync (Identity); removed IPolicyService registration in AddPolicyServices;
+#   removed IOrganizationUserRepository.GetByUserIdWithPolicyDetailsAsync (Dapper + EF), only called by the removed PolicyService.
+#   Ctor changes (AccountsController, InitPendingOrganizationValidator, BaseRequestValidator and its three subclasses) only drop/swap injected dependencies.
+
+# Api: AccountsController.PostVerifyPassword (body changed)
+POST /accounts/verify-password  [Api]
+
+# Api: OrganizationUsersController.AcceptInit -> IInitPendingOrganizationCommand.InitPendingOrganizationAsync -> IInitPendingOrganizationValidator.ValidateAsync -> ValidatePoliciesAsync
+POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]
+
+# Identity: BaseRequestValidator<T>.ValidateAsync -> BuildSuccessResultAsync/BuildCustomResponse/two-factor/SSO paths -> GetMasterPasswordPolicyAsync (all three grant validators derive from it)
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+
+# Removed IPolicyService registration reaches what called IPolicyService at the parent: the same three places above (no startup entry).

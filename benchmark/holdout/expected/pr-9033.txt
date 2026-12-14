@@ -1,0 +1,10 @@
+# confidence: high — one changed file (ActivateAccessRequestCommand): ActivateAsync reordered (window checks now after the Attempt audit, emit a rejected event), new private EmitRejectedAsync and internal ActivationRejectionDetail constants used only there; IActivateAccessRequestCommand's only caller is the PAM activate minimal-API handler
+# Changed members: ActivateAccessRequestCommand.ActivateAsync, ActivateAccessRequestCommand.EmitRejectedAsync (new, private),
+#   ActivationRejectionDetail (new internal constants, used only by ActivateAsync)
+
+# PAM access-requests (Api host, non-OSS builds): AccessRequestEndpointsHandler.Activate -> IActivateAccessRequestCommand.ActivateAsync
+minimal-api POST /access-requests/{id:guid}/activate  [Api]
+entry AccessRequestEndpoints.MapAccessRequestEndpoints  [minimal API]  # group prefix /access-requests from PamEndpointsExtensions.MapPamEndpoints
+
+# Not listed: the extra audit events are only data written via IAccessAuditEventEmitter (unchanged); the audit-trail
+# routes read them but run no changed code.

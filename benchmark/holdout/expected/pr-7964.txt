@@ -1,0 +1,16 @@
+# confidence: high — the v2 UpdateOrganizationUser command/validator/request are only built and called from OrganizationUsersController.Put (behind the ChangeMemberEmailNoMp flag); the other two touched files only swap an identical string literal for a const
+# Changed members: OrganizationUsersController.Put (passes Email/Name to the v2 request);
+#   v2 UpdateOrganizationUserCommand.UpdateUserAsync + new private LoadUserToUpdateAsync, TryApplyAccountChangesAsync, MapEmailChangeError;
+#   v2 UpdateOrganizationUserRequest (record ctor reordered, new NewEmail/NewName/UserToUpdate, IsEmailChanged, IsNameChanged, NameChangeRequested);
+#   v2 UpdateOrganizationUserValidator.ValidateAsync + new private ValidateAccountChangeAsync;
+#   v2 Errors.cs: new EmailValidationError/NameValidationError records (only created by the v2 command/validator);
+#   OrganizationDomainAllowEmailChangeQuery.ValidateAllowedAsync, ChangeEmailCommand.ChangeEmailAsync: message literals moved into
+#   public consts with the same text (no behaviour change; the consts are read by the v2 command's MapEmailChangeError)
+
+# OrganizationUsersController.Put -> V2 IUpdateOrganizationUserCommand.UpdateUserAsync -> IUpdateOrganizationUserValidator.ValidateAsync,
+#   IChangeEmailCommand.ChangeEmailAsync, MapEmailChangeError (and the new Errors records)
+PUT /organizations/{orgId}/users/{id}  [Api]
+
+# Not listed: the self-service email-change routes (AccountsController -> SelfServiceChangeEmailCommand -> ChangeEmailCommand.ChangeEmailAsync
+# / OrganizationDomainAllowEmailChangeQuery.ValidateAllowedAsync) only see the same message text now read from a const.
+# UpdateOrganizationUserCommand/Validator ctors only add injected dependencies (constructor rule).

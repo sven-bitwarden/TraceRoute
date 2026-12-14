@@ -1,2 +1,53 @@
 # pr	merge commit (squash)	title
 # The holdout: scored for totals only, never read for fixes (see ../README.md).
+# holdout i: 50 PRs merged 2026-04-01 to 2026-12-14 not drawn or named in TraceRoute before, draw.py seed 20261220, blind (5 labelling agents, brief and 3 examples from draws 1-4, server code only)
+7505	a714278b9a	[PM-35306] Fix password change not working when using the unlock and authenticat
+8209	bc4ddd5a26	[PM-39925] feat: add the invoice preview projection to Bit.Invoicing (#8209)
+8008	b89f10cf34	[PM-39978] Add Item type Send support (#8008)
+9009	7a9bcb14a3	[PM-47745] feat(key-rotation): Record why account key rotation requests fail (#9
+8741	0a58f1c96c	[PM-45562] refactor: Add the dev self-host override as a configuration source (#
+8691	d2c045ecd0	[QA-2422] fix: Reject duplicate and already-linked provider organizations in Sin
+7589	316f7cdc6c	[PM-36613] Void open invoices for unpaid subscriptions (#7589)
+7815	19cb81245f	[PM-34023] Remove 2FA account recovery flag (#7815)
+8365	4f3cf202f9	[PM-43773] Add verification call when saving or updating an event integration (#
+8415	c8499c02c8	[PM-42993] - Fix Bulk Collection Cipher Save (#8415)
+9063	795db55bc3	swapped the seeder over to the factory methods. (#9063)
+7597	4224933c62	[PM-35357] Update Trial Length Parameter (#7597)
+7683	9e4bef5ee7	[PM-34776/PM-37797] Add invite link email domain validation endpoint (#7683)
+8469	919fd4e660	[PM-43734] Don't re-enable sends for excluded roles/members (#8469)
+8554	b778e5a1cc	[PM-44658] fix: Send and apply U2F AppID for migrated WebAuthn 2FA keys (#8554)
+7394	ebbf6dd0fa	[PM-34383] Add import validation allowing providers to perform imports (#7394)
+8622	d30c2c7380	[PM-43247] Create Customer and Subscription for Password Manager Privileged Cont
+7519	4b9cb8c26d	[PM-33473] Remove `pm-29594-update-individual-subscription-page` feature flag (#
+8119	490b85b32a	[PM-38269] refactor: remove redundant permissions round-trip in OrganizationUser
+8036	f2534dd11a	[PM-40507] Change Password Well Known URLs Issues (#8036)
+7837	32ce40c9ef	[PM-39512] Stricter data protection errors (#7837)
+7351	aced3762fa	[PM-31902] Remove m2 flagged logic (#7351)
+7929	e0ba28c3c1	[PM-38827] Remove errant org membership check (#7929)
+8754	f86cdf32e4	Add email2fa enrollment to SingleUserScene + update corresponding docs (#8754)
+7247	0a8d6d4268	[PM-32260] Fix missing device approval event logs for accepted users (#7247)
+7809	647d9e11e6	[PM-31107] Seeder: blob-migration preset + fido2/password-history/linked-field f
+7921	0f6c1f8f8f	[PM-38567] Migration Renewal Copy Dynamic Update (#7921)
+7365	2465e3a4fe	add repo call to check if existing collection already has access setup (#7365)
+8037	89a87bc04a	Auth/PM-40521 - Registration - Optionally carry SealedOpenOrgInviteData through 
+7876	09489af02d	[PM-38927] - Extract Organziation User Role Validation (#7876)
+7964	79531c18a2	[PM-38926] feat: Add admin change member email to v2 UpdateOrganizationUser comm
+7598	4a15d37a40	PM-36416 - Implement master password reprompt seeding (#7598)
+7634	f3e4f5cd4e	Auth/PM-37165 - Add Last API Key Rotated Date to User (#7634)
+9033	5bc44db19c	[PAM-224] fix: Audit lease activations refused outside the approved window (#903
+7823	db7e43aee9	[PM-33940] Enforce per-secret access checks in SecretVersionsController (#7823)
+7672	a56946fd13	[PM-37486] Remove IPolicyService and associated dead code (#7672)
+8071	b11ed3b62e	[PM-40870] Auth renovate fido2 v4 migration (#8071)
+8347	735cc5db4b	[PM-43027] fix: Scope invited member collection and group access to the organiza
+7679	0dd51376e9	[PM-36563] Send access event logs (#7679)
+8494	293c29ec90	[PAM-188] Cipher Leases: API and commercial gate (#8494)
+7919	e0871352ea	[PM-38923] feat: Add v2 UpdateOrganizationUser command with role-escalation vali
+7682	705995d790	[PM-25691] Create OrganizationUpdateCollectionManagementCommand (#7682)
+7650	fa850390c4	[PM-35830] Add ChangeEmailCommand (#7650)
+8178	f1b9fa35b4	Add self-hosted premium license signing to the seeder (#8178)
+8152	79a6a40d6c	Introduce seed input DTOs for User, Organization, and Provider factories (#8152)
+8122	7afee4561f	[PM-40694] fix: Derive Stripe tax ID type server-side (#8122)
+9180	5d906aa04b	[QA-2874] Upload seeded attachments to attachments-v2 on Azure storage (#9180)
+8558	c40a93e144	[PM-41442] refactor: Remove legacy Bit.Core IFeatureService (#8558)
+7918	4cb399a1d4	[PM-39554] Create default collection for demoted admin (#7918)
+9039	5da9bf8a8b	[PM-43069] feat: Add the payment processor billing capability setting (#9039)

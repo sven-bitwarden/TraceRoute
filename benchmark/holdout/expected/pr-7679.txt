@@ -1,0 +1,20 @@
+# confidence: high — SendsController: four access actions log new events; NonAnonymousSendCommand.SaveSendAsync (edit branch) and DeleteSendAsync log new events; the command's only route callers are SendsController actions (DeleteSendsJob is a Quartz job, not listed)
+# Changed members: SendsController.Access, GetSendFileDownloadData, AccessUsingAuth, GetSendFileDownloadDataUsingAuth (log Send_Accessed_*);
+#   NonAnonymousSendCommand.SaveSendAsync (+ new private LogSendUpdatedEventAsync; LogSendCreatedEventAsync condition reordered),
+#   NonAnonymousSendCommand.DeleteSendAsync (+ new private LogSendDeletedEventAsync);
+#   EventType: new values Send_Edited_*/Send_Deleted_*/Send_Accessed_* (reach only the code above that names them). SendsController ctor only adds IEventService.
+
+# SendsController access actions (bodies changed directly)
+POST /sends/access/{id}  [Api]
+POST /sends/{encodedSendId}/access/file/{fileId}  [Api]
+POST /sends/access  [Api]  # AccessUsingAuth, template "access/" (trailing slash trimmed by ASP.NET)
+POST /sends/access/file/{fileId}  [Api]  # GetSendFileDownloadDataUsingAuth
+
+# INonAnonymousSendCommand.SaveSendAsync
+POST /sends  [Api]
+PUT /sends/{id}  [Api]
+PUT /sends/{id}/remove-auth  [Api]
+PUT /sends/{id}/remove-password  [Api]  # delegates to PutRemoveAuth
+
+# INonAnonymousSendCommand.DeleteSendAsync
+DELETE /sends/{id}  [Api]

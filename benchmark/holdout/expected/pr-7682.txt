@@ -1,0 +1,8 @@
+# confidence: high — moves OrganizationService.UpdateCollectionManagementSettingsAsync into the new OrganizationUpdateCollectionManagementCommand; the old and new code are called only from OrganizationsController.PutCollectionManagement
+# Changed members: OrganizationsController.PutCollectionManagement (calls the new command), OrganizationsController ctor (only adds an injected dependency: reaches nothing),
+#   OrganizationUpdateCollectionManagementCommand.UpdateAsync / CreateCollectionManagementLoggingActions (new),
+#   OrganizationService.UpdateCollectionManagementSettingsAsync / CreateCollectionManagementLoggingActions and IOrganizationService member (removed),
+#   AddScoped<IOrganizationUpdateCollectionManagementCommand, ...> (new service; its only caller is listed below)
+
+# Api: OrganizationsController.PutCollectionManagement -> IOrganizationUpdateCollectionManagementCommand.UpdateAsync (at <sha>^: IOrganizationService.UpdateCollectionManagementSettingsAsync)
+PUT /organizations/{id}/collection-management  [Api]

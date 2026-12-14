@@ -1,0 +1,11 @@
+# confidence: high — UpdateOrganizationUserCommand.UpdateUserAsync gains a demotion branch (new optional parameter); IUpdateOrganizationUserCommand has one impl, called from OrganizationUsersController.Put (+ obsolete PostPut) and public MembersController.Put; request model OrganizationUserUpdateRequestModel gains a property, bound only by Put/PostPut
+# Changed members: UpdateOrganizationUserCommand.UpdateUserAsync (+ IUpdateOrganizationUserCommand signature), UpdateOrganizationUserCommand ctor (only adds an injected dependency: reaches nothing),
+#   OrganizationUsersController.Put (passes DefaultUserCollectionName), OrganizationUserUpdateRequestModel.DefaultUserCollectionName (new property)
+
+# Api: OrganizationUsersController.Put -> IUpdateOrganizationUserCommand.UpdateUserAsync (body changed directly; binds OrganizationUserUpdateRequestModel)
+PUT /organizations/{orgId}/users/{id}  [Api]
+# PostPut (obsolete) delegates to Put; binds the same request model
+POST /organizations/{orgId}/users/{id}  [Api]
+
+# Api public API: MembersController.Put -> IUpdateOrganizationUserCommand.UpdateUserAsync (default null collection name, so the new branch is skipped, but the method changed)
+PUT /public/members/{id}  [Api]

@@ -1,0 +1,7 @@
+# confidence: high — changed code is private UpcomingInvoiceHandler.SendBusinessRenewalEmailAsync/ResolveDiscountsAsync/Discount record plus the BusinessPlanRenewal2020MigrationMailView (and its templates), which only that handler builds; the handler is reached only through StripeEventProcessor from the Stripe webhook and recovery routes
+# Changed members: UpcomingInvoiceHandler.SendBusinessRenewalEmailAsync (sets ProactiveDiscountMonths), ResolveDiscountsAsync.MapCoupon (coupon id + months), private record Discount (new fields);
+#   BusinessPlanRenewal2020MigrationMailView.ProactiveDiscountMonths/ShowProactiveDiscountCopy/ProactiveDiscountDurationPhrase (new) and its .mjml/.html.hbs/.text.hbs templates
+
+# IUpcomingInvoiceHandler.HandleAsync -> HandleOrganizationUpcomingInvoiceAsync -> ... -> SendBusinessRenewalEmailAsync; only StripeEventProcessor.ProcessEventAsync calls the handler
+POST /stripe/webhook  [Billing]
+POST /stripe/recovery/events/process  [Billing]

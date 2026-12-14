@@ -1,0 +1,13 @@
+# confidence: high — one changed class, WebAuthnTokenProvider (an Identity IUserTwoFactorTokenProvider), reached only through UserManager.GenerateTwoFactorTokenAsync / VerifyTwoFactorTokenAsync with a variable provider type, which only Identity's TwoFactorAuthenticationValidator does (password and custom-token grants)
+# Changed members: WebAuthnTokenProvider.GenerateAsync (writes extensions.appid into stored and returned challenge), WebAuthnTokenProvider.ValidateAsync (always applies server U2F AppID),
+#   new private WebAuthnTokenProvider.WithAppIdExtension (called only from GenerateAsync)
+# Framework callback: registered by AddTokenProvider<WebAuthnTokenProvider>(CustomProviderName(WebAuthn)); called by UserManager<User> for that provider name.
+
+# Identity: BaseRequestValidator.ValidateAsync -> ValidateTwoFactorAsync -> ITwoFactorAuthenticationValidator
+#   .BuildTwoFactorResultAsync -> BuildTwoFactorParams -> UserManager.GenerateTwoFactorTokenAsync(CustomProviderName(type)) -> WebAuthnTokenProvider.GenerateAsync
+#   .VerifyTwoFactorAsync -> UserManager.VerifyTwoFactorTokenAsync(CustomProviderName(type)) -> WebAuthnTokenProvider.ValidateAsync
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+
+# Not listed: WebAuthnGrantValidator shares BaseRequestValidator, but RequiresTwoFactorAsync returns false for the "webauthn" grant, so no 2FA token is generated or verified there.
+# Api TwoFactorController and TwoFactorEmailService verify only Authenticator/Email/YubiKey tokens; BaseRequestValidator.BuildCustomResponse generates only Remember tokens.

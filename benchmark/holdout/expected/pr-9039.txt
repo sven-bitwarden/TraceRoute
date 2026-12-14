@@ -1,0 +1,24 @@
+# confidence: high — AddBillingOperations gains non-registration logic (reads configuration, configures options) and a new IHostedService; it is called from six hosts' Startup.ConfigureServices, each also edited; the new exception is unused
+# Changed members: AddBillingOperations (new IConfiguration parameter, reads BillingCapabilitySettings.FromConfiguration, calls new private AddBillingCapability),
+#   AddBillingCapability (new: AddOptions<BillingCapabilitySettings>().Configure(...), TryAddEnumerable IHostedService BillingCapabilityStartupLogger),
+#   BillingCapabilitySettings (new), BillingCapabilityStartupLogger (new hosted service), PaymentProcessorUnavailableException (new),
+#   Startup.ConfigureServices of Api, Admin, Billing, Identity, Sso, Scim (call changed to AddBillingOperations(Configuration))
+
+# Startup: each host's ConfigureServices changed directly and runs the new configuration read / options setup (not a plain service registration)
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, Scim]
+
+# New hosted service (service type IHostedService, only the framework resolves it), registered by AddBillingOperations in each of those hosts
+entry BillingCapabilityStartupLogger.StartAsync  [hosted service, Api]
+entry BillingCapabilityStartupLogger.StartAsync  [hosted service, Admin]
+entry BillingCapabilityStartupLogger.StartAsync  [hosted service, Billing]
+entry BillingCapabilityStartupLogger.StartAsync  [hosted service, Identity]
+entry BillingCapabilityStartupLogger.StartAsync  [hosted service, Sso]
+entry BillingCapabilityStartupLogger.StartAsync  [hosted service, Scim]
+
+# Not listed: PaymentProcessorUnavailableException is dead code (nothing throws it at <sha>); IOptions<BillingCapabilitySettings> is only consumed
+# by BillingCapabilityStartupLogger. The Seeder only mentions AddBillingOperations in a doc comment.

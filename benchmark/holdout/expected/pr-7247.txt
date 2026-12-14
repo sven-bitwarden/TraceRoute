@@ -1,0 +1,49 @@
+# confidence: high — IEventService.LogUserEventAsync (signature + EventService body) changed, so every caller of it is reached; callers enumerated with git grep (17 call sites: AuthRequestService, 4 master-password/key-connector commands, 7 UserService methods, Events CollectController, Identity BaseRequestValidator)
+# Changed members: IEventService.LogUserEventAsync / EventService.LogUserEventAsync (new includeAcceptedStatusOrgs parameter and branch), NoopEventService.LogUserEventAsync (signature only);
+#   AuthRequestService.CreateAuthRequestAsync (passes includeAcceptedStatusOrgs: true)
+
+# AuthRequestsController -> IAuthRequestService.CreateAuthRequestAsync -> LogUserEventAsync(includeAcceptedStatusOrgs: true)
+POST /auth-requests  [Api]
+POST /auth-requests/admin-request  [Api]
+
+# Api AccountsController: ChangePasswordAsync / TdeSetPasswordCommand / SetInitialMasterPasswordCommand(V1) / UpdateTempPasswordAsync / TdeOffboardingPasswordCommand -> LogUserEventAsync
+POST /accounts/password  [Api]
+POST /accounts/set-password  [Api]
+PUT /accounts/update-temp-password  [Api]
+PUT /accounts/update-tde-offboarding-password  [Api]
+
+# AccountsKeyManagementController: SetKeyConnectorKeyCommand.SetKeyConnectorKeyForUserAsync / UserService.SetKeyConnectorKeyAsync / ConvertToKeyConnectorAsync -> LogUserEventAsync
+POST /accounts/set-key-connector-key  [Api]
+POST /accounts/convert-to-key-connector  [Api]
+POST /accounts/key-connector/enroll  [Api]
+
+# TwoFactorController: UserService.UpdateTwoFactorProviderAsync (logEvent true) / DisableTwoFactorProviderAsync -> LogUserEventAsync
+PUT /two-factor/authenticator  [Api]
+POST /two-factor/authenticator  [Api]  # delegates to PutAuthenticator
+DELETE /two-factor/authenticator  [Api]
+PUT /two-factor/yubikey  [Api]
+POST /two-factor/yubikey  [Api]  # delegates to PutYubiKey
+PUT /two-factor/duo  [Api]
+POST /two-factor/duo  [Api]  # delegates to PutDuo
+PUT /two-factor/email  [Api]
+POST /two-factor/email  [Api]  # delegates to PutEmail
+PUT /two-factor/disable  [Api]
+POST /two-factor/disable  [Api]  # delegates to PutDisable
+# WebAuthn commands (Start passes setEnabled=false but still logs; Complete; Delete) -> UserService.UpdateTwoFactorProviderAsync -> LogUserEventAsync
+POST /two-factor/get-webauthn-challenge  [Api]
+PUT /two-factor/webauthn  [Api]
+POST /two-factor/webauthn  [Api]  # delegates to PutWebAuthn
+DELETE /two-factor/webauthn  [Api]
+
+# Events: CollectController.Post -> LogUserEventAsync for user-type events
+POST /collect  [Events]
+
+# Sso: AccountController.ExternalCallback -> CreateUserAndOrgUserConditionallyAsync -> UserService.UpdateTwoFactorProviderAsync (JIT user with 2FA policy) -> LogUserEventAsync
+GET /Account/ExternalCallback  [Sso]
+
+# Identity: BaseRequestValidator.BuildSuccessResultAsync / BuildErrorResultAsync / LogFailedLoginEvent, and TwoFactorAuthenticationValidator -> UserService.RecoverTwoFactorAsync, all under the grant validators' ValidateAsync
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+
+# Not listed: organization two-factor routes (call IOrganizationService, not IUserService); WebAuthnTokenProvider calls UpdateTwoFactorProviderAsync with logEvent: false (no event logged; it runs under the Identity validators anyway).

@@ -1,0 +1,13 @@
+# confidence: high — flag removal: one action body (recover-account) and the v2 validator it reaches change; the v1 command and the reset-password alias route are deleted; removed FeatureFlagKeys constant reaches GET /config
+# Changed members: OrganizationUsersController.PutRecoverAccount -> RecoverAccount (always uses v2 command), PutResetPassword alias (deleted route, not listed),
+#   AdminRecoverAccountValidator.ValidateAsync (flag check removed), FeatureDisabledError (removed), FeatureFlagKeys.AdminResetTwoFactor (removed),
+#   IAdminRecoverAccountCommand/AdminRecoverAccountCommand v1 (deleted, only called by the controller action) and its DI registration (removed)
+# Not listed: controller/validator ctor changes only drop dependencies; InjectOrganizationUserAttribute change is a doc comment.
+
+# OrganizationUsersController.RecoverAccount (body changed) -> AccountRecoveryV2.IAdminRecoverAccountCommand.RecoverAccountAsync -> IAdminRecoverAccountValidator.ValidateAsync
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+
+# FeatureFlagKeys.AdminResetTwoFactor removed -> IFeatureService.GetAll -> ConfigResponseModel.FeatureStates
+GET /config  [Api]
+
+# PUT /organizations/{orgId}/users/{id}/reset-password is deleted by this PR (no action serves it at the commit): not listed.

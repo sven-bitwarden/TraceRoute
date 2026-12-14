@@ -1,0 +1,28 @@
+# confidence: high — changes are in Send request/response models and one SendsController action; binders and returners enumerated with git grep; new SendType.Item reaches only code naming it (all in the changed members)
+# Changed members: SendsController.AccessUsingAuth (access count for Item), SendRequestModel.Data (new bound property with [StringLength]) and UpdateSend (Item case),
+#   SendAccessResponseModel ctor (+ Data), SendResponseModel ctor (+ Data) and base class (HttpExtensions.ResponseModel), SendType.Item (new enum value)
+
+# SendsController.AccessUsingAuth body changed; also builds SendAccessResponseModel
+POST /sends/access  [Api]
+# SendAccessResponseModel ctor (response model)
+POST /sends/access/{id}  [Api]
+
+# SendRequestModel bound ([FromBody]) + ToSend/UpdateSend; Post/Put/PostFile also return SendResponseModel
+POST /sends  [Api]
+POST /sends/file/v2  [Api]
+PUT /sends/{id}  [Api]
+
+# SendResponseModel ctor / base class (response model, directly or nested in ListResponseModel / SendFileUploadDataResponseModel)
+GET /sends/{id}  [Api]
+GET /sends  [Api]
+GET /sends/{id}/file/{fileId}  [Api]
+PUT /sends/{id}/remove-password  [Api]  # delegates to PutRemoveAuth
+PUT /sends/{id}/remove-auth  [Api]
+# SyncResponseModel.Sends = new SendResponseModel(...)
+GET /sync  [Api]
+
+# SendWithIdRequestModel : SendRequestModel bound nested in AccountDataRequestModel.Sends; SendRotationValidator calls UpdateSend
+POST /accounts/key-management/rotate-user-account-keys  [Api]
+POST /accounts/key-management/rotate-user-keys  [Api]
+
+# Not listed: UpdateKeyRequestModel (has SendWithIdRequestModel) is bound by no action; MultipartFormDataHelper.GetSendFileAsync has no callers (dead).

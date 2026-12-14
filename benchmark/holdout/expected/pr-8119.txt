@@ -1,0 +1,6 @@
+# confidence: high — IOrganizationUserUserDetailsQuery.Get / GetAccountRecoveryEnrolledUsers lose the Custom-role permissions JSON round-trip; their only caller is OrganizationUsersController.GetAll. The removed GetOrganizationUserUserDetails had no production callers
+# Changed members: OrganizationUserUserDetailsQuery.Get, OrganizationUserUserDetailsQuery.GetAccountRecoveryEnrolledUsers (Permissions no longer re-serialized for Custom users);
+#   IOrganizationUserUserDetailsQuery/OrganizationUserUserDetailsQuery.GetOrganizationUserUserDetails (removed; dead code at the parent: tests only)
+
+# Api: OrganizationUsersController.GetAll -> IOrganizationUserUserDetailsQuery.Get / GetAccountRecoveryEnrolledUsers
+GET /organizations/{orgId}/users  [Api]

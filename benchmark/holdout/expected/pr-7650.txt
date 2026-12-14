@@ -1,0 +1,10 @@
+# confidence: high — adds ChangeEmailCommand and OrganizationDomainAllowEmailChangeQuery with their DI registrations, but nothing at <sha> calls IChangeEmailCommand (the query's only caller is the command), so all new code is dead
+# Changed members: ChangeEmailCommand (new) / IChangeEmailCommand (new), OrganizationDomainAllowEmailChangeQuery (new) / IOrganizationDomainAllowEmailChangeQuery (new),
+#   OrganizationDomainAllowEmailChangeDenialReason (new enum), UserServiceCollectionExtensions.AddUserEmailCommands (new private helper, only registers IChangeEmailCommand)
+#   and its call from AddUserServices, OrganizationServiceCollectionExtensions (registers IOrganizationDomainAllowEmailChangeQuery),
+#   IOrganizationDomainRepository (only drops the file-level `#nullable enable`: annotations on an interface, no behaviour)
+
+# Dead code: no production code resolves or calls IChangeEmailCommand at <sha> (only its registration and tests);
+# IOrganizationDomainAllowEmailChangeQuery is only used by ChangeEmailCommand.
+# DI-registration rule: the registrations (including the new AddUserEmailCommands helper, whose only statement registers the new service)
+# are of new services whose callers are traced on their own (none), so no startup entries.

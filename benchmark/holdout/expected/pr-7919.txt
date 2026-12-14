@@ -1,0 +1,59 @@
+# confidence: medium — the direct paths (OrganizationUsersController.Put + v2 command/validator, OrganizationDataOwnershipPolicyRequirement refactor, CipherService share validation) are clear; the StandardUser/SystemUser primary-constructor rewrites (StandardUser gains two stored properties) are listed as constructor changes of models wherever they're built, which a stricter reading would drop
+# Changed members: OrganizationUsersController.Put (binds Organization, new private GetAuthorizedCollectionsToSaveAsync, flag-gated v2 path; PostPut removed: deleted route, not listed),
+#   v2 UpdateOrganizationUserCommand / UpdateOrganizationUserValidator / UpdateOrganizationUserRequest / Errors (new, called only from Put), OrganizationUser.UpdateOrganizationUser (new; v2 command only),
+#   CollectionAccessSelection.Valid (new; v2 validator only), IOrganizationUserRole / OrganizationUserRole (new), NotFoundError default message (only v2 CollectionNotFound/GroupNotFound omit it),
+#   OrganizationUserValidationService.CanManage -> CanManageAsync (no callers at <sha>^ or <sha>: dead), CanManageRoleChangeAsync / ValidateFreeOrgAdminLimitAsync (new; v2 validator only),
+#   OrganizationUserAction Errors (CannotManageTargetUser removed, only used by dead CanManage; new errors used by the service),
+#   OrganizationDataOwnershipPolicyRequirement.GetDefaultCollectionRequestOnPolicyEnable / IgnoreStorageLimitsOnMigration / EligibleForSelfRevoke (bodies refactored), GetDefaultCollectionRequestOnUpdate (new; v2 command),
+#   StandardUser and SystemUser constructors (rewritten as primary constructors; StandardUser adds OrganizationUserType/Permissions),
+#   OrganizationUser entity (adds IOrganizationUserRole, drops redundant `#nullable enable`: Nullable is enabled project-wide), OrganizationUsersController ctor (deps only),
+#   DI registrations of the new v2 command/validator (new services, callers listed via Put)
+
+# Api: OrganizationUsersController.Put (changed directly) -> v1 IUpdateOrganizationUserCommand or v2 UpdateOrganizationUserCommand -> UpdateOrganizationUserValidator -> IOrganizationUserValidationService.CanManageRoleChangeAsync / ValidateFreeOrgAdminLimitAsync,
+#   CollectionAccessSelection.Valid, OrganizationUser.UpdateOrganizationUser, OrganizationDataOwnershipPolicyRequirement.GetDefaultCollectionRequestOnUpdate; also new StandardUser(...)
+PUT /organizations/{orgId}/users/{id}  [Api]
+
+# Api: OrganizationUsersController.RevokeSelfAsync -> ISelfRevokeOrganizationUserCommand.SelfRevokeUserAsync -> OrganizationDataOwnershipPolicyRequirement.EligibleForSelfRevoke
+PUT /organizations/{orgId}/users/revoke-self  [Api]
+
+# Api: CiphersController share -> ICipherService.ShareAsync / ShareManyAsync -> ValidateCipherCanBeShared -> IgnoreStorageLimitsOnMigrationAsync -> OrganizationDataOwnershipPolicyRequirement.IgnoreStorageLimitsOnMigration
+PUT /ciphers/{id}/share  [Api]
+POST /ciphers/{id}/share  [Api]  # PostShare (obsolete) delegates to PutShare
+PUT /ciphers/share  [Api]
+POST /ciphers/share  [Api]  # PostShareMany (obsolete) delegates to PutShareMany
+
+# Api: policy save -> ISavePolicyCommand.SaveAsync -> OrganizationDataOwnershipPolicyEventHandler.ExecutePostUpsertSideEffectAsync (IOnPolicyPostUpdateEvent)
+#   -> UpsertDefaultCollectionsForUsersAsync -> GetDefaultCollectionRequestOnPolicyEnable (needs OrganizationModelOwnershipPolicyModel metadata: both controllers can send it)
+# Also via constructor: SavePolicyRequest.ToSavePolicyModelAsync -> PolicyRequestModel.ToPolicyUpdateAsync builds a StandardUser; public PolicyUpdateRequestModel.ToSavePolicyModel builds a SystemUser
+PUT /organizations/{orgId}/policies/{type}  [Api]
+PUT /public/policies/{type}  [Api]
+
+# Via constructor only (StandardUser / SystemUser built; primary-constructor rewrite, StandardUser stores two new optional properties):
+# OrganizationUsersController.BulkRevokeAsync (+ PatchBulkRevokeAsync delegates) and AutomaticallyConfirmOrganizationUserAsync build a StandardUser
+PUT /organizations/{orgId}/users/revoke  [Api]
+PATCH /organizations/{orgId}/users/revoke  [Api]
+POST /organizations/{orgId}/users/{id}/auto-confirm  [Api]
+# OrganizationDomainController.Verify -> IVerifyOrganizationDomainCommand.UserVerifyOrganizationDomainAsync builds a StandardUser (then saves SingleOrg policy: SingleOrgPolicyEventHandler pre-upsert may build one too)
+POST /organizations/{orgId}/domain/{id}/verify  [Api]
+# OrganizationsController.PostSso -> ISsoConfigService.SaveAsync builds a SystemUser (and saves SingleOrg/ResetPassword/RequireSso policies)
+POST /organizations/{id:guid}/sso  [Api]
+# OrganizationUsersController.RecoverAccount -> IAdminRecoverAccountCommand.RecoverAccountAsync -> CheckPoliciesOnTwoFactorRemovalAsync builds a SystemUser
+PUT /organizations/{orgId}/users/{id}/recover-account  [Api]
+# Public MembersController.Revoke builds a SystemUser
+POST /public/members/{id}/revoke  [Api]
+# Scim UsersController.Put builds a SystemUser
+PUT /v2/{organizationId}/users/{id}  [Scim]
+# TwoFactorController deletes -> IUserService.DisableTwoFactorProviderAsync -> CheckPoliciesOnTwoFactorRemovalAsync builds a SystemUser
+DELETE /two-factor/authenticator  [Api]
+DELETE /two-factor/yubikey  [Api]
+DELETE /two-factor/duo  [Api]
+DELETE /two-factor/webauthn/all  [Api]
+DELETE /two-factor/email  [Api]
+# Identity: BaseRequestValidator.ValidateAsync -> ValidateTwoFactorAsync -> ITwoFactorAuthenticationValidator.VerifyTwoFactorAsync -> IUserService.RecoverTwoFactorAsync -> CheckPoliciesOnTwoFactorRemovalAsync builds a SystemUser
+entry ResourceOwnerPasswordValidator.ValidateAsync  [IdentityServer, Identity]
+entry CustomTokenRequestValidator.ValidateAsync  [IdentityServer, Identity]
+entry WebAuthnGrantValidator.ValidateAsync  [IdentityServer, Identity]
+
+# Not listed: POST /organizations/{orgId}/users/{id} (PostPut) is deleted by this PR. IOrganizationDomainService.ValidateOrganizationsDomainAsync ->
+# SystemVerifyOrganizationDomainAsync (builds a SystemUser) is only run by the ValidateOrganizationDomainJob Quartz job. PolicyUpdateRequestModel.ToPolicyUpdate has no callers.
+# CanManage/CanManageAsync is dead. No startup entries: the new registrations are of new services whose only caller (Put) is listed.

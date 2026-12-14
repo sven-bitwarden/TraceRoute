@@ -1,0 +1,68 @@
+# confidence: medium — AddPamServices (Api only) now registers the commercial CipherLeaseGate over UnrestrictedCipherLeaseGate, so every ICipherLeaseGate call site in the Api host runs new code (CiphersController helpers, SyncController, EmergencyAccessController, OrganizationExportController); the PAM minimal-API pre-check/state/bypassable-ciphers handlers are new. Controller reach computed per action through the private Authorize*/Build* helpers; spot-checked
+# Changed members: new CipherLeaseGate (all ICipherLeaseGate members incl. new EnsureCanMutateAsync/EnsureCanMutateManyAsync), GatingCollectionResolver,
+#   AccessPreCheckQuery, GetCipherAccessStateQuery, ListRuleBypassableCiphersQuery (+ their DI registrations; new services reach only their callers);
+#   CipherLeaseEndpointsHandler.PreCheck/State (were NotImplemented), AccessRuleEndpointsHandler.GetBypassableCiphers (new), AccessRuleEndpoints.MapAccessRuleEndpoints (new MapGet);
+#   AccessPreCheckResponseModel / CipherAccessStateResponseModel new ctors + properties, new RuleBypassableCiphersResponseModel;
+#   ICipherLeaseGate/UnrestrictedCipherLeaseGate: new EnsureCanMutate* members (no callers outside the gates yet), doc comments;
+#   Core.csproj: InternalsVisibleTo only (reaches nothing)
+
+# PAM minimal APIs (Api host, commercial builds)
+minimal-api GET /leases/ciphers/{id:guid}/pre-check  [Api]  # CipherLeaseEndpointsHandler.PreCheck -> IAccessPreCheckQuery, AccessPreCheckResponseModel ctor
+minimal-api GET /leases/ciphers/{id:guid}/state  [Api]  # CipherLeaseEndpointsHandler.State -> IGetCipherAccessStateQuery, CipherAccessStateResponseModel ctor
+entry CipherLeaseEndpoints.MapCipherLeaseEndpoints  [minimal API]  # group prefix /leases/ciphers/{id:guid} from PamEndpointsExtensions.MapPamEndpoints
+minimal-api GET /organizations/{orgId:guid}/access-rules/{id:guid}/bypassable-ciphers  [Api]  # new; AccessRuleEndpointsHandler.GetBypassableCiphers -> IListRuleBypassableCiphersQuery -> IGatingCollectionResolver
+entry AccessRuleEndpoints.MapAccessRuleEndpoints  [minimal API]  # changed (new MapGet); group prefix /organizations/{orgId:guid}/access-rules
+
+# ICipherLeaseGate re-registered (AddScoped<ICipherLeaseGate, CipherLeaseGate> in AddPamServices, called from Api Startup) -> every caller of its members:
+# Api: CiphersController actions reaching _cipherLeaseGate via AuthorizeRead/AdminRead/WriteReturn/AdminWriteReturnOrThrowAsync, Build*ResponseAsync, or direct calls
+GET /ciphers/{id}  [Api]  # Get
+GET /ciphers/{id}/admin  [Api]  # GetAdmin
+GET /ciphers/{id}/details  [Api]  # GetDetails
+GET /ciphers/{id}/full-details  [Api]  # GetFullDetails
+GET /ciphers  [Api]  # GetAll
+POST /ciphers  [Api]  # Post
+POST /ciphers/create  [Api]  # PostCreate
+POST /ciphers/admin  [Api]  # PostAdmin
+PUT /ciphers/{id}  [Api]  # Put
+POST /ciphers/{id}  [Api]  # PostPut
+PUT /ciphers/{id}/admin  [Api]  # PutAdmin
+POST /ciphers/{id}/admin  [Api]  # PostPutAdmin
+GET /ciphers/organization-details  [Api]  # GetOrganizationCiphers
+GET /ciphers/organization-details/logins  [Api]  # GetOrganizationLoginCiphers
+GET /ciphers/organization-details/assigned  [Api]  # GetAssignedOrganizationCiphers
+PUT /ciphers/{id}/partial  [Api]  # PutPartial
+POST /ciphers/{id}/partial  [Api]  # PostPartial
+PUT /ciphers/{id}/share  [Api]  # PutShare
+POST /ciphers/{id}/share  [Api]  # PostShare
+PUT /ciphers/{id}/collections  [Api]  # PutCollections
+POST /ciphers/{id}/collections  [Api]  # PostCollections
+PUT /ciphers/{id}/collections_v2  [Api]  # PutCollections_vNext
+POST /ciphers/{id}/collections_v2  [Api]  # PostCollections_vNext
+PUT /ciphers/{id}/collections-admin  [Api]  # PutCollectionsAdmin
+POST /ciphers/{id}/collections-admin  [Api]  # PostCollectionsAdmin
+PUT /ciphers/{id}/archive  [Api]  # PutArchive
+PUT /ciphers/archive  [Api]  # PutArchiveMany
+PUT /ciphers/{id}/unarchive  [Api]  # PutUnarchive
+PUT /ciphers/unarchive  [Api]  # PutUnarchiveMany
+PUT /ciphers/{id}/restore  [Api]  # PutRestore
+PUT /ciphers/{id}/restore-admin  [Api]  # PutRestoreAdmin
+PUT /ciphers/restore  [Api]  # PutRestoreMany
+PUT /ciphers/restore-admin  [Api]  # PutRestoreManyAdmin
+PUT /ciphers/share  [Api]  # PutShareMany
+POST /ciphers/share  [Api]  # PostShareMany
+POST /ciphers/{id}/attachment/v2  [Api]  # PostAttachment
+POST /ciphers/{id}/attachment  [Api]  # PostAttachmentV1
+POST /ciphers/{id}/attachment-admin  [Api]  # PostAttachmentAdmin
+GET /ciphers/{id}/attachment/{attachmentId}/admin  [Api]  # GetAttachmentDataAdmin
+GET /ciphers/{id}/attachment/{attachmentId}  [Api]  # GetAttachmentData
+DELETE /ciphers/{id}/attachment/{attachmentId}  [Api]  # DeleteAttachment
+POST /ciphers/{id}/attachment/{attachmentId}/delete  [Api]  # PostDeleteAttachment
+DELETE /ciphers/{id}/attachment/{attachmentId}/admin  [Api]  # DeleteAttachmentAdmin
+POST /ciphers/{id}/attachment/{attachmentId}/delete-admin  [Api]  # PostDeleteAttachmentAdmin
+
+# Api: other controllers calling ICipherLeaseGate directly
+GET /sync  [Api]  # SyncController.Get -> AuthorizeReadManyAsync
+POST /emergency-access/{id}/view  [Api]  # EmergencyAccessController.ViewCiphers
+GET /organizations/{organizationId}/export  [Api]  # OrganizationExportController.Export
+
+# Not listed: handler ctors only add injected queries; no other host calls AddPamServices (other hosts keep UnrestrictedCipherLeaseGate, whose only change is the uncalled EnsureCanMutate*).

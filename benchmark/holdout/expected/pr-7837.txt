@@ -1,0 +1,14 @@
+# confidence: high — the only changed production member is AddCustomDataProtectionServices (moved to DataProtectionServiceCollectionExtensions, now throws on missing/failed certificates) plus its new private helper DownloadRequiredCertFromBlobStorage; it is data-protection setup run from each host's Startup.ConfigureServices, so it reaches those hosts' startup entries
+# Changed members: ServiceCollectionExtensions.AddCustomDataProtectionServices (removed) -> DataProtectionServiceCollectionExtensions.AddCustomDataProtectionServices (new, stricter errors);
+#   DataProtectionServiceCollectionExtensions.DownloadRequiredCertFromBlobStorage (new, private, only called from AddCustomDataProtectionServices)
+
+# Data protection setup (not a service registration of the solution) -> each host's Startup.ConfigureServices
+entry Startup.ConfigureServices  [startup, Api]
+entry Startup.ConfigureServices  [startup, Identity]
+entry Startup.ConfigureServices  [startup, Admin]
+entry Startup.ConfigureServices  [startup, Billing]
+entry Startup.ConfigureServices  [startup, Events]
+entry Startup.ConfigureServices  [startup, EventsProcessor]
+entry Startup.ConfigureServices  [startup, Sso]
+entry Startup.ConfigureServices  [startup, Scim]
+entry Startup.ConfigureServices  [startup, SeederApi]

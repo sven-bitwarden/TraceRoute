@@ -1,0 +1,7 @@
+# confidence: high — changed code is ImportCiphersController's org-import permission check and ImportCiphersCommand.ImportIntoOrganizationalVaultAsync, whose only caller is the org-import action; the individual-import edits are null-forgiving/var only
+# Changed members: ImportCiphersController.PostImportOrganization (calls the renamed check), private CheckOrgImportPermission -> CheckOrgImportPermissionAsync (no longer allows empty collections);
+#   ImportCiphersCommand.ImportIntoOrganizationalVaultAsync (org id null checks, provider-user cross-check via ICurrentContext.ProviderUserForOrgAsync)
+# No behaviour change: ImportCiphersCommand nullable enabled, ImportIntoIndividualVaultAsync only gains `!` and `var`; ctor only adds ICurrentContext (DI only).
+
+# Api: PostImportOrganization -> CheckOrgImportPermissionAsync, IImportCiphersCommand.ImportIntoOrganizationalVaultAsync
+POST /ciphers/import-organization  [Api]
