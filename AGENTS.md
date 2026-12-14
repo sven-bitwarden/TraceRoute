@@ -246,7 +246,8 @@ Order of work:
      registrations it makes, when every statement of the helper is one (recursively, in any project, the user's decision
      of 2026-12-14: another project's helper is read in its own compilation, `ISourceAssemblySymbol.Compilation`; binding it
      in the caller's crashed 14 benchmark PRs, so until then only the same project's were followed and #8812's five hosts
-     calling a library's helper ran whole), and a helper added or removed
+     calling a library's helper ran whole; a project that gets the library as metadata, not source, still can't read it: Admin's compilation binds
+     `Subscriptions.Organization` as a `NonSourceAssemblySymbol`, so #8812's call there stays host-wide, the safe side), and a helper added or removed
      whole starts from its services; a removed call whose helper is gone adds nothing, since the helper's removal is
      traced itself (#7534 renamed a helper, #7676 removed one; 2026-12-11). Any other statement (options, a named
      `HttpClient`, middleware, a framework service) traces the method as before: host-wide, since what it changes
