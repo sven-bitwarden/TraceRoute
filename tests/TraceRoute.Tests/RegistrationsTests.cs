@@ -24,9 +24,9 @@ public class RegistrationsTests
         """;
 
     [Theory]
-    [InlineData("Core", "IFoo")] // the helper's registrations
-    [InlineData("Api", null)] // another project's helper is in another compilation: not followed
-    public async Task ACallToARegistrationHelper_IsItsRegistrations_InTheSameProject(string project, string? service)
+    [InlineData("Core")] // the helper's registrations
+    [InlineData("Api")] // another project's helper, read in its own compilation (the helper rule of 2026-12-14)
+    public async Task ACallToARegistrationHelper_IsItsRegistrations_InAnyProject(string project)
     {
         var solution = TestSolution.Create(("Core", "Core/Di.cs", Di), ("Core", "Core/CoreServices.cs", Helper), (project, $"{project}/Startup.cs", """
             using Core;
@@ -36,7 +36,7 @@ public class RegistrationsTests
         var document = solution.Projects.Single(p => p.Name == project).Documents.Single(d => d.Name == "Startup.cs");
         var statement = (await document.GetSyntaxRootAsync(TestContext.Current.CancellationToken))!.DescendantNodes().OfType<ExpressionStatementSyntax>().Single();
 
-        Assert.Equal(service, Registrations.ServicesIn(statement, (await document.GetSemanticModelAsync(TestContext.Current.CancellationToken))!)?.Single().Service.Name);
+        Assert.Equal("IFoo", Registrations.ServicesIn(statement, (await document.GetSemanticModelAsync(TestContext.Current.CancellationToken))!)?.Single().Service.Name);
     }
 
     [Theory]

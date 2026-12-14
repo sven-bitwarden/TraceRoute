@@ -357,7 +357,7 @@ public class ImpactAnalyzerTests
             [HttpGet("{id}")] public void Get([Core.InjectItem] string item) { }
             [HttpPut("{id}"), Core.Audited] public void Put(string id) { }
             [HttpGet("plain")] public void Plain() { }
-            public object Make() => new Core.InjectItemAttribute(); // constructs it, doesn't apply it
+            public object Make() => new Core.InjectItemAttribute(); // creates one: what it hands the instance to can run it
         }
         [Route("logs"), Core.Audited]
         public class LogsController : ControllerBase { [HttpGet] public void List() { } }
@@ -377,7 +377,24 @@ public class ImpactAnalyzerTests
                 .Replace("AuditedAttribute : BinderAttribute { }", "AuditedAttribute : BinderAttribute { public override string Source => \"audit\"; }"),
             ("Api", "Api/C.cs", AttributeUsages));
 
-        Assert.Equal(["GET /items/{id}", "GET /logs", "PUT /items/{id}"], RoutesOf(report));
+        Assert.Equal(["ANY /items", "GET /items/{id}", "GET /logs", "PUT /items/{id}"], RoutesOf(report));
+    }
+
+    /// <summary>Api adds its exception filter with <c>new</c> in a model convention, not as <c>[...]</c>: it was dead code (#8684).</summary>
+    [Fact]
+    public async Task FilterAttributeAddedWithNew_RunsFromTheCodeThatAddsIt()
+    {
+        const string before = """
+            namespace Core;
+            public class ErrorFilterAttribute : System.Attribute { public virtual int OnException() => 1; }
+            """;
+
+        var report = await AnalyzeChangeAsync(before, before.Replace("=> 1;", "=> 2;"),
+            ("Api", "Api/Startup.cs", "public class Startup { public static System.Collections.Generic.List<object> Filters = new(); public void ConfigureServices() => Filters.Add(new Core.ErrorFilterAttribute()); }"));
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal(["Startup.ConfigureServices"], impact.EntryPoints.Select(e => e.Entry));
+        Assert.Empty(impact.Ignored);
     }
 
     [Fact]
@@ -391,7 +408,7 @@ public class ImpactAnalyzerTests
         var report = await AnalyzeChangeAsync(before, before.Replace("public sealed class InjectItemAttribute", "[System.AttributeUsage(System.AttributeTargets.All)] public sealed class InjectItemAttribute"),
             ("Api", "Api/C.cs", AttributeUsages));
 
-        Assert.Equal(["GET /items/{id}"], RoutesOf(report));
+        Assert.Equal(["ANY /items", "GET /items/{id}"], RoutesOf(report));
         Assert.Null(Assert.Single(report.Impacts).Note);
     }
 
@@ -2072,6 +2089,23 @@ public class ImpactAnalyzerTests
         Assert.Equal(
             ["CoreServices.AddBar: GET /bar", "CoreServices.AddBarQueries: GET /bar", "CoreServices.AddCore: GET /bar"],
             report.Impacts.Select(i => $"{i.Change.Display}: {string.Join(", ", i.Routes.Select(r => r.Route.ToString()).Concat(i.EntryPoints.Select(e => e.Entry)))}").Order());
+    }
+
+    /// <summary>#8812 added a call to another project's registrations-only helper to five hosts' startup (the helper rule of 2026-12-14).</summary>
+    [Fact]
+    public async Task CallToAnotherProjectsRegistrationHelper_ReachesWhatCallsItsServices()
+    {
+        const string path = "Api/Startup.cs";
+        const string before = "using Core; using Microsoft.Extensions.DependencyInjection; public class Startup { public void ConfigureServices(IServiceCollection services) { } }";
+        var after = before.Replace("services) { }", "services) { services.AddCore(); }");
+        var baseSolution = TestSolution.Create([("Core", "Core/Services.cs", Services), Host[0], Host[2], ("Api", path, before), ("Core", "Core/Mvc.cs", TestSolution.MvcStubs)]);
+        var analyzer = new ImpactAnalyzer(baseSolution, SolutionLoader.Apply(baseSolution, TestSolution.Root, [new FileVersion(path, after)]), TestSolution.Root, _ => false, maxDepth: 64);
+
+        var report = await analyzer.AnalyzeAsync([new(path, path, before, after)], TextWriter.Null, TestContext.Current.CancellationToken);
+
+        var impact = Assert.Single(report.Impacts);
+        Assert.Equal(["GET /foo"], impact.Routes.Select(r => r.Route.ToString()).Distinct());
+        Assert.Empty(impact.EntryPoints);
     }
 
     [Fact]

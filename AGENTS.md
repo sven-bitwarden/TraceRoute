@@ -118,7 +118,10 @@ Order of work:
      in code. On a parameter or method that's the method; on a controller, every action it and its subclasses
      declare. Usages are the attribute's constructor references inside `[...]`, including derived attributes', so
      `[BindOrganization]` counts for `BindOrganizationAttribute` (#8933). A change to an attribute's own declaration
-     starts from those decorated members.
+     starts from those decorated members. Code that creates one with `new` counts too (2026-12-14): it hands the instance
+     to the framework, as Api's `PublicApiControllersModelConvention` does with `controller.Filters.Add(new
+     ExceptionHandlerFilterAttribute(...))`. Until then a change to that global exception filter's `OnException` was
+     `ignored` as dead code, and CI would have run nothing for it (#8684, harmless there: the same IL).
    - **Implicit callers**, for code that runs without a call by name (`Tracing/Steps`: `ConstructorStep`, `StaticConstructorStep`, `FrameworkIlStep`, `FrameworkCallbackStep`, `ReflectionStep`, `SerializerStep`, `ControllerStep`, `FrameworkArgumentStep`):
      - A constructor's callers are also its type's instance members: a constructor with logic runs for every use of
        the object. A controller's constructor reaches its actions. A static constructor's are all the type's members
@@ -240,8 +243,10 @@ Order of work:
      members, whatever method holds them (a `ServiceCollectionExtensions` helper, `Startup.ConfigureServices`). A new
      service's registration then reaches only the new code that calls it. A removed registration whose type is gone
      adds nothing (its callers changed too). A call to one of the solution's registration helpers counts as the
-     registrations it makes, when every statement of the helper is one (recursively, within the project: another
-     project's helper is in another compilation, and following it crashed 14 benchmark PRs), and a helper added or removed
+     registrations it makes, when every statement of the helper is one (recursively, in any project, the user's decision
+     of 2026-12-14: another project's helper is read in its own compilation, `ISourceAssemblySymbol.Compilation`; binding it
+     in the caller's crashed 14 benchmark PRs, so until then only the same project's were followed and #8812's five hosts
+     calling a library's helper ran whole), and a helper added or removed
      whole starts from its services; a removed call whose helper is gone adds nothing, since the helper's removal is
      traced itself (#7534 renamed a helper, #7676 removed one; 2026-12-11). Any other statement (options, a named
      `HttpClient`, middleware, a framework service) traces the method as before: host-wide, since what it changes
@@ -354,7 +359,8 @@ Order of work:
      through every repository's `CreateAsync`). The members holding them are walked. A script that defines none of
      those (a data fix) is `untraced`; objects no C# names are `ignored`. Comments are stripped first: #8888's
      `AccessRequest` table names `AccessRule_DeleteById` in one, which made the table a user of the procedure (55 false routes).
-   - A table or view change that **only adds columns** (every added line is a column: `[Name] TYPE` in a table,
+   - A table or view change that **only adds columns** (the user's rule of 2026-12-14 in `LABELLING.md` too: a new
+     column is new code) (every added line is a column: `[Name] TYPE` in a table,
      `[Name]`, `O.[Name]` or `... AS [Name]` in a select list; nothing removed, trailing commas ignored) reaches only
      the scripts that name a new column or INSERT/MERGE into the object; an UPDATE or DELETE of other columns can't
      tell (#8108: every revision-date bump writes `User`). A reader selecting every column hands the new one to C#,

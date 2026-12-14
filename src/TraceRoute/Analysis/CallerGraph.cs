@@ -375,6 +375,7 @@ public sealed class CallerGraph(
     /// <summary>
     /// The members an attribute (or one derived from it) is applied to. On a parameter, that's its method; on a
     /// controller, every action it and its subclasses declare. Other types are left out: what uses them isn't a call.
+    /// Code that creates one with <c>new</c> counts too: it hands the instance to the framework (a global filter).
     /// </summary>
     public Task<IReadOnlyList<ISymbol>> DecoratedAsync(INamedTypeSymbol attribute, CancellationToken ct) =>
         _decorated.GetOrAdd(attribute, a => new(() => FindDecoratedAsync((INamedTypeSymbol)a, ct))).Value;
@@ -387,11 +388,14 @@ public sealed class CallerGraph(
             foreach (var (document, position) in await References.SitesAsync(constructor, [], anyMention: false, ct))
             {
                 var usage = (await document.GetSyntaxRootAsync(ct))!.FindToken(position).Parent?.FirstAncestorOrSelf<AttributeSyntax>();
+                var model = (await document.GetSemanticModelAsync(ct))!;
                 if (usage?.Parent?.Parent is not { } target)
                 {
-                    continue; // `new XAttribute()` isn't a usage
+                    // `new XAttribute()`: an instance handed to MVC (`config.Filters.Add`, a model convention) runs for
+                    // what the code that creates it sets up. Skipping it made Api's global exception filter dead code (#8684).
+                    decorated.AddRange(await References.CallersAtAsync(model, position, ct));
+                    continue;
                 }
-                var model = (await document.GetSemanticModelAsync(ct))!;
                 switch (model.GetDeclaredSymbol(target, ct))
                 {
                     case INamedTypeSymbol type when Controllers.IsControllerLike(type):

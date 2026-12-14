@@ -98,7 +98,8 @@ public static partial class Registrations
     /// <summary>
     /// The services a call to one of the solution's registration helpers registers (<c>services.AddOrganizationServices()</c>):
     /// every statement of the helper is a registration or a call to another such helper (a final <c>return services;</c>
-    /// aside), in the same project (another project's is in another compilation). Null otherwise. A helper the call no longer binds to (a removed statement's, bound in the new code) registers
+    /// aside), in any project: another project's is read in its own compilation, which its assembly holds (binding it in
+    /// the caller's crashed 14 benchmark PRs). Null otherwise, and when that compilation isn't at hand (a retargeted assembly). A helper the call no longer binds to (a removed statement's, bound in the new code) registers
     /// nothing here: its removal is a change of its own.
     /// </summary>
     static List<(ITypeSymbol Service, ITypeSymbol? Implementation)>? HelperServices(InvocationExpressionSyntax call, SemanticModel model, HashSet<ISymbol> helpers)
@@ -109,12 +110,14 @@ public static partial class Registrations
             return [];
         }
         if (symbol is not IMethodSymbol method || !helpers.Add((method.ReducedFrom ?? method).OriginalDefinition)
-            || method.DeclaringSyntaxReferences is not [var reference] || !model.Compilation.ContainsSyntaxTree(reference.SyntaxTree)
+            || method.DeclaringSyntaxReferences is not [var reference]
+            || (model.Compilation.ContainsSyntaxTree(reference.SyntaxTree) ? model.Compilation : (method.ContainingAssembly as ISourceAssemblySymbol)?.Compilation)
+                is not { } compilation || !compilation.ContainsSyntaxTree(reference.SyntaxTree)
             || reference.GetSyntax() is not MethodDeclarationSyntax { Body: { } body })
         {
             return null;
         }
-        var helperModel = model.Compilation.GetSemanticModel(reference.SyntaxTree);
+        var helperModel = compilation.GetSemanticModel(reference.SyntaxTree);
         var services = new List<(ITypeSymbol, ITypeSymbol?)>();
         foreach (var statement in body.Statements.Where(s => s is not ReturnStatementSyntax { Expression: IdentifierNameSyntax }))
         {
