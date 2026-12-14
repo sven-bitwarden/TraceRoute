@@ -47,6 +47,10 @@ JOBS=4 benchmark/run.sh /tmp/server-bench /tmp/holdout-out benchmark/holdout
 python3 benchmark/score.py benchmark /tmp/bench-out --details
 ```
 
+macOS deletes files under `/tmp` that nobody has read for 3 days, a repo's `.git` included (2026-12-14: the bench
+checkout lost its `.git`, and the `-jobN` clones that borrow its objects broke with it). Make every checkout borrow
+from the source repo (`git clone --shared --no-checkout ~/source/server <dir>`), or keep it outside `/tmp`.
+
 Runs are in CI mode: like a CI job after its build, each PR's commit is checked out and `<commit>^ <commit>` traced,
 so only the base side is overlaid. Only TraceRoute's run is timed, not the checkout or restore. Results before
 2026-12-09's CI-mode switch overlaid every PR on one later `main`, which overstated times 2-3×.
@@ -169,6 +173,8 @@ so only the base side is overlaid. Only TraceRoute's run is timed, not the check
 | 2026-12-12 | Label change: #8203's `POST /organizations/{orgId}/service-accounts` is `{organizationId}`, and its 2 Stripe routes are gone (the call that sends the reverting mail is commented out). Found once #8203 stopped widening. Same run (8d4e7ae) rescored ([per PR](results/2026-12-12-tuning450-8d4e7ae-rescored.tsv)) | 8277/191/13595 | 38% | 98% | 478/127/1013 | 40 s | mean 17.5%, median 1% (7.7%) |
 | 2026-12-12 | Tool (5e5ab53): **nothing widens** (11 PRs to 0). A type with no members of its own (Dapper's `InstallationRepository`) is used where it comes from, so its constructor's caller is the type (#7228, #7569, #7898, #8438, #9142; a first cut used its bases' members and ran whole suites on 60 PRs through `ResponseModel`); an exception nothing creates is dead code (#8087, #8090); a type reflection finds comes from code that takes its assembly (`typeof(Program).Assembly`: MicroBenchmarks' benchmark classes, #8328, #9168); a mail template named by a bare string (`"OrganizationUserConfirmed"`) is found (#8131, #8203). Expected routes unchanged ([per PR](results/2026-12-12-tuning450-5e5ab53.tsv), `JOBS=4`) | 8277/191/13605 | 38% | 98% | 478/127/1015 | 40 s | mean 17%, median 1% (7.7%) |
 | 2026-12-12 | Same, holdout h, totals only ([per PR](results/2026-12-12-holdout-h-5e5ab53.tsv), `JOBS=4`) | 655/17/979 | 40% | 97% | 86/26/107 | 22 s | mean 21%, median 1% (11%) |
+| 2026-12-14 | **Holdout h spent** into tuning (500 PRs). Its 11 silent misses, which an earlier audit kept as real, are 10 routes on #7957 (restore, seat and sponsorship routes reaching a changed `OrganizationUser` procedure through `AutoAddSeatsAsync`) and Api's startup on #8812 (a new registration-helper call in six hosts' startup, five found). Same run (5e5ab53) ([per PR](results/2026-12-14-tuning500-5e5ab53.tsv)) | 8932/208/14584 | 38% | 98% | 564/153/1122 | 40 s | mean 17%, median 1% (8%) |
+| 2026-12-14 | **Holdout i**, first blind score: 50 PRs merged 2026-04-01 to 2026-12-14, `draw.py` seed 20261220, none drawn or named in TraceRoute before; labelled blind by 5 agents as holdout h was. Recall 34%, against 96-97% on every earlier holdout's first score. By the labellers' own counts (labels, not the tool's output), #9009 (666 routes, medium confidence) and #7634 (284, low) hold 950 of its 1190 expected routes. 10% of its label routes aren't in `routes.txt` (holdout h: 23%). Totals only ([per PR](results/2026-12-14-holdout-i-5e5ab53.tsv), `JOBS=4`) | 404/786/1632 | 20% | 34% | 73/38/110 | 33 s | mean 17%, median 1% (11%) |
 
 **Suite run** (since 2026-12-10) is what the tool is for: the share of the server's 738 controller routes
 (`routes.txt`, from `trace-route --all-routes` at 2e8822023f; 743 at the oldest PR's commit) that CI would run for a
