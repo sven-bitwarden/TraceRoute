@@ -1,4 +1,5 @@
 # confidence: medium — very wide SQL/entity fan-out; callers enumerated with a receiver-aware caller walk at the commit (git grep based) plus manual handling of dispatch the walk can't see (policy event handlers, discount filters, IdentityServer, hosted services, scenes); some over-/under-reach likely at the edges
+# changed 2026-12-14: removed 10 routes (restore, seat, sponsorship, bulk task creation) that only read OrganizationUserUserDetailsView for emails (GetManyByMinimumRoleAsync, GetManyDetailsByRoleAsync), which only gains a column: added-column rule of 2026-12-14 (the user's decision); prompted by TraceRoute's output: yes
 # changed 2026-12-11: GET /Organizations/Edit and /Organizations/View [Admin] renamed to ANY (the actions have no verb attribute); removed web-push-auth POST/PUT (they call the SaveAsync overload that takes the org ids, which reads no org users) and billing preview plan-change/update (their Run overloads don't call the discount service); prompted by TraceRoute's output: yes
 # Changed members: OrganizationUser.AccessPam (new entity property, so every Dapper Create/Replace now passes @AccessPam / JSON AccessPam to the changed sprocs);
 #   OrganizationUserOrganizationDetails.AccessPam, OrganizationUserUserDetails.AccessPam (new; filled by the changed views / EF view queries);
@@ -49,15 +50,12 @@ POST /devices/{identifier}/keys  [Api]  # PostKeys -> PutKeys -> SaveAsync
 PUT /devices/{identifier}/keys  [Api]  # PutKeys -> SaveAsync
 POST /devices/{id}  [Api]  # PostPut -> Put -> SaveAsync
 PUT /devices/{id}  [Api]  # Put -> SaveAsync
-POST /organization/sponsorship/self-hosted/{sponsoringOrgId}/families-for-enterprise  [Api]  # CreateSponsorship -> CreateSponsorshipAsync -> AutoAddSeatsAsync
-POST /organization/sponsorship/{sponsoringOrgId}/families-for-enterprise  [Api]  # CreateSponsorship -> CreateSponsorshipAsync -> AutoAddSeatsAsync
 GET /organizations  [Api]  # GetUser
 POST /organizations  [Api]  # Post -> SignUpOrganizationAsync -> SignUpAsync
 POST /organizations/create-without-payment  [Api]  # CreateWithoutPaymentAsync -> SignUpOrganizationAsync -> SignUpAsync
 POST /organizations/licenses/self-hosted  [Api]  # CreateLicenseAsync -> SignUpAsync
 POST /organizations/users/invite-link/accept  [Api]  # AcceptInviteLink -> AcceptAsync -> AcceptExistingInviteAsync
 POST /organizations/users/invite-link/confirm  [Api]  # ConfirmInviteLink -> ConfirmAsync -> UpdateUserResetPasswordEnrollmentAsync
-POST /organizations/{id:guid}/seat  [Api]  # PostSeat -> AdjustSeatsAsync
 POST /organizations/{id:guid}/sso  [Api]  # PostSso -> SaveAsync -> AnyOrgUserHasKeyConnectorEnabledAsync
 POST /organizations/{id:guid}/subscribe-secrets-manager  [Api]  # PostSubscribeSecretsManagerAsync -> TryGrantOwnerAccessToSecretsManagerAsync
 POST /organizations/{id:guid}/subscription  [Api]  # PostSubscription -> GetProfileOrganizationResponseModelAsync
@@ -71,15 +69,10 @@ PATCH /organizations/{orgId}/users/enable-secrets-manager  [Api]  # PatchBulkEna
 PUT /organizations/{orgId}/users/enable-secrets-manager  [Api]  # BulkEnableSecretsManagerAsync
 POST /organizations/{orgId}/users/invite  [Api]  # Invite -> InviteUsersAsync -> SaveUsersSendInvitesAsync
 GET /organizations/{orgId}/users/mini-details  [Api]  # GetMiniDetails
-PATCH /organizations/{orgId}/users/restore  [Api]  # PatchBulkRestoreAsync -> BulkRestoreAsync -> RestoreUsersAsync -> AutoAddSeatsAsync
-PUT /organizations/{orgId}/users/restore  [Api]  # BulkRestoreAsync -> RestoreUsersAsync -> AutoAddSeatsAsync
 GET /organizations/{orgId}/users/{id}  [Api]  # Get
 POST /organizations/{orgId}/users/{id}  [Api]  # PostPut -> Put -> UpdateUserAsync
 PUT /organizations/{orgId}/users/{id}  [Api]  # Put -> UpdateUserAsync
 POST /organizations/{orgId}/users/{id}/confirm  [Api]  # Confirm -> ConfirmUserAsync -> SaveChangesToDatabaseAsync
-PATCH /organizations/{orgId}/users/{id}/restore  [Api]  # PatchRestoreAsync -> RestoreAsync -> RestoreUserAsync -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync
-PUT /organizations/{orgId}/users/{id}/restore  [Api]  # RestoreAsync -> RestoreUserAsync -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync
-PUT /organizations/{orgId}/users/{id}/restore/vnext  [Api]  # RestoreAsync_vNext -> RestoreUserAsync -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync
 POST /organizations/{orgId}/users/{organizationUserId}/accept  [Api]  # Accept -> UpdateUserResetPasswordEnrollmentAsync
 POST /organizations/{orgId}/users/{organizationUserId}/accept-init  [Api]  # AcceptInit -> InitPendingOrganizationAsync
 PUT /organizations/{orgId}/users/{userId}/reset-password-enrollment  [Api]  # PutResetPasswordEnrollment -> UpdateUserResetPasswordEnrollmentAsync
@@ -90,7 +83,6 @@ GET /public/members  [Api]  # List
 POST /public/members  [Api]  # Post -> InviteImportedOrganizationUsersAsync -> InviteOrganizationUsersAsync
 GET /public/members/{id}  [Api]  # Get
 PUT /public/members/{id}  [Api]  # Put
-POST /public/members/{id}/restore  [Api]  # Restore -> RestoreUserAsync -> RepositoryRestoreUserAsync -> AutoAddSeatsAsync
 POST /public/organization/import  [Api]  # Import -> ImportAsync
 PUT /public/organization/subscription  [Api]  # PostSubscriptionAsync -> UpdatePasswordManagerAsync -> UpdateSubscription -> AdjustSeatsAsync
 PUT /public/policies/{type}  [Api]  # Put -> SaveAsync
@@ -108,7 +100,6 @@ POST /sends/{id}/file/{fileId}  [Api]  # PostFileForExistingSend -> UploadFileTo
 PUT /sends/{id}/remove-auth  [Api]  # PutRemoveAuth -> SaveSendAsync -> LogSendCreatedEventAsync -> LogSendEventAsync -> OrganizationMembershipAsync
 PUT /sends/{id}/remove-password  [Api]  # PutRemovePassword -> PutRemoveAuth -> SaveSendAsync -> LogSendCreatedEventAsync -> LogSendEventAsync -> OrganizationMembershipAsync
 GET /sync  [Api]  # Get
-POST /tasks/{orgId:guid}/bulk-create  [Api]  # BulkCreateTasks -> CreateAsync
 DELETE /two-factor/authenticator  [Api]  # DeleteAuthenticator -> DisableTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
 POST /two-factor/authenticator  [Api]  # PostAuthenticator -> PutAuthenticator -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync
 PUT /two-factor/authenticator  [Api]  # PutAuthenticator -> UpdateTwoFactorProviderAsync -> LogUserEventAsync -> OrganizationMembershipAsync

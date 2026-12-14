@@ -1,4 +1,5 @@
 # confidence: medium — large PR: (1) OrganizationService.ReplaceAndUpdateCacheAsync is removed and every former caller now calls the new IReplaceOrganizationAndUpdateCacheCommand.RunAsync (same logic), so each of those callers is a changed member; (2) new Privileged Controls seat reserve/revert/seat-needed-email commands wired into invite, restore, staged invite, update-member, bulk enable PAM, invite links and Sso JIT provisioning; (3) AutoscalePrivilegedControlsSeatsCommand renamed Run->RunAsync with a trial branch; (4) a new registration-helper call in five hosts' startup. Wide fan-out through OrganizationService and UpdateSecretsManagerSubscriptionCommand; enumerated with git grep
+# changed 2026-12-14: removed the six Startup.ConfigureServices entries: AddPrivilegedControlsSeatAutoscaling and AddOrganizationSubscriptions only register services of the solution, so calling them counts as those registrations, which reach what calls the services: helper rule of 2026-12-14 (the user's decision); prompted by TraceRoute's output: yes
 # Changed members: OrganizationService.AdjustStorageAsync / UpdateAutoscalingAsync (<- UpdateSubscription) / private AdjustSeatsAsync (<- UpdateSubscription,
 #   AdjustSeatsAsync(Guid), AutoAddSeatsAsync, InviteUsersAsync) / UpdateExpirationDateAsync / UpdateAsync / InviteUsersAsync (PAM seat reserve + release),
 #   removed ReplaceAndUpdateCacheAsync; new ReplaceOrganizationAndUpdateCacheCommand;
@@ -109,12 +110,6 @@ GET /Account/ExternalCallback  [Sso]
 
 # Startup: new call to the registration helper AddPrivilegedControlsSeatAutoscaling (Admin, Billing, Identity, Scim, Sso);
 # Api reaches it through AddOrganizationSubscriptions, whose body now calls it
-entry Startup.ConfigureServices  [startup, Api]
-entry Startup.ConfigureServices  [startup, Admin]
-entry Startup.ConfigureServices  [startup, Billing]
-entry Startup.ConfigureServices  [startup, Identity]
-entry Startup.ConfigureServices  [startup, Scim]
-entry Startup.ConfigureServices  [startup, Sso]
 
 # Not listed: csproj changes only add a ProjectReference; packages.lock.json changes only add projects (perf/test lock files are not hosts);
 # PreviewOrganizationPlanChangeCommand, PreviewOrganizationRestartCommand, CreateOrganizationSubscriptionCommand and the five handlers only move

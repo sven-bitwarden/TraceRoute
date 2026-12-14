@@ -57,9 +57,13 @@ if *some* request to it can execute the changed code. Follow:
   the service it's registered as. Registration by scanning (`AddScenes` registering every type that implements
   `IScene`) is the same: a scanned type reaches what calls the interface it's found as. List the startup entry (`entry Startup.ConfigureServices  [startup, Host]`) only when
   the change can't be pinned to a service of the solution: `Startup`/`Program` themselves, the middleware pipeline,
-  options, authentication or MVC setup, a call to another registration helper (`services.AddPolicyServices()`), a
+  options, authentication or MVC setup, a call to a registration helper that does more than register services, a
   statement that isn't a registration, or a service only the framework resolves (its service type is the framework's:
   `IHostedService`, `IStartupFilter`, `IConfigureOptions<T>`, Identity's and IdentityServer's interfaces).
+  A call to a registration helper whose every statement registers a service of the solution, directly or through
+  another such helper (`services.AddPolicyServices()`, in any project), counts as those registrations (rule since
+  2026-12-14, the user's decision): adding, removing or changing that call, or a statement in such a helper, reaches
+  what calls those services, not the startup of the hosts that call the helper.
 - **Quartz jobs** (rule since 2026-12-11, the user's decision): no API endpoint runs a Quartz job, so e2e tests can't
   cover one. Don't list `Quartz job` entries, and a job's registration (`services.AddTransient<SomeJob>()`) or schedule
   (the jobs a `JobsHostedService` adds) reaches nothing, in particular not the host's startup. Code a job shares with
@@ -81,6 +85,10 @@ if *some* request to it can execute the changed code. Follow:
 - **SQL**: a changed stored procedure/function/view/table in `src/Sql` reaches routes through the Dapper repository
   method that names it (string literal `"[dbo].[Name]"`), and on to that method's callers. Mark these `# via SQL`.
   A Migrator script (`util/Migrator/DbScripts*`) or EF migration that only mirrors a `src/Sql` change adds nothing.
+  **Added columns** (rule since 2026-12-14, the user's decision): a table or view change that only adds columns reaches
+  only the code that uses a new column: procedures that name it or INSERT/MERGE into the object, and the C# that reads
+  or writes the new property. A procedure or query that selects every column (`SELECT *`, a view over the table) only
+  hands the new column along, so its other readers aren't listed. A new column is new code: what uses it changed too.
 - Razor views (`.cshtml`) in Admin: the controller actions that render them.
 - **project and lock files** (rule since 2026-12-11, the user's decision): a `.csproj` change that only adds or removes
   `ProjectReference`, `PackageReference` or `FrameworkReference` items or `InternalsVisibleTo`, or edits comments,
